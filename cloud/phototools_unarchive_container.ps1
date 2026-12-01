@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Move every archived blob in a named Azure Blob container back to an online access tier (default Hot).
+Move every archived blob in a named Azure Blob container (or only chosen folders or files in it) back to an online access tier (default Hot).
 
 .DESCRIPTION
 phototools_unarchive_container.ps1 - the Windows PowerShell version of phototools_unarchive_container.sh.
@@ -33,6 +33,11 @@ Name of the Azure storage account (default: $env:PHOTO_AZ_ACCOUNT).
 
 .PARAMETER Container
 The container to unarchive (required).
+
+.PARAMETER Path
+Unarchive only this folder (everything under it) or this one blob, named as in
+the container, e.g. 20261017 or 20261017/a.jpg; a trailing / means a folder
+only. Give several separated by commas (default: the whole container).
 
 .PARAMETER Tier
 Tier to move the blobs to: Hot, Cool or Cold (default: Hot).
@@ -70,11 +75,15 @@ Show the Azure CLI commands being run (default: off). (This is not the common
 
 .EXAMPLE
 .\phototools_unarchive_container.ps1 -Account storageaccount -Container charlevoix -Yes
+
+.EXAMPLE
+.\phototools_unarchive_container.ps1 -Account storageaccount -Container charlevoix -Path 20261017, 20261018/a.jpg -DryRun
 #>
 [CmdletBinding()]
 param(
     [string]$Account,
     [string]$Container,
+    [string[]]$Path,
     [string]$Tier = 'Hot',
     [switch]$DryRun,
     [switch]$Yes,
@@ -129,6 +138,11 @@ function Get-Folder {   # blob name -> its folder ('' for the container root)
     if ($i -lt 0) { return '' }
     return $Name.Substring(0, $i)
 }
+function Test-InPath {  # is the blob name inside, or equal to, the folder or blob a -Path selector names?
+    param([string]$Name, $Selector)
+    if ($Name.StartsWith($Selector.Name + '/', [StringComparison]::Ordinal)) { return $true }
+    return ((-not $Selector.FolderOnly) -and $Name -ceq $Selector.Name)
+}
 function Get-First {    # the first of several property values that is not $null
     foreach ($v in $args) { if ($null -ne $v) { return $v } }
     return $null
@@ -159,6 +173,13 @@ if ($Container -cmatch '[^a-z0-9-]' -or $Container.StartsWith('-') -or $Containe
     Die "'$Container' is not a valid container name."
 }
 if ($Container.Length -lt 3 -or $Container.Length -gt 63) { Die "'$Container' is not a valid container name (3-63 characters)." }
+$selectors = New-Object System.Collections.Generic.List[object]
+foreach ($pa in @($Path)) {
+    if ($null -eq $pa) { continue }
+    $trimmed = ([string]$pa).Trim('/')
+    if ($trimmed -eq '') { Die "-Path needs a folder or blob name, got '$pa'." }
+    $selectors.Add([pscustomobject]@{ Name = $trimmed; FolderOnly = ([string]$pa).EndsWith('/') })
+}
 switch ($Tier.ToLowerInvariant()) {
     'hot'   { $Tier = 'Hot' }
     'cool'  { $Tier = 'Cool' }
@@ -313,6 +334,21 @@ try {
                               '--auth-mode', 'login', '--num-results', '*')
     }
     catch { Die $_.Exception.Message }
+
+    if ($selectors.Count -gt 0) {
+        foreach ($sel in $selectors) {
+            $found = $false
+            foreach ($b in $blobs) { if (Test-InPath ([string]$b.name) $sel) { $found = $true; break } }
+            if (-not $found) { Write-Output ("No blobs found for path '{0}'." -f ($sel.Name + $(if ($sel.FolderOnly) { '/' } else { '' }))) }
+        }
+        $kept = New-Object System.Collections.Generic.List[object]
+        foreach ($b in $blobs) {
+            foreach ($sel in $selectors) {
+                if (Test-InPath ([string]$b.name) $sel) { $kept.Add($b); break }
+            }
+        }
+        $blobs = $kept
+    }
 
     $plan = New-Object System.Collections.Generic.List[object]
     $rehydrating = New-Object System.Collections.Generic.List[string]
