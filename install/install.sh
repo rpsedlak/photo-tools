@@ -7,9 +7,9 @@
 # Adobe DNG Converter, Azure CLI, azcopy and jq) with Homebrew; stops if that
 # fails.
 #
-# Then installs every *.sh in the repository's tool directories and every
-# stream-deck/*.command with mode 755. sudo is used only when the destination
-# isn't writable by you.
+# Then installs every *.sh in the repository's tool directories, every
+# stream-deck/*.command and the gui/ launcher and program with mode 755.
+# sudo is used only when the destination isn't writable by you.
 #
 # Usage:
 #   install/install.sh [-n] [-v] [-d DEST]
@@ -48,12 +48,13 @@ shift $((OPTIND - 1))
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 [ -f "$REPO/cloud/phototools_upload_azure.sh" ] || die "required script cloud/phototools_upload_azure.sh not found."
 
-# Tool scripts live one level down; Stream Deck launchers use .command.
+# Tool scripts live one level down; Stream Deck launchers use .command, and
+# the GUI is gui/phototools_gui.command plus gui/phototools_gui.py.
 SCRIPTS=()
 while IFS= read -r f; do
     SCRIPTS+=("$f")
 done < <(find "$REPO" -mindepth 2 -maxdepth 2 -type f \
-              \( -name '*.sh' -o \( -path "$REPO/stream-deck/*.command" -a -name '*.command' \) \) \
+              \( -name '*.sh' -o -path "$REPO/stream-deck/*.command" -o -path "$REPO/gui/phototools_gui.command" -o -path "$REPO/gui/phototools_gui.py" \) \
               ! -path "$REPO/install/*" ! -path "$REPO/.*" | sort)
 [ ${#SCRIPTS[@]} -gt 0 ] || die "no scripts found in $REPO."
 vlog "repository: $REPO; destination: $DEST; dry run: $DRY_RUN"

@@ -20,7 +20,7 @@ I created this repository of tools to assist in my personal photography workflow
 
 |Platform|Tested Version|Testing Notes|
 |---|---|---|
-|Mac OS X|Golden Gate 27.2.1|Command-line version running ZSH|
+|Mac OS X|Golden Gate 27.2.1|Command-line version running ZSH, plus a [graphical front end](#graphical-interface-macos) for the workflow|
 |Microsoft Windows|Microsoft Windows 11 Pro|PowerShell version 7. Every tool has a PowerShell version.|
 
 ## Repository layout
@@ -34,6 +34,9 @@ photo-tools/
 │   ├── install.ps1           # Windows installer
 │   └── uninstall.ps1         # Windows uninstaller
 ├── stream-deck/              # .command launchers for Stream Deck
+├── gui/                      # Mac graphical interface for the workflow
+│   ├── phototools_gui.py     # the window (Python 3 + tkinter)
+│   └── phototools_gui.command # double-click launcher
 ├── workflow/                 # post-shoot workflow: SD card import and file organization
 │   ├── phototools_import_photos.sh      # PRIMARY: import an SD card after a shoot (copy, rename, DNG)
 │   ├── phototools_import_photos.ps1      # Windows version
@@ -63,6 +66,7 @@ photo-tools/
 |-------------|--------------------------------------------------------------------|
 | `install/`  | Installing the tools on a Mac or Windows PC (not a tool itself).   |
 | `stream-deck/` | Launchers for running photo imports from Stream Deck.           |
+| `gui/`      | Graphical interface that walks through the workflow on a Mac.      |
 | `workflow/` | Getting photos off the camera and into the archive after a shoot.  |
 | `cloud/`    | Copying photos to cloud storage.                                   |
 | `tools/`    | Checking, installing, and updating dependencies.                   |
@@ -170,6 +174,9 @@ phototools_rename_dng.ps1 -EventName "My Event" "$env:PHOTO_IMPORT_DEST\20261017
 phototools_upload_azure.ps1 -Account ACCOUNT -Upload my-event="$env:PHOTO_IMPORT_DEST\20261017"
 phototools_upload_azure.ps1 -Account ACCOUNT -Upload my-event="$env:PHOTO_IMPORT_DEST\20261017" -RetryMode
 ```
+
+On a Mac you can also follow these steps in a window instead of Terminal; see
+[Graphical interface (macOS)](#graphical-interface-macos).
 
 See the individual tool sections below for all options, naming behavior,
 prerequisites, and Azure authentication details.
@@ -732,6 +739,29 @@ If both a certificate and a secret are set, the certificate is used.
 
 ---
 
+## Graphical interface (macOS)
+
+`gui/phototools_gui.py` is a window that follows the [Workflow](#workflow) above, one tab per step. It builds the same commands you would type in Terminal and shows their output as they run, so the scripts remain the single source of truth.
+
+```bash
+gui/phototools_gui.command           # from the repository (or double-click it in Finder)
+phototools_gui.command               # after install/install.sh
+```
+
+|Tab|Runs|What you fill in|
+|---|---|---|
+|**1. Import**|`phototools_import_photos.sh`|Destination folder and event name (shared at the top), optional card mount point, copyright owner and date folder, and the `-k`, `-z`, `-V`, `-F`, `-x` options. Repeat for each SD card.|
+|**2. Rename DNGs**|`phototools_rename_dng.sh`|Pick the date folders (every `YYYYMMDD/DNG` under the destination is listed); run once all cards are imported.|
+|**3. Process**|—|A reminder to edit in Lightroom or similar, and a button that opens the destination in Finder.|
+|**4. Upload**|`phototools_upload_azure.sh`|Storage account, container, the whole event/date folder, optional prefix and tier. Tick **Retry failed files only** for `-R`.|
+
+Each tab has **Preview (dry run)** (`-n`) and an action button. **Stop** ends the running script, and **Verbose** adds `-v`. The window remembers the destination, event, copyright owner, Azure account, container, prefix and tier in `~/.phototools_gui.json`, and takes first-run defaults from `PHOTO_IMPORT_DEST`, `PHOTO_COPYRIGHT_OWNER` and `PHOTO_AZ_ACCOUNT`.
+
+Notes:
+- The scripts run with `/opt/homebrew/bin` and `/usr/local/bin` added to `PATH`, so Homebrew tools are found when the GUI is started from Finder.
+- Sign in with `az login` in Terminal before uploading. The GUI cannot answer prompts, so a missing container is created only if you set **Create missing container** to `yes`.
+- It needs Python 3 with tkinter. With Homebrew Python: `brew install python-tk`.
+
 ## Installation (macOS)
 
 ### Prerequisites
@@ -746,7 +776,7 @@ If both a certificate and a secret are set, the certificate is used.
 | jq                  | `phototools_upload_azure.sh`                  | included with macOS 15+, else `brew install jq` |
 | Python 3            | `phototools_report_azure.sh`, `phototools_prune_nef.sh`, `phototools_archive_container.sh`, `phototools_unarchive_container.sh` | `brew install python`                    |
 
-`install/install.sh` requires `cloud/phototools_upload_azure.sh`, checks and installs missing prerequisites first, then copies the tool scripts. Azure CLI, azcopy, and jq are required to run `phototools_upload_azure.sh`; Azure CLI and Python 3 are required for `phototools_report_azure.sh`, `phototools_prune_nef.sh`, `phototools_archive_container.sh` and `phototools_unarchive_container.sh`. To check or install prerequisites on their own:
+The GUI additionally needs tkinter (`brew install python-tk`). `install/install.sh` requires `cloud/phototools_upload_azure.sh`, checks and installs missing prerequisites first, then copies the tool scripts. Azure CLI, azcopy, and jq are required to run `phototools_upload_azure.sh`; Azure CLI and Python 3 are required for `phototools_report_azure.sh`, `phototools_prune_nef.sh`, `phototools_archive_container.sh` and `phototools_unarchive_container.sh`. To check or install prerequisites on their own:
 
 ```bash
 tools/phototools_prereqs.sh -n        # check only: report what's missing
@@ -774,7 +804,7 @@ install/install.sh -v      # install, showing each step (verbose)
 
 The installer:
 - runs `tools/phototools_prereqs.sh` to install any missing prerequisites, and stops if one can't be installed;
-- copies every tool script and the Stream Deck `.command` launchers into `/usr/local/bin`, creating it if needed;
+- copies every tool script, the Stream Deck `.command` launchers and the GUI (`phototools_gui.py` and `phototools_gui.command`) into `/usr/local/bin`, creating it if needed;
 - sets each script to mode `755` (`rwxr-xr-x`): every user can run it, only the owner can change it;
 - uses `sudo` only if `/usr/local/bin` isn't writable by you, and asks for your password in that case.
 

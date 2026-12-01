@@ -4,7 +4,7 @@
 #
 # Removes all photo-tools scripts with both old names (import_photos.sh, etc.) and
 # new names (phototools_import_photos.sh, etc.) from the specified destination.
-# Also removes the Stream Deck launchers.
+# Also removes the Stream Deck launchers and the GUI.
 # sudo is used only when the destination isn't writable by you.
 #
 # Usage:
@@ -54,6 +54,8 @@ SCRIPTS_TO_REMOVE=(
     "phototools_unarchive_container.sh"
     "phototools_prereqs.sh"
     "phototools_update.sh"
+    "phototools_gui.command"
+    "phototools_gui.py"
     # Old names (without prefix) for backward compatibility
     "import_photos.sh"
     "rename_nef.sh"
