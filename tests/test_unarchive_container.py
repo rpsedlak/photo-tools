@@ -186,5 +186,42 @@ class UnarchiveContainerTest(unittest.TestCase):
         self.assertEqual(self.calls(), ["alpha ok.jpg Hot"])
 
 
+    def test_path_limits_to_a_folder(self):
+        result = self.run_script("-c", "alpha", "-y", "-p", "20261017")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.calls(), ["alpha 20261017/a.jpg Hot", "alpha 20261017/b.dng Hot"])
+        self.assertIn("Requested 2 blob(s)", result.stdout)
+
+    def test_path_accepts_a_single_blob_and_repeats(self):
+        result = self.run_script("-c", "alpha", "-y", "-p", "20261017/a.jpg", "-p", "/root.txt")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.calls(), ["alpha 20261017/a.jpg Hot", "alpha root.txt Hot"])
+
+    def test_path_matches_whole_folder_names_only(self):
+        result = self.run_script("-c", "alpha", "-y", "-p", "2026101")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("No blobs found for path '2026101'", result.stdout)
+        self.assertIn("nothing to unarchive", result.stdout)
+        self.assertEqual(self.calls(), [])
+
+    def test_path_with_trailing_slash_is_a_folder_only(self):
+        result = self.run_script("-c", "alpha", "-y", "-p", "root.txt/")
+        self.assertIn("No blobs found for path 'root.txt/'", result.stdout)
+        self.assertEqual(self.calls(), [])
+
+    def test_path_counts_only_selected_blobs(self):
+        result = self.run_script("-c", "alpha", "-n", "-p", "20261018")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("nothing to unarchive", result.stdout)
+        self.assertIn("Already being rehydrated (skipped): 1", result.stdout)
+        self.assertIn("Not in the Archive tier (skipped): 1", result.stdout)
+
+    def test_empty_path_rejected(self):
+        result = self.run_script("-c", "alpha", "-y", "-p", "/")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("-p needs a folder or blob name", result.stderr)
+        self.assertEqual(self.calls(), [])
+
+
 if __name__ == "__main__":
     unittest.main()

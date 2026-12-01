@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # phototools_unarchive_container.sh — move every archived blob in a named Azure Blob
-#                          container back to an online access tier (default Hot).
+#                          container (or only chosen folders or files in it) back to
+#                          an online access tier (default Hot).
 #
 #   SAFETY     Nothing is changed by default. The tool shows what it found, then
 #              asks once before acting (it needs a terminal to ask on). Use -y to
@@ -14,11 +15,15 @@
 #              tier (only block blobs do) are skipped.
 #
 # Usage:
-#   phototools_unarchive_container.sh [-a ACCOUNT] -c CONTAINER [-t TIER] [-n | -y] [-l]
+#   phototools_unarchive_container.sh [-a ACCOUNT] -c CONTAINER [-p PATH]... [-t TIER] [-n | -y] [-l]
 #                          [-I user|sp] [-i APP_ID] [-z TENANT] [-K PEM] [-v]
 #
 #   -a ACCOUNT    storage account name (default: $PHOTO_AZ_ACCOUNT)
 #   -c CONTAINER  the container to unarchive (required)
+#   -p PATH       unarchive only this folder (everything under it) or this one blob,
+#                 named as in the container, e.g. 20261017 or 20261017/a.jpg; a
+#                 trailing / means a folder only. Repeat -p for more than one.
+#                 (default: the whole container)
 #   -t TIER       tier to move the blobs to: Hot, Cool or Cold (default: Hot)
 #   -n            dry run: report folders and counts, change nothing
 #   -y            do not ask; unarchive right away
@@ -56,6 +61,7 @@ TENANT_ID="${PHOTO_AZ_TENANT_ID:-${AZURE_TENANT_ID:-}}"
 CERT_PATH="${PHOTO_AZ_CERT_PATH:-${AZURE_CLIENT_CERTIFICATE_PATH:-}}"
 KEYCHAIN_SERVICE="${PHOTO_AZ_KEYCHAIN_SERVICE:-photo-tools-azure}"
 CONTAINER=""
+PATHS=()
 TIER="Hot"
 DRY_RUN=0
 FORCE=0
@@ -65,10 +71,11 @@ VERBOSE=0
 usage() { sed -n '/^# Usage:/,/^# Environment/p' "$0" | sed -e 's/^# \{0,1\}//' -e '$d' >&2; exit 1; }
 die() { echo "Error: $*" >&2; exit 1; }
 
-while getopts ":a:c:t:nylvhI:i:z:K:" opt; do
+while getopts ":a:c:p:t:nylvhI:i:z:K:" opt; do
     case "$opt" in
         a) ACCOUNT="$OPTARG" ;;
         c) CONTAINER="$OPTARG" ;;
+        p) PATHS+=("$OPTARG") ;;
         t) TIER="$OPTARG" ;;
         n) DRY_RUN=1 ;;
         y) FORCE=1 ;;
@@ -94,6 +101,10 @@ case "$CONTAINER" in
     *[!a-z0-9-]*|-*|*-|*--*) die "'$CONTAINER' is not a valid container name." ;;
 esac
 [ "${#CONTAINER}" -ge 3 ] && [ "${#CONTAINER}" -le 63 ] || die "'$CONTAINER' is not a valid container name (3-63 characters)."
+for path in ${PATHS[@]+"${PATHS[@]}"}; do
+    trimmed="${path#"${path%%[!/]*}"}"
+    [ -n "$trimmed" ] || die "-p needs a folder or blob name, got '$path'."
+done
 TIER_LOWER=$(printf '%s' "$TIER" | tr '[:upper:]' '[:lower:]')
 case "$TIER_LOWER" in
     hot) TIER="Hot" ;;
@@ -160,7 +171,8 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
-ACCOUNT, CONTAINER, TIER, DRY_RUN, FORCE, LIST, VERBOSE, HAVE_TTY = sys.argv[1:]
+ACCOUNT, CONTAINER, TIER, DRY_RUN, FORCE, LIST, VERBOSE, HAVE_TTY = sys.argv[1:9]
+PATHS = sys.argv[9:]
 DRY_RUN, FORCE, LIST, VERBOSE, HAVE_TTY = (
     value == "1" for value in (DRY_RUN, FORCE, LIST, VERBOSE, HAVE_TTY)
 )
@@ -200,6 +212,18 @@ def split_name(name):
     return folder, base
 
 
+def selectors():
+    """Return (name, folder_only) for each -p path, without its leading and trailing slashes."""
+    return [(path.strip("/"), path.endswith("/")) for path in PATHS]
+
+
+def in_paths(name, selected):
+    return any(
+        name.startswith(path + "/") or (not folder_only and name == path)
+        for path, folder_only in selected
+    )
+
+
 def classify(blobs):
     """Return archived blobs to move, names already rehydrating, names not archived, and non-block blob names."""
     planned, rehydrating, online, unsupported = [], [], [], []
@@ -231,9 +255,17 @@ def unarchive_one(name):
 
 def main():
     print("Unarchive container: {}/{} to the {} tier{}".format(ACCOUNT, CONTAINER, TIER, " (dry run)" if DRY_RUN else ""))
-    plan, rehydrating, online, unsupported = classify(az_json(
+    blobs = az_json(
         "storage", "blob", "list", "--account-name", ACCOUNT, "--container-name", CONTAINER,
-        "--auth-mode", "login", "--num-results", "*"))
+        "--auth-mode", "login", "--num-results", "*")
+    selected = selectors()
+    if selected:
+        names = [blob.get("name", "") for blob in blobs]
+        for item in selected:
+            if not any(in_paths(name, [item]) for name in names):
+                print("No blobs found for path '{}'.".format(item[0] + ("/" if item[1] else "")))
+        blobs = [blob for blob in blobs if in_paths(blob.get("name", ""), selected)]
+    plan, rehydrating, online, unsupported = classify(blobs)
     print("")
     if plan:
         folders = {}
@@ -312,4 +344,4 @@ except (OSError, RuntimeError, ValueError, KeyError) as error:
     sys.exit(1)
 PY
 
-python3 -c "$PY" "$ACCOUNT" "$CONTAINER" "$TIER" "$DRY_RUN" "$FORCE" "$LIST" "$VERBOSE" "$HAVE_TTY"
+python3 -c "$PY" "$ACCOUNT" "$CONTAINER" "$TIER" "$DRY_RUN" "$FORCE" "$LIST" "$VERBOSE" "$HAVE_TTY" ${PATHS[@]+"${PATHS[@]}"}

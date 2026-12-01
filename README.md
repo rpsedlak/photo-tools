@@ -467,18 +467,21 @@ Exit status: `0` done (or nothing to do, or you declined), `2` some blobs could 
 
 ### `cloud/phototools_unarchive_container.sh` — Unarchive a whole Azure Blob container
 
-The reverse of `phototools_archive_container.sh`: moves every blob in one named container that is in the **Archive** tier back to an online tier, **Hot** by default (use `-t` to choose `Hot`, `Cool` or `Cold`). Azure rehydrates archived blobs in the background, which takes hours (up to 15 hours at standard priority), and a blob stays in the Archive tier until that finishes. Blobs that are not in the Archive tier, blobs already being rehydrated, and blobs that cannot be archived (only block blobs can) are skipped and counted in the report. Nothing is deleted.
+The reverse of `phototools_archive_container.sh`: moves every blob in one named container (or only the folders and files you name with `-p`) that is in the **Archive** tier back to an online tier, **Hot** by default (use `-t` to choose `Hot`, `Cool` or `Cold`). Azure rehydrates archived blobs in the background, which takes hours (up to 15 hours at standard priority), and a blob stays in the Archive tier until that finishes. Blobs that are not in the Archive tier, blobs already being rehydrated, and blobs that cannot be archived (only block blobs can) are skipped and counted in the report. Nothing is deleted.
 
 **Nothing is changed by default.** The tool lists what it found (each folder with its blob count and size, plus totals), then asks once whether to go ahead (it needs a terminal to ask on; without one it stops and changes nothing). Use `-y` to skip the question, or `-n` for a dry run that only reports. Add `-l` to list every blob name.
+
+**Specific folders or files:** Use `-p PATH` to unarchive only part of the container. `PATH` is a folder (everything under it) or a single blob, named as in the container (for example `20261017` or `20261017/a.jpg`); a trailing `/` means a folder only. Repeat `-p` to give more than one. A path that matches no blobs is reported. Without `-p` the whole container is used.
 
 **Access:** The same sign-in, options, environment variables and secret sources as `phototools_archive_container.sh` (see [Service principal setup](#service-principal-setup)). The identity needs the **Storage Blob Data Contributor** role.
 
 **Usage** (installed in `/usr/local/bin`):
 ```bash
-phototools_unarchive_container.sh [-a ACCOUNT] -c CONTAINER [-t TIER] [-n | -y] [-l] [-I user|sp] [-i APP_ID] [-z TENANT] [-K PEM] [-v]
+phototools_unarchive_container.sh [-a ACCOUNT] -c CONTAINER [-p PATH]... [-t TIER] [-n | -y] [-l] [-I user|sp] [-i APP_ID] [-z TENANT] [-K PEM] [-v]
 
   -a ACCOUNT    storage account name (default: $PHOTO_AZ_ACCOUNT)
   -c CONTAINER  the container to unarchive (required)
+  -p PATH       only this folder or blob (repeat for more; default: whole container)
   -t TIER       tier to move the blobs to: Hot, Cool or Cold (default: Hot)
   -n            dry run: report folders and counts, change nothing
   -y            do not ask; unarchive right away
@@ -496,6 +499,9 @@ phototools_unarchive_container.sh -a storageaccount -c charlevoix
 
 # Move to Cool without asking
 phototools_unarchive_container.sh -a storageaccount -c charlevoix -t Cool -y
+
+# Only one folder and one file
+phototools_unarchive_container.sh -a storageaccount -c charlevoix -p 20261017 -p 20261018/a.jpg
 ```
 
 Exit status: `0` done (or nothing to do, or you declined), `2` some blobs could not be moved, `1` error.
@@ -1054,8 +1060,9 @@ phototools_archive_container.ps1 -Account storageaccount -Container charlevoix
 Same behavior as [`phototools_unarchive_container.sh`](#cloudphototools_unarchive_containersh--unarchive-a-whole-azure-blob-container): moves every archived blob in one container to Hot (or Cool/Cold) after one confirmation; Azure rehydrates them in the background over several hours. The identity needs the **Storage Blob Data Contributor** role.
 
 ```powershell
-phototools_unarchive_container.ps1 [-Account ACCOUNT] -Container CONTAINER [-Tier TIER] [-DryRun | -Yes] [-List]
+phototools_unarchive_container.ps1 [-Account ACCOUNT] -Container CONTAINER [-Path PATH,...] [-Tier TIER] [-DryRun | -Yes] [-List]
   -Container   the container to unarchive (required)             (bash: -c)
+  -Path        only these folders or blobs, comma-separated      (bash: -p, repeated)
   -Tier        Hot, Cool or Cold (default: Hot)                  (bash: -t)
   -DryRun      report folders and counts, change nothing         (bash: -n)
   -Yes         do not ask; unarchive right away                  (bash: -y)
@@ -1064,6 +1071,7 @@ phototools_unarchive_container.ps1 [-Account ACCOUNT] -Container CONTAINER [-Tie
 
 ```powershell
 phototools_unarchive_container.ps1 -Account storageaccount -Container charlevoix -DryRun
+phototools_unarchive_container.ps1 -Account storageaccount -Container charlevoix -Path 20261017,20261018/a.jpg -DryRun
 phototools_unarchive_container.ps1 -Account storageaccount -Container charlevoix -Tier Cool -Yes
 ```
 
