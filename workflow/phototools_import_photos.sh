@@ -141,7 +141,7 @@ while [ $# -gt 0 ]; do
         *) args+=("$1"); shift ;;
     esac
 done
-set -- "${args[@]}"
+set -- ${args[@]+"${args[@]}"}
 
 while getopts ":e:c:s:d:D:VkzFmxnvh" opt; do
     case "$opt" in
