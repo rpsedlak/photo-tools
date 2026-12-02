@@ -546,7 +546,7 @@ class App:
         self.dates.delete(0, "end")
         for name in find_date_folders(self.dest.get()):
             self.dates.insert("end", name)
-        self.dates.selection_set(0, "end")
+        self.dates.selection_clear(0, "end")
 
     def open_destination(self):
         dest = self.dest.get().strip()
