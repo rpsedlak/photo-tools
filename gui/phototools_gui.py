@@ -395,6 +395,7 @@ class App:
         bar = ttk.Frame(frame)
         bar.pack(fill="x")
         ttk.Checkbutton(bar, text="Verbose (-v)", variable=self.verbose).pack(side="left")
+        ttk.Button(bar, text="Exit", command=self.root.destroy).pack(side="right")
         ttk.Button(bar, text="Clear", command=self.clear_output).pack(side="right")
         self.stop_button = ttk.Button(bar, text="Stop", command=self.stop, state="disabled")
         self.stop_button.pack(side="right", padx=4)
@@ -520,6 +521,10 @@ def main():
     if tk is None:
         sys.exit("Error: Python's tkinter is not available. "
                  "With Homebrew Python, install it with: brew install python-tk")
+    if sys.platform == "darwin" and tk.TkVersion < 8.6:
+        sys.exit("Error: this Python uses an outdated Tk that can render a blank window "
+                 "on macOS. Install a newer Python with tkinter (brew install python-tk), "
+                 "then run phototools_gui.command.")
     root = tk.Tk()
     App(root)
     root.mainloop()

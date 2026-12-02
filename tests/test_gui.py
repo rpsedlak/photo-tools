@@ -6,8 +6,10 @@ import sys
 import tempfile
 import threading
 import time
+import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -201,6 +203,54 @@ class InstallGuiTest(unittest.TestCase):
             run("uninstall.sh")
             for name in ("phototools_gui.command", "phototools_gui.py"):
                 self.assertFalse((dest / name).exists())
+
+
+class GuiStartupTest(unittest.TestCase):
+    @unittest.skipIf(gui.tk is None, "tkinter is not installed")
+    def test_exit_button_closes_window(self):
+        app = gui.App.__new__(gui.App)
+        app.root = mock.Mock()
+        app.verbose = mock.Mock()
+        app.status = mock.Mock()
+        with mock.patch.object(gui.ttk, "Frame"), \
+             mock.patch.object(gui.ttk, "Checkbutton"), \
+             mock.patch.object(gui.ttk, "Button") as button, \
+             mock.patch.object(gui.ttk, "Label"), \
+             mock.patch.object(gui, "ScrolledText"):
+            app._build_output()
+
+        exit_call = next(call for call in button.call_args_list
+                         if call.kwargs.get("text") == "Exit")
+        exit_call.kwargs["command"]()
+        app.root.destroy.assert_called_once_with()
+
+    def test_old_macos_tk_reports_an_error_before_opening_window(self):
+        with mock.patch.object(gui.sys, "platform", "darwin"), \
+             mock.patch.object(gui, "tk", types.SimpleNamespace(TkVersion=8.5)):
+            with self.assertRaisesRegex(SystemExit, "outdated Tk"):
+                gui.main()
+
+    @unittest.skipUnless(shutil.which("zsh"), "zsh is not installed")
+    def test_launcher_selects_versioned_python_with_compatible_tk(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            launcher = root / "phototools_gui.command"
+            source = (ROOT / "gui" / "phototools_gui.command").read_text()
+            source = source.replace("/opt/homebrew/bin:/usr/local/bin:", "")
+            launcher.write_text(source)
+            for name, result in (("python3", 1), ("python3.14", 0)):
+                python = root / name
+                python.write_text(
+                    "#!/bin/sh\n"
+                    f'if [ "$1" = "-c" ]; then exit {result}; fi\n'
+                    'printf "%s\\n" "$0" "$@"\n')
+                python.chmod(0o755)
+            result = subprocess.run(
+                [shutil.which("zsh"), str(launcher), "example"], env={"PATH": str(root)},
+                capture_output=True, text=True, check=True)
+            self.assertEqual(result.stdout.splitlines(),
+                             [str(root / "python3.14"),
+                              str(root.resolve() / "phototools_gui.py"), "example"])
 
 
 if __name__ == "__main__":
