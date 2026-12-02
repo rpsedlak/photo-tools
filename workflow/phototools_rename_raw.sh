@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# phototools_rename_nef.sh — rename Nikon NEF files using capture time stored in EXIF.
+# phototools_rename_raw.sh — rename raw photo files using capture time stored in EXIF.
 #                 Include camera Make and Model by default. With -e, other
 #                 types (e.g. the JPG of a RAW+JPEG shot) can be renamed too.
 #
@@ -14,14 +14,14 @@
 # the timestamp-only name is used with a warning.
 #
 # Usage:
-#   ./phototools_rename_nef.sh [-n] [-r] [-m] [-v] [-e EXT] DIRECTORY
+#   ./phototools_rename_raw.sh [-n] [-r] [-m] [-v] [-e EXT] DIRECTORY
 #     -n       dry run: show what would be renamed, change nothing
 #              (over 500 files: warns it can take several minutes and asks to continue)
 #     -r       recurse into subdirectories
 #     -m       explicitly include the camera Make and Model (default: on)
 #     -v       verbose: show the settings and, for each file, the metadata
 #              it was named from and why it was skipped (default: off)
-#     -e EXT   rename files with this extension instead of NEF, e.g. -e cr3 or -e jpg
+#     -e EXT   rename files with this extension instead of NEF, e.g. -e jpg or -e cr2
 #              (matches upper and lower case; the extension's case is kept)
 #
 # Requires exiftool:  brew install exiftool   (macOS)
@@ -61,7 +61,7 @@ usage() {
     echo "  -r      recurse into subdirectories" >&2
     echo "  -m      include the camera Make and Model (default: on)" >&2
     echo "  -v      verbose: show what is happening (default: off)" >&2
-    echo "  -e EXT  rename this file type instead of NEF (e.g. cr3 or jpg)" >&2
+    echo "  -e EXT  rename this file type instead of NEF (e.g. jpg)" >&2
     exit 1
 }
 

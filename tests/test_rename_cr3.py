@@ -6,7 +6,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPT = ROOT / "workflow" / "phototools_rename_nef.sh"
+SCRIPT = ROOT / "workflow" / "phototools_rename_raw.sh"
 
 
 class Cr3RenameTest(unittest.TestCase):

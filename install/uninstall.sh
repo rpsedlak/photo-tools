@@ -45,10 +45,13 @@ vlog "destination: $DEST; dry run: $DRY_RUN"
 SCRIPTS_TO_REMOVE=(
     # New names (phototools_ prefix)
     "phototools_import_photos.sh"
-    "phototools_rename_nef.sh"
+    "phototools_rename_raw.sh"
     "phototools_rename_dng.sh"
     "phototools_upload_azure.sh"
     "phototools_report_azure.sh"
+    "phototools_prune_raw.sh"
+    # Previous prefixed names
+    "phototools_rename_nef.sh"
     "phototools_prune_nef.sh"
     "phototools_archive_container.sh"
     "phototools_unarchive_container.sh"

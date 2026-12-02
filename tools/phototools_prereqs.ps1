@@ -5,7 +5,7 @@ Make sure the tools photo-tools needs are installed (Windows 11).
 .DESCRIPTION
 phototools_prereqs.ps1 (Windows PowerShell version of phototools_prereqs.sh) checks for:
 
-    exiftool             winget OliverBetz.ExifTool   (phototools_import_photos.ps1, phototools_rename_nef.ps1)
+    exiftool             winget OliverBetz.ExifTool   (phototools_import_photos.ps1, phototools_rename_raw.ps1)
     Adobe DNG Converter  winget Adobe.DNGConverter    (phototools_import_photos.ps1)
 
 and, for phototools_upload_azure.ps1:

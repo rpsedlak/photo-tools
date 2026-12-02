@@ -3,7 +3,7 @@
 Archive (or remove) NEF files in an Azure Blob account that are no longer needed, to save storage costs.
 
 .DESCRIPTION
-phototools_prune_nef.ps1 - the Windows PowerShell version of phototools_prune_nef.sh.
+phototools_prune_raw.ps1 - the Windows PowerShell version of phototools_prune_raw.sh.
 Runs on Windows PowerShell 5.1 and PowerShell 7+.
 
   RULES    1. Every NEF.zip blob (a name ending in NEF.zip) is pruned.
@@ -70,10 +70,10 @@ Show the Azure CLI commands being run (default: off). (This is not the common
 -Verbose parameter.)
 
 .EXAMPLE
-.\phototools_prune_nef.ps1 -Account storageaccount -DryRun
+.\phototools_prune_raw.ps1 -Account storageaccount -DryRun
 
 .EXAMPLE
-.\phototools_prune_nef.ps1 -Account storageaccount -Container charlevoix -Prefix 20261017/ -Yes
+.\phototools_prune_raw.ps1 -Account storageaccount -Container charlevoix -Prefix 20261017/ -Yes
 #>
 [CmdletBinding()]
 param(

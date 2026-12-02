@@ -9,6 +9,7 @@ phototools_import_photos.ps1 imports photos from one SD card in five steps:
              the card is left untouched) into a folder for its capture date,
              then a subfolder for its extension, and each copy is verified:
                  <destination>\20261017\NEF\
+                                       \CR2\
                                        \JPG\
                                        \MOV\
                  <destination>\20261018\NEF\ ...
@@ -18,31 +19,32 @@ phototools_import_photos.ps1 imports photos from one SD card in five steps:
              (left as-is if it already exists).
              RAW+JPEG shots (DSC_0001.NEF + DSC_0001.JPG) are both copied,
              each to its own extension folder.
-  2. RENAME  The newly imported NEFs and JPGs are renamed to their capture
-             time, YYYYMMDDHHMMSS<subsec>.NEF / .JPG, by phototools_rename_nef.ps1 (same
+  2. RENAME  The newly imported NEFs, CR2s, and JPGs are renamed to their capture
+             time, YYYYMMDDHHMMSS<subsec>.NEF / .JPG, by phototools_rename_raw.ps1 (same
              folder as this script), so they sort by time and the two files
              of a RAW+JPEG shot share a name:
                  20261017\NEF\2026101720184537.NEF
                  20261017\JPG\2026101720184537.JPG
              Other types (MOV, ...) keep their camera names.
-  3. DNG     Those NEFs are converted with Adobe DNG Converter into the
+  3. DNG     NEF and CR2 files are converted with Adobe DNG Converter into the
              date folder's DNG\, named <YYYYMMDD>-<event>-<nnnnn>.dng in
-             capture order. Only NEFs are converted: for a RAW+JPEG shot the
-             DNG always comes from the NEF, and JPEG-only shots get no DNG.
+             capture order. JPG files are not converted.
   4. COPYRIGHT
              With an owner set (-CopyrightOwner, or PHOTO_COPYRIGHT_OWNER),
              each new DNG gets "(c) <year> <owner>" (with the (c) sign) as its
              copyright and <owner> as its creator (EXIF, XMP, and IPTC if
              present), with <year> taken from that photo's capture date.
-             NEFs are never modified.
+             NEF and CR2 originals are never modified.
   5. COMPRESS
-             Once a date's NEFs are all converted and filed, its NEF\ folder
-             is zipped into <destination>\20261017\NEF.zip, the zip is tested,
-             and the NEF\ folder is removed. Turn this off with -NoCompress or
-             PHOTO_COMPRESS_NEF=0. Not done with -SkipDng (no DNGs were made),
-             or while any NEF of that date still waits for a retry. If a later
-             card adds NEFs to a date that already has NEF.zip, the zip is
-             unpacked first (so duplicates are still caught), then re-zipped.
+             Recognized camera raw folders except DNG are zipped separately,
+             e.g. NEF\ into NEF.zip and CR2\ into CR2.zip. Each zip is tested
+             before its archived files are removed. ZIP entry CRCs are checked
+             before restoring or replacing an archive; changed loose files are
+             retained. Turn this off with -NoCompress or
+             PHOTO_COMPRESS_RAW=0. Not done with -SkipDng, or while that type
+             has files waiting for conversion. Earlier archives are restored
+             before importing or merging, even when compression is disabled.
+             Other raw types are copied directly, not converted to DNG.
 
 Several cards for the same date and event
   Import them one after another. <nnnnn> continues from the highest number
@@ -56,9 +58,9 @@ No duplicates
     or importing the backup card from the camera's second slot - copies
     nothing. The manifest has the same format as the Mac version's, so one
     manifest can be shared between both.
-  * Before converting, each new NEF is compared byte-for-byte with the NEFs
-    already in that date folder; an identical photo is dropped, so it can
-    never get a second DNG. New JPGs are checked the same way.
+  * Before converting, each new raw file is compared byte-for-byte with files
+    of the same type already in that date folder; duplicates are dropped.
+    New JPGs are checked the same way.
 
 The card is the drive that has a DCIM folder at its root (other than the
 destination); name it with -Source if there is none or more than one. -Source
@@ -68,7 +70,7 @@ Exit codes: 0 = done, 2 = done but some files had problems (see the FAIL
 lines; the card is not ejected), 1 = error (nothing imported).
 
 Requires: exiftool (winget install OliverBetz.ExifTool), Adobe DNG Converter
-(free, from Adobe) unless -SkipDng, and phototools_rename_nef.ps1 next to this script.
+(free, from Adobe) unless -SkipDng, and phototools_rename_raw.ps1 next to this script.
 
 Works with Windows PowerShell 5.1 and PowerShell 7+.
 
@@ -77,8 +79,10 @@ Environment overrides:
                          parameter overrides it)
   PHOTO_COPYRIGHT_OWNER  default for -CopyrightOwner; set it once, e.g.
                          setx PHOTO_COPYRIGHT_OWNER "Photographer or Studio Name"
-  PHOTO_COMPRESS_NEF     set to 0 (or no/false/off/n) to stop compressing NEF\
+  PHOTO_COMPRESS_RAW     set to 0 (or no/false/off/n) to stop compressing raw
                          folders after import (same as -NoCompress)
+  PHOTO_COMPRESS_NEF     legacy fallback when PHOTO_COMPRESS_RAW is unset or
+                         empty; PHOTO_COMPRESS_RAW takes precedence
   DNG_CONVERTER          path to the converter program (default:
                          C:\Program Files\Adobe\Adobe DNG Converter.exe,
                          else the Program Files (x86) equivalent)
@@ -108,11 +112,11 @@ file's capture date.
 Verify copies byte-for-byte (default: size check).
 
 .PARAMETER SkipDng
-Copy and rename only; skip DNG conversion (and NEF compression).
+Copy and rename only; skip DNG conversion and raw compression.
 
 .PARAMETER NoCompress
-Do not zip the NEF\ folders afterwards (default: zip them;
-PHOTO_COMPRESS_NEF=0 turns it off too).
+Do not zip recognized raw folders afterwards (default: zip them;
+PHOTO_COMPRESS_RAW=0 turns it off too (PHOTO_COMPRESS_NEF is the legacy fallback).
 
 .PARAMETER Force
 Ignore the manifest and copy everything again (identical photos are still
@@ -167,7 +171,7 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 $inv = [Globalization.CultureInfo]::InvariantCulture
 $latin1 = [Text.Encoding]::GetEncoding(28591)   # 1:1 byte <-> char, for fast chunk comparison
 $copySign = [string][char]0x00A9
-$RenameScript = Join-Path $PSScriptRoot 'phototools_rename_nef.ps1'
+$RenameScript = Join-Path $PSScriptRoot 'phototools_rename_raw.ps1'
 
 $DngConverter = $env:DNG_CONVERTER
 if (-not $DngConverter) {
@@ -182,12 +186,17 @@ if (-not $DngConverter) {
     }
 }
 $DngOpts = if ($env:DNG_OPTS) { $env:DNG_OPTS } else { '-c -p1' }
-$DngBatch = 100                  # NEFs per converter launch
+$DngBatch = 100                  # raw files per converter launch
 $DngCmdLimit = 30000             # characters per converter command line
 
 $CompressNef = $true
-if (@('0', 'no', 'false', 'off', 'n') -contains ([string]$env:PHOTO_COMPRESS_NEF).ToLowerInvariant()) { $CompressNef = $false }
+$compressSetting = if ($env:PHOTO_COMPRESS_RAW) { $env:PHOTO_COMPRESS_RAW } else { $env:PHOTO_COMPRESS_NEF }
+if (@('0', 'no', 'false', 'off', 'n') -contains ([string]$compressSetting).ToLowerInvariant()) { $CompressNef = $false }
 if ($NoCompress) { $CompressNef = $false }
+$RawExtensions = @('3FR', 'ARW', 'BAY', 'CAP', 'CR2', 'CR3', 'CRW', 'DCR',
+    'DCS', 'DRF', 'EIP', 'ERF', 'FFF', 'IIQ', 'K25', 'KDC', 'MEF', 'MOS',
+    'MRW', 'NEF', 'NRW', 'ORF', 'PEF', 'RAF', 'RAW', 'RWL', 'RW2', 'RWZ',
+    'SR2', 'SRF', 'SRW', 'X3F')
 
 $script:Clock = [Diagnostics.Stopwatch]::StartNew()
 $script:ProgTty = -not [Console]::IsOutputRedirected
@@ -452,7 +461,7 @@ function Get-NextSerial {   # highest existing NNNNN for the prefix, plus one
     $max + 1
 }
 
-# Move a NEF/JPG (and any sidecar) out of .incoming into its final folder.
+# Move a raw/JPG (and any sidecar) out of .incoming into its final folder.
 function Move-ToFinal {
     param([string]$Src, [string]$FinalDir, $Names)
     $script:LastFiledTarget = $null
@@ -523,7 +532,7 @@ function Restore-FiledPhoto {
     return $true
 }
 
-# Same photo => same capture-time name (rename_nef adds _1, _2 on clashes).
+# Same photo => same capture-time name (rename_raw adds _1, _2 on clashes).
 function Test-Duplicate {
     param([string]$File, [string]$FinalDir, $Names, [string[]]$AdditionalFiles = @())
     $stem = [IO.Path]::GetFileNameWithoutExtension($File)
@@ -565,7 +574,7 @@ function Get-FolderNames {  # names of the files directly in a folder
     , $names
 }
 
-# Run phototools_rename_nef.ps1 in-process and turn its output into progress.
+# Run phototools_rename_raw.ps1 in-process and turn its output into progress.
 function Invoke-Rename {
     param([string]$Inc, [int]$Total, [string]$Ext)
     $renameArgs = @{ Directory = $Inc }
@@ -591,54 +600,189 @@ function Invoke-Rename {
     Clear-Status
 }
 
-# Unpack an earlier NEF.zip so new NEFs are checked against it (never overwrites, like unzip -n).
-function Restore-NefZip {
-    param([string]$Day)
+# Reject links in the raw tree rather than following them outside the date folder.
+function Assert-SafeRawPath {
+    param([string]$Root, [string]$Path)
+    $current = $Root
+    if ([IO.File]::Exists($current) -or [IO.Directory]::Exists($current)) {
+        if (([IO.File]::GetAttributes($current) -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw "link in raw path: $current" }
+    }
+    $relative = $Path.Substring($Root.Length).TrimStart([char]'\', [char]'/')
+    foreach ($part in ($relative -split '[/\\]')) {
+        if (-not $part) { continue }
+        $current = Join-Path $current $part
+        if ([IO.File]::Exists($current) -or [IO.Directory]::Exists($current)) {
+            if (([IO.File]::GetAttributes($current) -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw "link in raw path: $current" }
+        }
+    }
+}
+
+function Get-SafeRawFiles {
+    param([string]$Root)
+    Assert-SafeRawPath $Root $Root
+    $pending = New-Object 'System.Collections.Generic.Stack[string]'
+    $pending.Push($Root)
+    while ($pending.Count -gt 0) {
+        foreach ($path in [IO.Directory]::GetFileSystemEntries($pending.Pop())) {
+            Assert-SafeRawPath $Root $path
+            if ([IO.Directory]::Exists($path)) { $pending.Push($path) }
+            elseif (-not [IO.Path]::GetExtension($path).Equals('.dng', [StringComparison]::OrdinalIgnoreCase)) { $path }
+        }
+    }
+}
+
+function Assert-ZipCrc {
+    param([IO.Compression.ZipArchive]$Zip)
+    if (-not ('PhotoImportZipCrc' -as [type])) {
+        Add-Type -ErrorAction Stop -TypeDefinition @'
+using System;
+using System.IO;
+using System.Reflection;
+
+// Reflection keeps Add-Type independent of System.IO.Compression references in PowerShell 5.1.
+public static class PhotoImportZipCrc {
+    private static readonly uint[] Table = BuildTable();
+    private static uint[] BuildTable() {
+        var table = new uint[256];
+        for (uint i = 0; i < table.Length; i++) {
+            uint value = i;
+            for (int bit = 0; bit < 8; bit++)
+                value = (value >> 1) ^ ((value & 1) != 0 ? 0xedb88320u : 0u);
+            table[i] = value;
+        }
+        return table;
+    }
+
+    public static void Validate(object entry) {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        var type = entry.GetType();
+        var property = type.GetProperty("Crc32", flags);
+        var field = type.GetField("_crc32", flags);
+        if (property == null && field == null)
+            throw new InvalidOperationException("ZIP CRC metadata is unavailable");
+        object stored = property != null ? property.GetValue(entry, null) : field.GetValue(entry);
+        if (!(stored is uint)) throw new InvalidOperationException("ZIP CRC metadata is invalid");
+        uint crc = 0xffffffff;
+        long length = 0;
+        byte[] buffer = new byte[65536];
+        var open = type.GetMethod("Open", Type.EmptyTypes);
+        var lengthProperty = type.GetProperty("Length");
+        if (open == null || lengthProperty == null)
+            throw new InvalidOperationException("ZIP entry validation is unavailable");
+        using (Stream stream = (Stream)open.Invoke(entry, null)) {
+            int count;
+            while ((count = stream.Read(buffer, 0, buffer.Length)) != 0) {
+                length += count;
+                for (int i = 0; i < count; i++)
+                    crc = (crc >> 8) ^ Table[(crc ^ buffer[i]) & 0xff];
+            }
+        }
+        if ((crc ^ 0xffffffff) != (uint)stored || length != (long)lengthProperty.GetValue(entry, null))
+            throw new InvalidDataException("ZIP entry CRC or length mismatch");
+    }
+}
+'@
+    }
+    foreach ($entry in $Zip.Entries) { [PhotoImportZipCrc]::Validate($entry) }
+}
+
+function Remove-VerifiedRawFile {
+    param([IO.Compression.ZipArchiveEntry]$Entry, [string]$Path)
+    Assert-SafeRawPath $script:DestRoot $Path
+    $es = $Entry.Open()
+    $fs = $null
+    try {
+        $fs = New-Object IO.FileStream($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+        if (-not (Compare-Stream $es $fs)) { return $false }
+    } finally {
+        $es.Dispose()
+        if ($fs) { $fs.Dispose() }
+    }
+    [IO.File]::Delete($Path)
+    return $true
+}
+
+# Restore an earlier archive without overwriting conflicting loose files.
+function Restore-RawZip {
+    param([string]$Day, [string]$RawType)
     $dir = Join-Path $script:DestRoot $Day
-    $zipPath = Join-Path $dir 'NEF.zip'
-    if (-not [IO.File]::Exists($zipPath)) { return $true }
-    Write-Line "${Day}: unpacking NEF.zip..."
+    $zipPath = Join-Path $dir "$RawType.zip"
     $zip = $null
     try {
-        $dirFull = (Get-CleanPath $dir) + $sep
+        $rawRoot = Get-CleanPath (Join-Path $dir $RawType)
+        $dirFull = $rawRoot + $sep
+        Assert-SafeRawPath $script:DestRoot $zipPath
+        Assert-SafeRawPath $script:DestRoot $rawRoot
+        if (-not [IO.File]::Exists($zipPath)) { return $true }
+        Write-Line "${Day}: unpacking $RawType.zip..."
         $zip = [IO.Compression.ZipFile]::OpenRead($zipPath)
+        Assert-ZipCrc $zip
         foreach ($e in $zip.Entries) {
             if ($e.FullName.EndsWith('/')) { continue }
+            if ($e.FullName.Contains('\') -or (($e.ExternalAttributes -shr 16) -band 0xF000) -eq 0xA000) { throw "unsafe entry $($e.FullName)" }
             $dest = [IO.Path]::GetFullPath((Join-Path $dir ($e.FullName.Replace('/', $sep))))
-            if (-not $dest.StartsWith($dirFull, [StringComparison]::Ordinal)) { throw "unsafe entry name $($e.FullName)" }
-            if ([IO.File]::Exists($dest)) { continue }
+            if (-not $dest.StartsWith($dirFull, $nameCompare)) { throw "unsafe entry name $($e.FullName)" }
+            Assert-SafeRawPath $script:DestRoot $dest
+            if ([IO.File]::Exists($dest)) {
+                $es = $e.Open()
+                $fs = $null
+                try {
+                    $fs = [IO.File]::OpenRead($dest)
+                    if (-not (Compare-Stream $es $fs)) { throw "conflicting entry $($e.FullName)" }
+                } finally {
+                    $es.Dispose()
+                    if ($fs) { $fs.Dispose() }
+                }
+                continue
+            }
             $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest))
             [IO.Compression.ZipFileExtensions]::ExtractToFile($e, $dest, $false)
         }
         return $true
     } catch {
-        Write-Err "FAIL  could not unpack $Day/NEF.zip"
+        Write-Verbose "restore failed: $_"
+        Write-Err "FAIL  could not unpack $Day/$RawType.zip"
         return $false
     } finally {
         if ($zip) { $zip.Dispose() }
     }
 }
 
-# Zip NEF\ into NEF.zip, test the zip, then remove NEF\.
-function Compress-Nef {
-    param([string]$Day)
+# Merge, test and replace the archive before removing the loose folder.
+function Compress-Raw {
+    param([string]$Day, [string]$RawType)
     $dir = Join-Path $script:DestRoot $Day
-    $nef = Join-Path $dir 'NEF'
-    $tmp = Join-Path $dir '.NEF.tmp.zip'
-    if (-not [IO.Directory]::Exists($nef)) { return }
-    if ([IO.Directory]::Exists((Join-Path $nef '.incoming'))) { return }   # NEFs still waiting
-    $files = @([IO.Directory]::GetFiles($nef, '*', [IO.SearchOption]::AllDirectories))
+    $rawDir = Join-Path $dir $RawType
+    $archive = Join-Path $dir "$RawType.zip"
+    $tmp = Join-Path $dir ".$RawType.tmp.zip"
+    try { Assert-SafeRawPath $script:DestRoot $rawDir }
+    catch {
+        Write-Err "FAIL  unsafe raw directory $rawDir"
+        $script:Failed++
+        return
+    }
+    if (-not [IO.Directory]::Exists($rawDir)) { return }
+    if ([IO.Directory]::Exists((Join-Path $rawDir '.incoming'))) { return }
+    if (-not (Restore-RawZip $Day $RawType)) { $script:Failed++; return }
+    try { $files = @(Get-SafeRawFiles $rawDir) }
+    catch {
+        Write-Verbose "unsafe raw folder: $_"
+        Write-Err "FAIL  cannot safely compress $Day/$RawType"
+        $script:Failed++
+        return
+    }
     if ($files.Count -eq 0) { return }
-    Write-Line "${Day}: compressing NEF/ to NEF.zip..."
+    Write-Line "${Day}: compressing $RawType/ to $RawType.zip..."
+    $createdTmp = $false
     try {
-        [IO.File]::Delete($tmp)
-        $fs = New-Object IO.FileStream($tmp, [IO.FileMode]::Create, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+        $fs = New-Object IO.FileStream($tmp, [IO.FileMode]::CreateNew, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+        $createdTmp = $true
         $zip = $null
         try {
             $zip = New-Object IO.Compression.ZipArchive($fs, [IO.Compression.ZipArchiveMode]::Create)
             foreach ($f in $files) {
-                $rel = $f.Substring($nef.Length + 1).Replace($sep, '/')
-                $null = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $f, "NEF/$rel", [IO.Compression.CompressionLevel]::Optimal)
+                $rel = $f.Substring($rawDir.Length + 1).Replace($sep, '/')
+                $null = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $f, "$RawType/$rel", [IO.Compression.CompressionLevel]::Optimal)
             }
         } finally {
             if ($zip) { $zip.Dispose() }
@@ -649,6 +793,7 @@ function Compress-Nef {
         $zr = [IO.Compression.ZipFile]::OpenRead($tmp)
         try {
             if ($zr.Entries.Count -ne $files.Count) { throw 'entry count differs' }
+            Assert-ZipCrc $zr
             foreach ($e in $zr.Entries) {
                 $srcFile = Join-Path $dir ($e.FullName.Replace('/', $sep))
                 $es = $e.Open()
@@ -665,13 +810,27 @@ function Compress-Nef {
             $zr.Dispose()
         }
 
-        Move-Item -LiteralPath $tmp -Destination (Join-Path $dir 'NEF.zip') -Force -ErrorAction Stop
-        Remove-Tree $nef
+        if ([IO.File]::Exists($archive)) { [IO.File]::Replace($tmp, $archive, [System.Management.Automation.Language.NullString]::Value) }
+        else { [IO.File]::Move($tmp, $archive) }
+        $zr = [IO.Compression.ZipFile]::OpenRead($archive)
+        try {
+            foreach ($e in $zr.Entries) {
+                $f = Join-Path $dir ($e.FullName.Replace('/', $sep))
+                if (-not (Remove-VerifiedRawFile $e $f)) {
+                    Write-Err "FAIL  file changed during compression: $f (left as is)"
+                    $script:Failed++
+                }
+            }
+        } finally { $zr.Dispose() }
+        $dirs = @([IO.Directory]::GetDirectories($rawDir, '*', [IO.SearchOption]::AllDirectories) | Sort-Object { $_.Length } -Descending)
+        foreach ($subdir in $dirs) { Remove-EmptyDir $subdir }
+        Remove-EmptyDir $rawDir
         $script:NefZipped++
     } catch {
         Write-Verbose "compress failed: $_"
-        try { [IO.File]::Delete($tmp) } catch { Write-Verbose 'could not remove the temporary zip' }
-        Write-Err "WARN  could not compress $Day/NEF (left as is)"
+        if ($createdTmp) { try { [IO.File]::Delete($tmp) } catch { Write-Verbose 'could not remove the temporary zip' } }
+        Write-Err "WARN  could not compress $Day/$RawType (left as is)"
+        $script:Failed++
     }
 }
 
@@ -750,6 +909,12 @@ function Invoke-JpgStep {   # rename new JPGs to capture time and file them in J
     param([string]$Day)
     $jd = Join-Path (Join-Path $script:DestRoot $Day) 'JPG'
     $inc = Join-Path $jd '.incoming'
+    try { Assert-SafeRawPath $script:DestRoot $inc }
+    catch {
+        Write-Err "FAIL  unsafe incoming directory $inc"
+        $script:Failed++
+        return
+    }
     $jpgs = @(Get-IncomingFiles $inc 'jpg')
     if ($jpgs.Count -eq 0) { Remove-EmptyDir $inc; return }
 
@@ -771,19 +936,28 @@ function Invoke-JpgStep {   # rename new JPGs to capture time and file them in J
 }
 
 function Invoke-DateStep {  # rename, drop duplicates, convert, write copyright, file
-    param([string]$Day)
-    $nd = [IO.Path]::Combine($script:DestRoot, $Day, 'NEF')
+    param([string]$Day, [string]$RawType = 'NEF')
+    $rawExt = $RawType.ToLowerInvariant()
+    $nd = [IO.Path]::Combine($script:DestRoot, $Day, $RawType)
     $inc = Join-Path $nd '.incoming'
     $dd = [IO.Path]::Combine($script:DestRoot, $Day, 'DNG')
     $din = Join-Path $dd '.incoming'
     $eventFile = Join-Path $inc '.event'
-    $nefs = @(Get-IncomingFiles $inc 'nef')
-    if ($nefs.Count -eq 0) {
+    try {
+        Assert-SafeRawPath $script:DestRoot $inc
+        if (-not $SkipDng) { Assert-SafeRawPath $script:DestRoot $din }
+    } catch {
+        Write-Err "FAIL  unsafe incoming directory for $Day/$RawType"
+        $script:Failed++
+        return
+    }
+    $rawFiles = @(Get-IncomingFiles $inc $rawExt)
+    if ($rawFiles.Count -eq 0) {
         Remove-FileQuiet $eventFile; Remove-EmptyDir $inc
         return
     }
 
-    if (-not (Restore-NefZip $Day)) { $script:Failed++; return }
+    if (-not (Restore-RawZip $Day $RawType)) { $script:Failed++; return }
 
     $ev = $script:EventSlug
     if ([IO.File]::Exists($eventFile)) {
@@ -792,13 +966,13 @@ function Invoke-DateStep {  # rename, drop duplicates, convert, write copyright,
     }
 
     Write-Line ''
-    Write-Line "${Day}: renaming $($nefs.Count) NEF(s) to capture time..."
-    Invoke-Rename $inc $nefs.Count ''
+    Write-Line "${Day}: renaming $($rawFiles.Count) $RawType file(s) to capture time..."
+    Invoke-Rename $inc $rawFiles.Count $(if ($RawType -eq 'NEF') { '' } else { $rawExt })
 
-    # Drop any NEF that is byte-identical to one already imported.
+    # Drop any raw file that is byte-identical to one already imported.
     $names = Get-FolderNames $nd
     $accepted = New-Object 'System.Collections.Generic.List[string]'
-    foreach ($f in @(Get-IncomingFiles $inc 'nef')) {
+    foreach ($f in @(Get-IncomingFiles $inc $rawExt)) {
         if (Test-Duplicate $f $nd $names $accepted.ToArray()) {
             Write-Line "          duplicate of an existing photo, skipped: $([IO.Path]::GetFileName($f))"
             [IO.File]::Delete($f)
@@ -807,19 +981,19 @@ function Invoke-DateStep {  # rename, drop duplicates, convert, write copyright,
             $accepted.Add($f)
         }
     }
-    $nefs = @(Get-IncomingFiles $inc 'nef')        # sorted = capture order after renaming
-    if ($nefs.Count -eq 0) {
+    $rawFiles = @(Get-IncomingFiles $inc $rawExt)        # sorted = capture order after renaming
+    if ($rawFiles.Count -eq 0) {
         Remove-FileQuiet $eventFile; Remove-EmptyDir $inc
         return
     }
 
     if ($SkipDng) {
-        foreach ($f in $nefs) { $null = Move-ToFinal $f $nd $names }
+        foreach ($f in $rawFiles) { $null = Move-ToFinal $f $nd $names }
     } else {
-        Write-Line "${Day}: converting $($nefs.Count) NEF(s) to DNG ($ev)..."
+        Write-Line "${Day}: converting $($rawFiles.Count) $RawType file(s) to DNG ($ev)..."
         try { $null = [IO.Directory]::CreateDirectory($din) } catch { Stop-Import "cannot create $din" }
         $toConvert = New-Object 'System.Collections.Generic.List[string]'
-        foreach ($f in $nefs) {
+        foreach ($f in $rawFiles) {
             $stem = [IO.Path]::GetFileNameWithoutExtension($f)
             $existingDng = ''
             foreach ($c in @((Join-Path $din "$stem.dng"), (Join-Path $din "$stem.DNG"))) {
@@ -838,7 +1012,7 @@ function Invoke-DateStep {  # rename, drop duplicates, convert, write copyright,
         if ($toConvert.Count -gt 0) { Write-Line "          converted in $(Format-Hms ((Get-ElapsedSec) - $t0))" }
 
         $validDngs = New-Object 'System.Collections.Generic.HashSet[string]' $nameComparer
-        foreach ($f in $nefs) {
+        foreach ($f in $rawFiles) {
             $stem = [IO.Path]::GetFileNameWithoutExtension($f)
             foreach ($c in @((Join-Path $din "$stem.dng"), (Join-Path $din "$stem.DNG"))) {
                 if (-not [IO.File]::Exists($c)) { continue }
@@ -853,18 +1027,18 @@ function Invoke-DateStep {  # rename, drop duplicates, convert, write copyright,
         }
 
         $dates = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::Ordinal)
-        $dateArgs = @('-q', '-q', '-m', '-f', '-ext', 'nef', '-d', '%Y%m%d', '-p', ('$FileName' + "`t" + '$DateTimeOriginal'), $inc)
+        $dateArgs = @('-q', '-q', '-m', '-f', '-ext', $rawExt, '-d', '%Y%m%d', '-p', ('$FileName' + "`t" + '$DateTimeOriginal'), $inc)
         foreach ($line in @(Invoke-ExifTool $dateArgs)) {
             $p = ([string]$line).Split("`t")
             if ($p.Count -ge 2 -and $p[0]) { $dates[$p[0]] = $p[1] }
         }
 
-        # Copyright goes in before filing, so a failure leaves the NEFs to retry.
+        # Copyright goes in before filing, so a failure leaves the raw files to retry.
         $rightsOk = $true
         if ($CopyrightOwner) {
             $rightsArgs = New-Object 'System.Collections.Generic.List[string]'
             $rightsCount = 0
-            foreach ($f in $nefs) {
+            foreach ($f in $rawFiles) {
                 $base = [IO.Path]::GetFileName($f)
                 $stem = [IO.Path]::GetFileNameWithoutExtension($f)
                 foreach ($c in @((Join-Path $din "$stem.dng"), (Join-Path $din "$stem.DNG"))) {
@@ -896,7 +1070,7 @@ function Invoke-DateStep {  # rename, drop duplicates, convert, write copyright,
 
         $curPrefix = ''
         $serial = 0
-        foreach ($f in $nefs) {
+        foreach ($f in $rawFiles) {
             if (-not $rightsOk) { $script:ConvFailed++; continue }
             $base = [IO.Path]::GetFileName($f)
             $stem = [IO.Path]::GetFileNameWithoutExtension($f)
@@ -905,7 +1079,7 @@ function Invoke-DateStep {  # rename, drop duplicates, convert, write copyright,
                 if ($validDngs.Contains($c)) { $dng = $c }
             }
             if (-not $dng) {
-                Write-Err "FAIL  DNG conversion: $Day/NEF/.incoming/$base (re-run to retry)"
+                Write-Err "FAIL  DNG conversion: $Day/$RawType/.incoming/$base (re-run to retry)"
                 $script:ConvFailed++
                 continue
             }
@@ -937,10 +1111,10 @@ function Invoke-DateStep {  # rename, drop duplicates, convert, write copyright,
                 }
             }
         }
-        if (@(Get-IncomingFiles $inc 'nef').Count -eq 0) { Remove-Tree $din }
+        if (@(Get-IncomingFiles $inc $rawExt).Count -eq 0) { Remove-Tree $din }
     }
-    $nefs = @(Get-IncomingFiles $inc 'nef')
-    if ($nefs.Count -eq 0) { Remove-FileQuiet $eventFile; Remove-EmptyDir $inc }
+    $rawFiles = @(Get-IncomingFiles $inc $rawExt)
+    if ($rawFiles.Count -eq 0) { Remove-FileQuiet $eventFile; Remove-EmptyDir $inc }
 }
 
 function Invoke-EjectCard {   # returns $true when the card is gone
@@ -992,7 +1166,7 @@ try {
         Stop-Import "exiftool not found. Install it with: winget install OliverBetz.ExifTool"
     }
     if (-not (Test-Path -LiteralPath $RenameScript -PathType Leaf)) {
-        Stop-Import "phototools_rename_nef.ps1 not found next to this script ($PSScriptRoot)."
+        Stop-Import "phototools_rename_raw.ps1 not found next to this script ($PSScriptRoot)."
     }
     if (-not $SkipDng -and -not $DryRun -and -not (Test-Path -LiteralPath $DngConverter -PathType Leaf)) {
         Stop-Import ("Adobe DNG Converter not found at:`n  $DngConverter`n" +
@@ -1064,7 +1238,8 @@ try {
 
     $todo = New-Object 'System.Collections.Generic.List[object]'
     $totalBytes = [long]0
-    $nefBytes = [long]0
+    $compressBytes = [long]0
+    $rawBytes = [long]0
     $already = 0
     $datesSeen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
     $k = 0
@@ -1096,17 +1271,20 @@ try {
         $ext = Get-ExtOf $f
         $todo.Add([pscustomobject]@{ Path = $f; Name = $name; Key = $key; Date = $d; Size = $size; Ext = $ext })
         $totalBytes += $size
-        if ($ext -eq 'NEF') { $nefBytes += $size }
+        if ($ext -in $RawExtensions) { $compressBytes += $size }
+        if ($ext -in @('NEF', 'CR2')) { $rawBytes += $size }
     }
     Clear-Status
 
-    # NEFs and JPGs left in .incoming by an interrupted run are finished too.
+    # NEFs, CR2s, and JPGs left in .incoming by an interrupted run are finished too.
     $leftover = 0
     $dateDirs = @([IO.Directory]::GetDirectories($DestRoot) | Where-Object { Test-Ymd ([IO.Path]::GetFileName($_)) })
     [Array]::Sort($dateDirs, [StringComparer]::Ordinal)
-    foreach ($t in @('NEF', 'JPG')) {
+    foreach ($t in @('NEF', 'CR2', 'JPG')) {
         foreach ($dayDir in $dateDirs) {
             $incDir = [IO.Path]::Combine($dayDir, $t, '.incoming')
+            try { Assert-SafeRawPath $script:DestRoot $incDir }
+            catch { Stop-Import "unsafe incoming directory: $incDir" }
             if (-not [IO.Directory]::Exists($incDir)) { continue }
             $n = @(Get-IncomingFiles $incDir $t).Count
             if ($n -eq 0) { continue }
@@ -1140,8 +1318,8 @@ try {
         try {
             $availKb = Get-IntDiv ((New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($DestRoot))).AvailableFreeSpace) 1024
             $needBytes = $totalBytes
-            if (-not $SkipDng) { $needBytes += $nefBytes }
-            if (-not $SkipDng -and $CompressNef) { $needBytes += $nefBytes }
+            if (-not $SkipDng) { $needBytes += $rawBytes }
+            if (-not $SkipDng -and $CompressNef) { $needBytes += $compressBytes }
             $needKb = (Get-IntDiv $needBytes 1024) + (Get-IntDiv $needBytes 102400)
         } catch {
             Write-Verbose "free space unknown: $_"
@@ -1160,48 +1338,78 @@ try {
             if (-not [IO.Directory]::Exists([IO.Path]::Combine($DestRoot, $day, 'prod'))) { Write-Line "WOULD CREATE  $day/prod/" }
         }
         Write-Line ''
-        Write-Line 'Dry run complete - nothing was changed. NEFs and JPGs would then be renamed to capture time'
-        if (-not $SkipDng) { Write-Line "and the NEFs converted to <date>/DNG/<YYYYMMDD>-$EventSlug-<nnnnn>.dng" }
-        if (-not $SkipDng -and $CompressNef) { Write-Line "and each date's NEF/ folder zipped to <date>/NEF.zip" }
+        Write-Line 'Dry run complete - nothing was changed. NEFs, CR2s, and JPGs would then be renamed to capture time'
+        if (-not $SkipDng) { Write-Line "and the NEFs and CR2s converted to <date>/DNG/<YYYYMMDD>-$EventSlug-<nnnnn>.dng" }
+        if (-not $SkipDng -and $CompressNef) { Write-Line "and recognized raw folders zipped by type (except DNG)" }
         $script:Finished = $true
         exit 0
     }
 
+    foreach ($day in $dates) {
+        try { Assert-SafeRawPath $script:DestRoot (Join-Path $script:DestRoot $day) }
+        catch { Stop-Import "unsafe date directory: $day" }
+    }
+
     $eventDays = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
     foreach ($item in $todo) {
-        if ($item.Ext -ne 'NEF' -or -not $eventDays.Add($item.Date)) { continue }
-        $inc = Join-Path (Join-Path (Join-Path $DestRoot $item.Date) 'NEF') '.incoming'
+        if ($item.Ext -notin @('NEF', 'CR2') -or -not $eventDays.Add("$($item.Date)/$($item.Ext)")) { continue }
+        foreach ($rawType in @($item.Ext)) {
+        $inc = Join-Path (Join-Path (Join-Path $DestRoot $item.Date) $rawType) '.incoming'
+        try { Assert-SafeRawPath $script:DestRoot $inc }
+        catch { Stop-Import "unsafe incoming directory: $inc" }
         $eventFile = Join-Path $inc '.event'
         if (-not [IO.File]::Exists($eventFile)) { continue }
         try { $pendingEvent = [IO.File]::ReadAllText($eventFile).Trim() }
         catch { Stop-Import "cannot read pending event file '$eventFile'." }
         if ($pendingEvent -and -not $pendingEvent.Equals($EventSlug, [StringComparison]::Ordinal)) {
-            Stop-Import "NEFs for $($item.Date) are still waiting for event '$pendingEvent'; finish that import before staging event '$EventSlug'."
+            Stop-Import "$rawType files for $($item.Date) are still waiting for event '$pendingEvent'; finish that import before staging event '$EventSlug'."
+        }
+        }
+    }
+
+    # Restore before copying even when compression is disabled, so direct-copy
+    # types and converted types both see previously archived names and bytes.
+    $restoreResults = @{}
+    foreach ($item in $todo) {
+        if ($item.Ext -notin $RawExtensions) { continue }
+        $restoreKey = "$($item.Date)/$($item.Ext)"
+        if (-not $restoreResults.ContainsKey($restoreKey)) {
+            $restoreResults[$restoreKey] = Restore-RawZip $item.Date $item.Ext
+            if (-not $restoreResults[$restoreKey]) { $script:Failed++ }
         }
     }
 
     # ---------- 2. copy + verify ----------
-    $copied = 0; $nefNew = 0
+    $copied = 0; $rawNew = 0
     $doneBytes = [long]0
     $t0 = Get-ElapsedSec
     $i = 0
     foreach ($item in $todo) {
         $i++
         $f = $item.Path; $name = $item.Name; $d = $item.Date; $ext = $item.Ext
+        if ($ext -in $RawExtensions -and -not $restoreResults["$d/$ext"]) { continue }
         $p = 100
         if ($totalBytes -gt 0) { $p = Get-IntDiv ($doneBytes * 100) $totalBytes }
         Show-Status $p "Copying $i/$($todo.Count) ($p%)  $(Format-SizeH $doneBytes) of $(Format-SizeH $totalBytes)  $(Get-Timing $t0 $doneBytes $totalBytes)  $name"
         $doneBytes += $item.Size
         $dayDir = Join-Path $DestRoot $d
-        if ($ext -eq 'NEF' -or $ext -eq 'JPG') {
-            $dir = [IO.Path]::Combine($dayDir, $ext, '.incoming')   # new NEFs/JPGs wait here until renamed (+ converted)
+        if ($ext -in @('NEF', 'CR2', 'JPG')) {
+            $dir = [IO.Path]::Combine($dayDir, $ext, '.incoming')   # new raw files/JPGs wait until renamed (+ converted)
         } else {
             $dir = Join-Path $dayDir $ext
         }
+        if ($ext -in $RawExtensions -or $ext -eq 'JPG') {
+            try { Assert-SafeRawPath $script:DestRoot $dir }
+            catch {
+                Write-Err "FAIL  unsafe raw directory $dir"
+                $script:Failed++
+                continue
+            }
+        }
         try { $null = [IO.Directory]::CreateDirectory($dir) } catch { Stop-Import "cannot create $dir" }
-        # Remember the event for these NEFs, in case the run is interrupted and resumed.
+        # Remember the event for raw files, in case the run is interrupted and resumed.
         $eventFile = Join-Path $dir '.event'
-        if ($ext -eq 'NEF') {
+        if ($ext -in @('NEF', 'CR2')) {
             if ([IO.File]::Exists($eventFile)) {
                 try { $pendingEvents = @([IO.File]::ReadAllLines($eventFile)) }
                 catch { Stop-Import "cannot read pending event from $eventFile" }
@@ -1216,6 +1424,27 @@ try {
             }
         }
 
+        if ($ext -in $RawExtensions -and $ext -notin @('NEF', 'CR2')) {
+            $duplicate = $false
+            $unsafe = $false
+            foreach ($existing in [IO.Directory]::GetFiles($dir)) {
+                if (-not [IO.Path]::GetExtension($existing).Equals(".$ext", [StringComparison]::OrdinalIgnoreCase)) { continue }
+                try { Assert-SafeRawPath $script:DestRoot $existing }
+                catch { $unsafe = $true; break }
+                if (Compare-FileBytes $f $existing) { $duplicate = $true; break }
+            }
+            if ($unsafe) {
+                Write-Err "FAIL  unsafe raw file in $dir"
+                $script:Failed++
+                continue
+            }
+            if ($duplicate) {
+                Add-ManifestKey $item.Key
+                $already++
+                continue
+            }
+        }
+
         # Free target name (camera counters roll over: DSC_0001 can repeat).
         # An identical file already there means it's a duplicate - don't copy it.
         $stem = [IO.Path]::GetFileNameWithoutExtension($name)
@@ -1223,9 +1452,18 @@ try {
         $target = Join-Path $dir $name
         $n = 0; $ok = 0
         while (Test-PathExists $target) {
+            if ($ext -in $RawExtensions) {
+                try { Assert-SafeRawPath $script:DestRoot $target }
+                catch { $ok = -1; break }
+            }
             if (Compare-FileBytes $f $target) { $ok = 2; break }
             $n++
             $target = Join-Path $dir "${stem}_$n$sfx"
+        }
+        if ($ok -eq -1) {
+            Write-Err "FAIL  unsafe raw target $target"
+            $script:Failed++
+            continue
         }
         if ($ok -eq 2) {
             Add-ManifestKey $item.Key
@@ -1251,7 +1489,7 @@ try {
         if ($ok -eq 1) {
             Add-ManifestKey $item.Key
             $copied++
-            if ($ext -eq 'NEF') { $nefNew++ }
+            if ($ext -in @('NEF', 'CR2')) { $rawNew++ }
         } else {
             try { [IO.File]::Delete($target) } catch { Write-Verbose "could not remove ${target}" }
             Clear-Status
@@ -1260,9 +1498,9 @@ try {
         }
     }
     Clear-Status
-    Write-Line "Copied $copied file(s) ($nefNew NEF) in $(Format-Hms ((Get-ElapsedSec) - $t0)), $($script:Failed) failed."
+    Write-Line "Copied $copied file(s) ($rawNew raw) in $(Format-Hms ((Get-ElapsedSec) - $t0)), $($script:Failed) failed."
 
-    # Every date folder gets an empty prod\ next to NEF\ and DNG\; an existing one is left alone.
+    # Every date folder gets an empty prod\ next to the raw and DNG folders; existing prod\ is left alone.
     foreach ($day in $dates) {
         $dayDir = Join-Path $DestRoot $day
         if (-not [IO.Directory]::Exists($dayDir)) { continue }
@@ -1280,13 +1518,19 @@ try {
     # ---------- 3 + 4 + 5. per date folder: rename, drop duplicates, convert, file, compress ----------
     foreach ($day in $dates) {
         Invoke-JpgStep $day
-        Invoke-DateStep $day
-        if ($CompressNef -and -not $SkipDng) { Compress-Nef $day }
+        Invoke-DateStep $day 'NEF'
+        Invoke-DateStep $day 'CR2'
+        if ($CompressNef -and -not $SkipDng) {
+            foreach ($rawType in $RawExtensions) {
+                if ($restoreResults.ContainsKey("$day/$rawType") -and -not $restoreResults["$day/$rawType"]) { continue }
+                Compress-Raw $day $rawType
+            }
+        }
     }
     Write-Line ''
-    if (-not $SkipDng) { Write-Line "Converted $($script:Converted) NEF(s) to DNG, $($script:ConvFailed) failed." }
-    if ($script:NefZipped -gt 0) { Write-Line "Compressed $($script:NefZipped) NEF folder(s) to NEF.zip." }
-    if ($script:Dupes -gt 0) { Write-Line "Dropped $($script:Dupes) duplicate NEF(s)." }
+    if (-not $SkipDng) { Write-Line "Converted $($script:Converted) raw file(s) to DNG, $($script:ConvFailed) failed." }
+    if ($script:NefZipped -gt 0) { Write-Line "Compressed $($script:NefZipped) raw folder(s) to type-specific archives." }
+    if ($script:Dupes -gt 0) { Write-Line "Dropped $($script:Dupes) duplicate raw file(s)." }
     if ($script:JpgDupes -gt 0) { Write-Line "Dropped $($script:JpgDupes) duplicate JPG(s)." }
 
     # ---------- wrap up ----------
