@@ -197,7 +197,7 @@ $assignment = $ast.Find({ param($node) $node -is [System.Management.Automation.L
 
     @unittest.skipIf(os.name == "nt", "uses executable shell stubs")
     def test_resume_scan_rejects_linked_incoming_directories(self):
-        for raw_type in ("NEF", "CR2", "JPG"):
+        for raw_type in ("NEF", "CR2", "CRW", "JPG"):
             with self.subTest(raw_type=raw_type), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 self.make_import_root(root)
@@ -214,7 +214,7 @@ $assignment = $ast.Find({ param($node) $node -is [System.Management.Automation.L
                 self.assertEqual([p.name for p in outside.iterdir()], [photo.name])
 
     def test_processing_rechecks_linked_incoming_directories(self):
-        for raw_type in ("NEF", "CR2", "JPG"):
+        for raw_type in ("NEF", "CR2", "CRW", "JPG"):
             with self.subTest(raw_type=raw_type), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 outside = root / "outside"
@@ -346,7 +346,7 @@ $script:Failed | ConvertTo-Json -Compress
                 self.assertEqual(archive.read("ARW/photo.ARW"), b"original")
 
     def test_converted_types_check_archived_duplicates_even_with_skip_dng(self):
-        for raw_type in ("NEF", "CR2"):
+        for raw_type in ("NEF", "CR2", "CRW"):
             with self.subTest(raw_type=raw_type), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 day = root / "20261017"
@@ -389,31 +389,36 @@ Invoke-DateStep '20261017' $env:RAW_TYPE
                 self.assertTrue((day / f"{raw_type}.zip").exists())
 
     def test_archive_merge_preserves_dng_and_pending_files(self):
+        for raw_type in ("CR2", "CRW"):
+            with self.subTest(raw_type=raw_type):
+                self.check_archive_merge(raw_type)
+
+    def check_archive_merge(self, raw_type):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             day = root / "20261017"
-            raw = day / "CR2"
+            raw = day / raw_type
             raw.mkdir(parents=True)
-            (raw / "new.CR2").write_bytes(b"new")
+            (raw / f"new.{raw_type}").write_bytes(b"new")
             (raw / "keep.dNg").write_bytes(b"dng")
-            with zipfile.ZipFile(day / "CR2.zip", "w") as archive:
-                archive.writestr("CR2/old.CR2", b"old")
-                archive.writestr("CR2/old.DNG", b"old dng")
-            result = self.run_archive(root, "Compress-Raw '20261017' 'CR2'; @($script:Failed, $script:NefZipped) | ConvertTo-Json -Compress")
+            with zipfile.ZipFile(day / f"{raw_type}.zip", "w") as archive:
+                archive.writestr(f"{raw_type}/old.{raw_type}", b"old")
+                archive.writestr(f"{raw_type}/old.DNG", b"old dng")
+            result = self.run_archive(root, f"Compress-Raw '20261017' '{raw_type}'; @($script:Failed, $script:NefZipped) | ConvertTo-Json -Compress")
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(json.loads(result.stdout), [0, 1])
-            with zipfile.ZipFile(day / "CR2.zip") as archive:
-                self.assertEqual(set(archive.namelist()), {"CR2/new.CR2", "CR2/old.CR2"})
+            with zipfile.ZipFile(day / f"{raw_type}.zip") as archive:
+                self.assertEqual(set(archive.namelist()), {f"{raw_type}/new.{raw_type}", f"{raw_type}/old.{raw_type}"})
             self.assertEqual((raw / "keep.dNg").read_bytes(), b"dng")
             self.assertEqual((raw / "old.DNG").read_bytes(), b"old dng")
             (raw / ".incoming").mkdir()
-            (raw / ".incoming/pending.CR2").write_bytes(b"pending")
-            (raw / "next.CR2").write_bytes(b"next")
-            previous = (day / "CR2.zip").read_bytes()
-            result = self.run_archive(root, "Compress-Raw '20261017' 'CR2'")
+            (raw / f".incoming/pending.{raw_type}").write_bytes(b"pending")
+            (raw / f"next.{raw_type}").write_bytes(b"next")
+            previous = (day / f"{raw_type}.zip").read_bytes()
+            result = self.run_archive(root, f"Compress-Raw '20261017' '{raw_type}'")
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual((day / "CR2.zip").read_bytes(), previous)
-            self.assertTrue((raw / "next.CR2").exists())
+            self.assertEqual((day / f"{raw_type}.zip").read_bytes(), previous)
+            self.assertTrue((raw / f"next.{raw_type}").exists())
 
     def test_archive_conflicts_corruption_and_links_preserve_files(self):
         for scenario in ("conflict", "corrupt", "link", "traversal", "temp"):
@@ -645,6 +650,15 @@ Invoke-DateStep '20261017' $env:RAW_TYPE
 
     def test_date_step_converts_cr3_to_dng(self):
         self.assert_date_step_converts_to_dng("CR3")
+
+    def test_date_step_converts_crw_to_dng(self):
+        self.assert_date_step_converts_to_dng("CRW")
+
+    def test_crw_is_full_pipeline_and_still_generic_raw(self):
+        script = (Path(__file__).resolve().parents[1] / "workflow/phototools_import_photos.ps1").read_text()
+        self.assertIn("'CR3', 'CRW', 'DCR'", script)
+        self.assertEqual(script.count("'CR2', 'CR3', 'CRW'"), 8)
+        self.assertIn("Invoke-DateStep $day 'CRW'", script)
 
 
 if __name__ == "__main__":

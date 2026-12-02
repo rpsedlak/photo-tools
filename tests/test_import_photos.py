@@ -218,14 +218,14 @@ class ImportCr2ConversionTest(unittest.TestCase):
         external.mkdir()
         sentinel = external / "keep"
         sentinel.write_bytes(b"outside")
-        for ext in ("NEF", "CR2"):
+        for ext in ("NEF", "CR2", "CR3", "CRW"):
             (day / ext).mkdir(parents=True)
             (day / ext / ".incoming").symlink_to(external, target_is_directory=True)
         (self.dcim / "new.nef").write_bytes(b"nef")
         self.run_import(expected=2)
         self.assertEqual(sentinel.read_bytes(), b"outside")
         self.assertEqual([p.name for p in external.iterdir()], ["keep"])
-        for ext in ("NEF", "CR2"):
+        for ext in ("NEF", "CR2", "CR3", "CRW"):
             self.assertTrue((day / ext / ".incoming").is_symlink())
             self.assertFalse(self.archive(ext).exists())
 
@@ -278,6 +278,40 @@ class ImportCr2ConversionTest(unittest.TestCase):
         pending = self.destination / "20261017" / "CR3" / ".incoming"
         self.assertEqual(len(list(pending.glob("*.CR3"))), 1)
         self.assertFalse(self.archive("CR3").exists())
+
+    def test_crw_converts_to_dng_and_is_archived_like_cr2(self):
+        (self.dcim / "IMG_0003.CRW").write_bytes(b"crw image")
+        self.run_import()
+        day = self.destination / "20261017"
+        self.assertEqual(list(self.contents("CRW").values()), [b"crw image"])
+        self.assertFalse((day / "CRW").exists())
+        self.assertEqual(
+            sorted(p.read_bytes() for p in (day / "DNG").glob("*.dng")),
+            [b"cr2 image", b"crw image"],
+        )
+        self.run_import("-F")
+        self.assertEqual(list(self.contents("CRW").values()), [b"crw image"])
+        self.assertEqual(len(list((day / "DNG").glob("*.dng"))), 2)
+
+    def test_crw_failed_conversion_remains_uncompressed_and_resumes(self):
+        (self.dcim / "IMG_0003.CRW").write_bytes(b"crw image")
+        converter = Path(self.env["DNG_CONVERTER"])
+        working = converter.read_text()
+        converter.write_text("#!/bin/sh\nexit 1\n")
+        self.run_import(expected=2)
+        pending = self.destination / "20261017" / "CRW" / ".incoming"
+        self.assertEqual(len(list(pending.glob("*.CRW"))), 1)
+        self.assertFalse(self.archive("CRW").exists())
+        converter.write_text(working)
+        self.run_import()
+        self.assertEqual(list(self.contents("CRW").values()), [b"crw image"])
+        self.assertFalse(pending.exists())
+
+    def test_crw_dry_run_mentions_crw(self):
+        (self.dcim / "IMG_0003.CRW").write_bytes(b"crw image")
+        result = self.run_import("-n")
+        self.assertIn("CRWs", result.stdout + result.stderr)
+        self.assertFalse((self.destination / "20261017" / "CRW").exists())
 
     def test_k_restores_archive_but_does_not_compress(self):
         self.run_import()
