@@ -42,6 +42,8 @@ photo-tools/
 │   ├── phototools_import_photos.ps1      # Windows version
 │   ├── phototools_rename_nef.sh         # rename NEFs/JPGs to capture time (used by phototools_import_photos.sh)
 │   ├── phototools_rename_nef.ps1         # Windows version
+│   ├── phototools_rename_crw.sh         # rename Canon CRW files to capture time
+│   ├── phototools_rename_crw.ps1         # Windows version
 │   ├── phototools_rename_dng.sh         # rename DNGs by capture date, event and serial
 │   └── phototools_rename_dng.ps1         # Windows version
 ├── cloud/                    # cloud backup and sharing
@@ -77,6 +79,7 @@ photo-tools/
 - Put each tool in a top-level directory named for its purpose (e.g. `workflow/`). Create a new directory when a tool doesn't fit an existing one.
 - `install/install.sh` picks up every `*.sh` one level down and every `stream-deck/*.command`; `install/install.ps1` picks up every `*.ps1` one level down. Script names must be unique within each destination.
 - Keep scripts that call each other in the same directory — `phototools_import_photos.sh` finds `phototools_rename_nef.sh` by looking next to itself, as does the PowerShell version.
+- The CRW rename commands reuse the corresponding NEF renamer, so install both scripts together.
 - If a new tool needs another program, add a check for it to `tools/phototools_prereqs.sh` or `tools/phototools_prereqs.ps1`, as appropriate.
 - Add the tool to the tree and table above, and give it a section under [Tools](#tools).
 
@@ -335,6 +338,16 @@ phototools_rename_nef.sh [-n] [-r] [-m] [-v] [-e EXT] DIRECTORY
 ```
 
 If two shots share the exact same subsecond, a `_1`, `_2`, … suffix is added. Files without a capture time are skipped.
+
+### `workflow/phototools_rename_crw.sh` — Rename Canon CRW files by capture time
+
+Renames Canon `.CRW` files using the same EXIF capture-time and camera-name rules as the NEF renamer, including matching `.xmp` sidecars. It is also available as `Rename NEF/CRW/JPG` in the GUI.
+
+```bash
+phototools_rename_crw.sh [-n] [-r] [-m] [-v] DIRECTORY
+```
+
+The command delegates to `phototools_rename_nef.sh`, so keep the two scripts installed in the same directory.
 
 ---
 
@@ -776,7 +789,7 @@ Notes:
 | Tool                | Needed by                          | Installed by `tools/phototools_prereqs.sh` with     |
 |---------------------|------------------------------------|------------------------------------------|
 | Homebrew            | installing the tools below         | — (install it yourself from https://brew.sh) |
-| exiftool            | `phototools_import_photos.sh`, `phototools_rename_nef.sh` | `brew install exiftool`                  |
+| exiftool            | `phototools_import_photos.sh`, `phototools_rename_nef.sh`, `phototools_rename_crw.sh` | `brew install exiftool`                  |
 | Adobe DNG Converter | `phototools_import_photos.sh`                 | `brew install --cask adobe-dng-converter` (macOS 14+) |
 | Azure CLI           | `phototools_upload_azure.sh`                  | `brew install azure-cli`                 |
 | azcopy              | `phototools_upload_azure.sh`                  | `brew install azcopy`                    |
@@ -852,6 +865,7 @@ The `.ps1` scripts below are Windows PowerShell versions of the bash tools; ever
 | `tools/phototools_update.sh`           | `tools/phototools_update.ps1`           |
 | `workflow/phototools_import_photos.sh` | `workflow/phototools_import_photos.ps1` |
 | `workflow/phototools_rename_nef.sh`    | `workflow/phototools_rename_nef.ps1`    |
+| `workflow/phototools_rename_crw.sh`    | `workflow/phototools_rename_crw.ps1`    |
 | `workflow/phototools_rename_dng.sh`    | `workflow/phototools_rename_dng.ps1`    |
 | `cloud/phototools_upload_azure.sh`     | `cloud/phototools_upload_azure.ps1`     |
 | `cloud/phototools_report_azure.sh`     | `cloud/phototools_report_azure.ps1`     |
@@ -866,7 +880,7 @@ PowerShell parameter names are not case-sensitive, so the one-letter bash flags 
 | Tool                | Needed by                              | Installed by `tools\phototools_prereqs.ps1` with                     |
 |---------------------|----------------------------------------|-----------------------------------------------------------|
 | winget              | installing the tools below             | — (included with Windows 11; otherwise install *App Installer* from the Microsoft Store) |
-| exiftool            | `phototools_import_photos.ps1`, `phototools_rename_nef.ps1`, `phototools_rename_dng.ps1`  | `winget install OliverBetz.ExifTool`                      |
+| exiftool            | `phototools_import_photos.ps1`, `phototools_rename_nef.ps1`, `phototools_rename_crw.ps1`, `phototools_rename_dng.ps1`  | `winget install OliverBetz.ExifTool`                      |
 | Adobe DNG Converter | `phototools_import_photos.ps1`                    | `winget install Adobe.DNGConverter`                       |
 | Azure CLI           | `phototools_upload_azure.ps1`, `phototools_report_azure.ps1`, `phototools_prune_nef.ps1`, `phototools_archive_container.ps1`, `phototools_unarchive_container.ps1` | `winget install Microsoft.AzureCLI` |
 | azcopy              | `phototools_upload_azure.ps1`                     | `winget install Microsoft.Azure.AZCopy.10`                |
@@ -997,6 +1011,14 @@ phototools_rename_nef.ps1 [-DryRun] [-Recurse] [-Extension EXT] DIRECTORY
 ```
 
 Same naming rules as `phototools_rename_nef.sh`: `DSC_0143.NEF` becomes `2026101720184537.NEF`, `_1`, `_2`, … are added on clashes, `.xmp` sidecars are renamed with their photo, and files without a capture time are skipped.
+
+### `phototools_rename_crw.ps1` — Rename Canon CRW files by capture time
+
+```powershell
+phototools_rename_crw.ps1 [-DryRun] [-Recurse] DIRECTORY
+```
+
+Uses the same naming and sidecar rules as `phototools_rename_nef.ps1`. Keep both scripts in the same directory.
 
 ### `phototools_rename_dng.ps1` — Rename DNG files by date, event, and serial
 

@@ -22,6 +22,7 @@ class PowerShellInstallationTest(unittest.TestCase):
                 "cloud/phototools_upload_azure.ps1",
                 "tools/phototools_update.ps1",
                 "workflow/phototools_import_photos.ps1",
+                "workflow/phototools_rename_crw.ps1",
                 "workflow/phototools_rename_nef.ps1",
             ):
                 shutil.copy2(ROOT / relative, root / relative)
@@ -37,6 +38,7 @@ class PowerShellInstallationTest(unittest.TestCase):
                 {p.name for p in destination.glob("*.ps1")},
                 {"phototools_upload_azure.ps1", "phototools_update.ps1",
                  "phototools_import_photos.ps1", "phototools_rename_nef.ps1",
+                 "phototools_rename_crw.ps1",
                  "phototools_prereqs.ps1"},
             )
 

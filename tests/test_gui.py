@@ -96,9 +96,16 @@ class CommandBuilderTest(unittest.TestCase):
     def test_other_command_builders(self):
         script = "/x/tool.sh"
         self.assertEqual(gui.build_other_command(
-            "Rename NEF/JPG", directory="/photos", extension="jpg", recurse=True,
+            "Rename NEF/CRW/JPG", directory="/photos", extension="jpg", recurse=True,
             dry_run=True, verbose=True, script=script),
             ["bash", script, "-r", "-e", "jpg", "-n", "-v", "/photos"])
+        self.assertEqual(gui.build_other_command(
+            "Rename NEF/CRW/JPG", directory="/photos", extension="crw", recurse=True,
+            script=script),
+            ["bash", script, "-r", "-e", "crw", "/photos"])
+        command = gui.build_other_command(
+            "Rename NEF/CRW/JPG", directory="/photos", extension="crw")
+        self.assertTrue(command[1].endswith("phototools_rename_crw.sh"))
         self.assertEqual(gui.build_other_command(
             "Azure report", account="acct", report_file="/tmp/report.xlsx", script=script),
             ["bash", script, "-a", "acct", "-d", "/tmp/report.xlsx"])
@@ -114,7 +121,7 @@ class CommandBuilderTest(unittest.TestCase):
             tier="Cool", dry_run=True, script=script),
             ["bash", script, "-a", "acct", "-c", "photos", "-p", "a/b", "-t", "Cool", "-n"])
     def test_other_command_rejects_invalid_inputs(self):
-        for name, options in (("Rename NEF/JPG", {}),
+        for name, options in (("Rename NEF/CRW/JPG", {}),
                               ("Azure report", {"account": ""}),
                               ("Archive container", {"account": "acct"}),
                               ("Unarchive container", {"account": "acct", "container": "c",
@@ -250,7 +257,7 @@ class GuiStartupTest(unittest.TestCase):
              mock.patch.object(gui.ttk, "Combobox") as combobox:
             gui.App._build_other_tab(app)
         choices = combobox.call_args_list[0].kwargs["values"]
-        self.assertEqual(choices, ("Rename NEF/JPG", "Azure report", "Prune NEFs",
+        self.assertEqual(choices, ("Rename NEF/CRW/JPG", "Azure report", "Prune NEFs",
                                    "Archive container", "Unarchive container"))
 
     @unittest.skipIf(gui.tk is None, "tkinter is not installed")
