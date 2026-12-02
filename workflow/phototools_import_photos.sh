@@ -713,7 +713,7 @@ compress_raw() {  # $1 = YYYYMMDD, $2 = uppercase extension
     else
         bad=1
     fi
-    if [ "$bad" -eq 0 ] && [ ! -L "$dir/$type.zip" ] && mv -f "$tmp" "$dir/$type.zip"; then
+    if [ "$bad" -eq 0 ] && [ ! -L "$dir/$type.zip" ] && [ ! -d "$dir/$type.zip" ] && mv -f "$tmp" "$dir/$type.zip"; then
         while IFS= read -r f; do
             if [ ! -L "$dir/$f" ] && cmp -s "$dir/$f" "$verify/$f"; then
                 rm -f "$dir/$f" || failed=$((failed + 1))
