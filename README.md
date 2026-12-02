@@ -194,10 +194,12 @@ prerequisites, and Azure authentication details.
 2. **Rename** — Newly imported NEFs, CR2s, and JPGs are renamed to their capture time with `phototools_rename_raw.sh`, so they sort chronologically. Timestamp filenames always include subseconds: missing EXIF values become `00`, and one-digit values are right-padded to two digits. Their EXIF camera Make and Model are included by default; other types (MOV, …) keep their camera names.
 3. **Convert** — NEF and CR2 files are converted with Adobe DNG Converter into the date folder's `DNG/`, using each raw file's date-time-camera filename stem. JPG files are not converted.
 4. **Copyright** — If a copyright owner is set (see [Copyright](#copyright)), each new DNG is stamped `© <year> <owner>`, with the year taken from that photo's capture date. Original raw files are never modified.
-5. **Compress** — Once a date's NEFs are all converted and filed, its `NEF/` folder is zipped into `20261017/NEF.zip`, the zip is tested, and the `NEF/` folder is removed. Turn this off with `-z` or `PHOTO_COMPRESS_NEF=0`. It is skipped with `-k` (no DNGs were made) and while any NEF of that date is still waiting for a retry. If a later card adds NEFs to a date that already has a `NEF.zip`, the zip is unpacked first (so duplicates are still caught) and then re-zipped.
+5. **Compress** — Camera raw folders are zipped separately by extension (for example, `NEF.zip` and `CR2.zip`), tested, and removed only after the archive succeeds. DNG files are not archived. NEF and CR2 folders wait until conversion succeeds; other recognized raw formats are archived as copied, not converted. Turn compression off with `-z` or `PHOTO_COMPRESS_RAW=0`; it is also skipped with `-k`. Existing archives are unpacked before adding files and re-archived when compression is enabled.
 6. **Deduplicate** — A manifest prevents re-importing the same file (e.g. re-inserting a card or importing the camera's backup slot), and byte-identical files of the same type are dropped before filing, so they are not converted twice.
 
-**RAW+JPEG shots:** when the camera records both `DSC_0001.NEF` and `DSC_0001.JPG` for the same picture, both are copied, to `NEF/` and `JPG/`, and renamed to matching camera-aware stems by default (e.g. `2026101710000050-Nikon-Z-8.NEF` and `.JPG`). The NEF is converted to DNG; the JPG is kept as-is, and JPEG-only shots get no DNG. CR2 files are likewise kept in `CR2/` and converted to DNG.
+Recognized camera raw extensions for archiving are `3FR`, `ARW`, `BAY`, `CAP`, `CR2`, `CR3`, `CRW`, `DCR`, `DCS`, `DRF`, `EIP`, `ERF`, `FFF`, `IIQ`, `K25`, `KDC`, `MEF`, `MOS`, `MRW`, `NEF`, `NRW`, `ORF`, `PEF`, `RAF`, `RAW`, `RWL`, `RW2`, `RWZ`, `SR2`, `SRF`, `SRW`, and `X3F`, regardless of case. Other extensions are copied without this archival step; DNG is always excluded.
+
+**RAW+JPEG shots:** when the camera records both `DSC_0001.NEF` and `DSC_0001.JPG` for the same picture, both are copied, to `NEF/` and `JPG/`, and renamed to matching camera-aware stems by default (e.g. `2026101710000050-Nikon-Z-8.NEF` and `.JPG`). The NEF is converted to DNG; the JPG is kept as-is, and JPEG-only shots get no DNG. CR2 files are likewise converted to DNG. The NEF and CR2 originals are archived by default.
 
 **Usage** (installed in `/usr/local/bin`):
 ```bash
@@ -216,8 +218,8 @@ Options:
                date is missing)
   -D YYYYMMDD  put everything in this one date folder instead of sorting by capture date
   -V           verify copies byte-for-byte (default: size check)
-  -k           copy and rename only; skip DNG conversion (and NEF compression)
-  -z           do not zip the NEF/ folders afterwards (default: zip them)
+  -k           copy and rename only; skip DNG conversion and raw compression
+  -z           do not zip raw folders afterwards (default: zip them)
   -F           force: ignore the manifest and copy everything again
                (identical photos are still never converted twice)
   -x           eject the card when finished
@@ -230,7 +232,8 @@ Options:
 Environment overrides:
   PHOTO_IMPORT_DEST  destination root (same as -d; -d overrides it)
   PHOTO_COPYRIGHT_OWNER  default copyright owner (same as -c)
-  PHOTO_COMPRESS_NEF  set to 0 (or no/false/off) to not compress NEF/ folders (same as -z)
+  PHOTO_COMPRESS_RAW  set to 0 (or no/false/off) to disable raw compression (same as -z)
+  PHOTO_COMPRESS_NEF  legacy fallback if PHOTO_COMPRESS_RAW is unset or empty
   DNG_CONVERTER  path to the converter binary
                  (default: /Applications/Adobe DNG Converter.app/Contents/MacOS/Adobe DNG Converter)
   DNG_OPTS       converter options (default: "-c -p1" = lossless compressed, medium preview)
@@ -266,8 +269,7 @@ phototools_import_photos.sh -e "My Event" -d /Volumes/alternate-archive -n
 ├── .photo-import-manifest.tsv     # every file imported so far (prevents re-imports)
 ├── 20261017/
 │   ├── NEF.zip                    # Nikon raw files (or NEF/ when uncompressed)
-│   ├── CR2/                       # Canon raw files, timestamp-camera names
-│   │   └── 2026101720184537-Canon-EOS-5D.CR2
+│   ├── CR2.zip                    # Canon raw files (or CR2/ when uncompressed)
 │   ├── JPG/                       # JPEGs, renamed the same way (a RAW+JPEG pair shares a name)
 │   │   └── 2026101720184537-Nikon-Z-8.JPG
 │   ├── MOV/                       # other types keep their camera names
@@ -336,7 +338,7 @@ phototools_rename_raw.sh [-n] [-r] [-m] [-v] [-e EXT] DIRECTORY
            (matches upper and lower case; the extension's case is kept)
 ```
 
-If two shots share the exact same subsecond, a `_1`, `_2`, … suffix is added. Files without a capture time are skipped. This is a standalone renamer: DNG conversion happens only in the import workflow, and raw compression remains NEF-specific.
+If two shots share the exact same subsecond, a `_1`, `_2`, … suffix is added. Files without a capture time are skipped. This is a standalone renamer: DNG conversion and raw compression happen only in the import workflow.
 
 ---
 
@@ -873,7 +875,7 @@ PowerShell parameter names are not case-sensitive, so the one-letter bash flags 
 | Azure CLI           | `phototools_upload_azure.ps1`, `phototools_report_azure.ps1`, `phototools_prune_raw.ps1`, `phototools_archive_container.ps1`, `phototools_unarchive_container.ps1` | `winget install Microsoft.AzureCLI` |
 | azcopy              | `phototools_upload_azure.ps1`                     | `winget install Microsoft.Azure.AZCopy.10`                |
 
-There is no `jq`, `zip`/`unzip` or Python requirement on Windows: PowerShell reads JSON itself, and NEF folders and Excel workbooks are zipped with .NET.
+There is no `jq`, `zip`/`unzip` or Python requirement on Windows: PowerShell reads JSON itself, and raw folders and Excel workbooks are zipped with .NET.
 
 ```powershell
 tools\phototools_prereqs.ps1 -CheckOnly   # check only: report what's missing
@@ -941,7 +943,7 @@ To set a variable only for the current PowerShell window, use `$env:NAME = 'valu
 
 ### `phototools_import_photos.ps1` — Import and organize photos from an SD card
 
-Works exactly like [`phototools_import_photos.sh`](#workflowimport_photossh--import-and-organize-photos-from-an-sd-card): copy and verify, rename NEFs/CR2s/JPGs to capture time, convert NEF and CR2 files to DNG, stamp the copyright, zip only the `NEF/` folders, and never import a photo twice. CR2 originals remain in `CR2\`; the archive layout also includes `NEF.zip`, `JPG\`, `DNG\`, `prod\`, and other file-type folders.
+Works like [`phototools_import_photos.sh`](#workflowimport_photossh--import-and-organize-photos-from-an-sd-card): copy and verify, rename NEFs/CR2s/JPGs to capture time, convert NEF and CR2 files to DNG, stamp the copyright, and archive raw folders by extension. The archive layout includes `NEF.zip`, `CR2.zip`, `JPG\`, `DNG\`, `prod\`, and other file-type folders.
 
 ```powershell
 phototools_import_photos.ps1 -EventName EVENT [options]
@@ -953,8 +955,8 @@ phototools_import_photos.ps1 -EventName EVENT [options]
   -Destination DEST      destination root (required unless $env:PHOTO_IMPORT_DEST is set)
   -Date YYYYMMDD         put everything in this one date folder instead of sorting by capture date
   -VerifyBytes           verify copies byte-for-byte (default: size check)
-  -SkipDng               copy and rename only; skip DNG conversion (and NEF compression)
-  -NoCompress            do not zip the NEF folders afterwards
+  -SkipDng               copy and rename only; skip DNG conversion and raw compression
+  -NoCompress            do not zip raw folders afterwards
   -Force                 ignore the manifest and copy everything again
   -Eject                 eject the card when finished
   -DryRun                show what would happen, change nothing
@@ -969,7 +971,7 @@ phototools_import_photos.ps1 -EventName EVENT [options]
 | `-D YYYYMMDD`| `-Date`           | | `-k`         | `-SkipDng`        |
 | `-z`         | `-NoCompress`     | |              |                   |
 
-Environment overrides are `PHOTO_IMPORT_DEST`, `PHOTO_COPYRIGHT_OWNER`, `PHOTO_COMPRESS_NEF`, `DNG_CONVERTER` (default `C:\Program Files\Adobe\Adobe DNG Converter.exe`) and `DNG_OPTS` (default `-c -p1`).
+Environment overrides are `PHOTO_IMPORT_DEST`, `PHOTO_COPYRIGHT_OWNER`, `PHOTO_COMPRESS_RAW` (`PHOTO_COMPRESS_NEF` is a legacy fallback), `DNG_CONVERTER` (default `C:\Program Files\Adobe\Adobe DNG Converter.exe`) and `DNG_OPTS` (default `-c -p1`).
 
 ```powershell
 # Preview what will happen

@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 
@@ -29,6 +30,270 @@ $function = $ast.Find({{ param($node) $node -is [System.Management.Automation.La
             [PWSH, "-NoLogo", "-NoProfile", "-Command", script],
             capture_output=True, text=True, env=env,
         )
+
+    def run_archive(self, root, body):
+        return self.run_function(
+            "Compress-Raw",
+            r"""
+foreach ($name in @('Restore-RawZip', 'Assert-SafeRawPath', 'Get-SafeRawFiles',
+                    'Get-CleanPath', 'Compare-Stream', 'Read-Full', 'Remove-EmptyDir')) {
+    $definition = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true)
+    . ([scriptblock]::Create($definition.Extent.Text))
+}
+function Write-Line { param([string]$Text) }
+function Write-Err { param([string]$Text) }
+$script:DestRoot = $env:DEST_ROOT
+$script:Failed = 0
+$script:NefZipped = 0
+$nameCompare = if ([Environment]::OSVersion.Platform -eq 'Win32NT') { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+$sep = [string][IO.Path]::DirectorySeparatorChar
+$latin1 = [Text.Encoding]::GetEncoding(28591)
+""" + body,
+            {"DEST_ROOT": str(root)},
+        )
+
+    @unittest.skipIf(os.name == "nt", "uses executable shell stubs")
+    def run_import(self, root, options=(), settings=None):
+        env = os.environ.copy()
+        env.pop("PHOTO_COMPRESS_RAW", None)
+        env.pop("PHOTO_COMPRESS_NEF", None)
+        env.update({
+            "PATH": str(root / "bin") + os.pathsep + env["PATH"],
+            "DNG_CONVERTER": str(root / "bin" / "converter"),
+            "TMPDIR": str(root),
+        })
+        env.update(settings or {})
+        return subprocess.run(
+            [PWSH, "-NoLogo", "-NoProfile", "-File", str(IMPORT_SCRIPT),
+             "-EventName", "test", "-Source", str(root / "card"),
+             "-Destination", str(root / "dest"), "-Date", "20261017", *options],
+            capture_output=True, text=True, env=env,
+        )
+
+    def make_import_root(self, root):
+        for path in ("card/DCIM", "dest", "bin"):
+            (root / path).mkdir(parents=True)
+        for name in ("exiftool", "converter"):
+            stub = root / "bin" / name
+            stub.write_text("#!/bin/sh\nexit 0\n")
+            stub.chmod(0o755)
+
+    def test_recognized_extensions_match_shared_list(self):
+        result = self.run_function(
+            "Get-ExtOf",
+            r"""
+$assignment = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and $node.Left.Extent.Text -eq '$RawExtensions' }, $true)
+. ([scriptblock]::Create($assignment.Extent.Text))
+@($RawExtensions) | ConvertTo-Json -Compress
+""",
+            {},
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            json.loads(result.stdout),
+            "3FR ARW BAY CAP CR2 CR3 CRW DCR DCS DRF EIP ERF FFF IIQ K25 KDC MEF MOS MRW NEF NRW ORF PEF RAF RAW RWL RW2 RWZ SR2 SRF SRW X3F".split(),
+        )
+
+    @unittest.skipIf(os.name == "nt", "uses executable shell stubs")
+    def test_import_generic_raws_and_restore_before_uncompressed_collision(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.make_import_root(root)
+            card = root / "card/DCIM"
+            for name in ("one.arw", "two.Cr3", "three.RaF", "four.dNg", "five.JPG2"):
+                (card / name).write_bytes(name.encode())
+            first = self.run_import(root)
+            self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+            day = root / "dest/20261017"
+            for ext, name in (("ARW", "one.arw"), ("CR3", "two.Cr3"), ("RAF", "three.RaF")):
+                with zipfile.ZipFile(day / f"{ext}.zip") as archive:
+                    self.assertEqual(archive.read(f"{ext}/{name}"), name.encode())
+            self.assertTrue((day / "DNG/four.dNg").exists())
+            self.assertFalse((day / "DNG.zip").exists())
+            self.assertTrue((day / "JPG2/five.JPG2").exists())
+
+            (card / "one.arw").write_bytes(b"new")
+            second = self.run_import(root, ("-NoCompress", "-Force"))
+            self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+            self.assertEqual((day / "ARW/one.arw").read_bytes(), b"one.arw")
+            self.assertEqual((day / "ARW/one_1.arw").read_bytes(), b"new")
+            with zipfile.ZipFile(day / "ARW.zip") as archive:
+                self.assertEqual(archive.read("ARW/one.arw"), b"one.arw")
+
+            third = self.run_import(root, ("-Force",))
+            self.assertEqual(third.returncode, 0, third.stdout + third.stderr)
+            with zipfile.ZipFile(day / "ARW.zip") as archive:
+                self.assertEqual(archive.read("ARW/one.arw"), b"one.arw")
+                self.assertEqual(archive.read("ARW/one_1.arw"), b"new")
+
+    @unittest.skipIf(os.name == "nt", "uses executable shell stubs")
+    def test_compression_controls_and_precedence(self):
+        cases = [
+            ({"PHOTO_COMPRESS_NEF": "0"}, (), False),
+            ({"PHOTO_COMPRESS_RAW": "off", "PHOTO_COMPRESS_NEF": "1"}, (), False),
+            ({"PHOTO_COMPRESS_RAW": "1", "PHOTO_COMPRESS_NEF": "0"}, (), True),
+            ({"PHOTO_COMPRESS_RAW": "", "PHOTO_COMPRESS_NEF": "0"}, (), False),
+            ({"PHOTO_COMPRESS_RAW": "1"}, ("-SkipDng",), False),
+            ({"PHOTO_COMPRESS_RAW": "1"}, ("-NoCompress",), False),
+        ]
+        for settings, options, compressed in cases:
+            with self.subTest(settings=settings, options=options), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                self.make_import_root(root)
+                (root / "card/DCIM/one.RW2").write_bytes(b"raw")
+                result = self.run_import(root, options, settings)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                day = root / "dest/20261017"
+                self.assertEqual((day / "RW2.zip").exists(), compressed)
+                self.assertEqual((day / "RW2/one.RW2").exists(), not compressed)
+
+    @unittest.skipIf(os.name == "nt", "uses executable shell stubs")
+    def test_bad_archive_blocks_direct_copy_even_without_compression(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.make_import_root(root)
+            (root / "card/DCIM/photo.ARW").write_bytes(b"new")
+            day = root / "dest/20261017"
+            day.mkdir()
+            archive = day / "ARW.zip"
+            archive.write_bytes(b"corrupt")
+            result = self.run_import(root, ("-NoCompress",))
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertEqual(archive.read_bytes(), b"corrupt")
+            self.assertFalse((day / "ARW/photo.ARW").exists())
+            self.assertEqual((root / "dest/.photo-import-manifest.tsv").read_text(), "")
+
+    @unittest.skipIf(os.name == "nt", "uses executable shell stubs")
+    def test_generic_raw_duplicate_with_different_filename(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.make_import_root(root)
+            card = root / "card/DCIM"
+            (card / "original.ARW").write_bytes(b"identical")
+            first = self.run_import(root)
+            self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+            (card / "original.ARW").unlink()
+            (card / "different.arw").write_bytes(b"identical")
+            second = self.run_import(root, ("-NoCompress",))
+            self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+            raw = root / "dest/20261017/ARW"
+            self.assertEqual([f.name for f in raw.iterdir()], ["original.ARW"])
+
+    @unittest.skipIf(os.name == "nt", "uses executable shell stubs")
+    def test_symlink_raw_directory_without_archive_is_rejected_with_skip_dng(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.make_import_root(root)
+            (root / "card/DCIM/photo.ARW").write_bytes(b"raw")
+            outside = root / "outside"
+            outside.mkdir()
+            day = root / "dest/20261017"
+            day.mkdir()
+            (day / "ARW").symlink_to(outside, target_is_directory=True)
+            result = self.run_import(root, ("-SkipDng",))
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertEqual(list(outside.iterdir()), [])
+            self.assertEqual((root / "dest/.photo-import-manifest.tsv").read_text(), "")
+
+    def test_converted_types_check_archived_duplicates_even_with_skip_dng(self):
+        for raw_type in ("NEF", "CR2"):
+            with self.subTest(raw_type=raw_type), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                day = root / "20261017"
+                raw = day / raw_type
+                incoming = raw / ".incoming"
+                incoming.mkdir(parents=True)
+                name = f"20261017101845.{raw_type}"
+                (incoming / name).write_bytes(b"original")
+                with zipfile.ZipFile(day / f"{raw_type}.zip", "w") as archive:
+                    archive.writestr(f"{raw_type}/{name}", b"original")
+                result = self.run_function(
+                    "Invoke-DateStep",
+                    r"""
+foreach ($name in @('Restore-RawZip', 'Assert-SafeRawPath', 'Get-CleanPath',
+    'Compare-Stream', 'Read-Full', 'Compare-FileBytes', 'Get-IncomingFiles',
+    'Get-FolderNames', 'Test-Duplicate', 'Remove-FileQuiet', 'Remove-EmptyDir')) {
+    $definition = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true)
+    . ([scriptblock]::Create($definition.Extent.Text))
+}
+function Write-Line { param([string]$Text) }
+function Write-Err { param([string]$Text) }
+function Invoke-Rename { param($Dir, $Count, $Ext) }
+$script:DestRoot = $env:DEST_ROOT
+$script:EventSlug = 'test'
+$script:Failed = 0
+$script:Dupes = 0
+$SkipDng = $true
+$sep = [string][IO.Path]::DirectorySeparatorChar
+$nameCompare = if ([Environment]::OSVersion.Platform -eq 'Win32NT') { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+$latin1 = [Text.Encoding]::GetEncoding(28591)
+Invoke-DateStep '20261017' $env:RAW_TYPE
+@($script:Failed, $script:Dupes) | ConvertTo-Json -Compress
+""",
+                    {"DEST_ROOT": str(root), "RAW_TYPE": raw_type},
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout), [0, 1])
+                self.assertEqual((raw / name).read_bytes(), b"original")
+                self.assertFalse((incoming / name).exists())
+                self.assertTrue((day / f"{raw_type}.zip").exists())
+
+    def test_archive_merge_preserves_dng_and_pending_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            day = root / "20261017"
+            raw = day / "CR2"
+            raw.mkdir(parents=True)
+            (raw / "new.CR2").write_bytes(b"new")
+            (raw / "keep.dNg").write_bytes(b"dng")
+            with zipfile.ZipFile(day / "CR2.zip", "w") as archive:
+                archive.writestr("CR2/old.CR2", b"old")
+                archive.writestr("CR2/old.DNG", b"old dng")
+            result = self.run_archive(root, "Compress-Raw '20261017' 'CR2'; @($script:Failed, $script:NefZipped) | ConvertTo-Json -Compress")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout), [0, 1])
+            with zipfile.ZipFile(day / "CR2.zip") as archive:
+                self.assertEqual(set(archive.namelist()), {"CR2/new.CR2", "CR2/old.CR2"})
+            self.assertEqual((raw / "keep.dNg").read_bytes(), b"dng")
+            self.assertEqual((raw / "old.DNG").read_bytes(), b"old dng")
+            (raw / ".incoming").mkdir()
+            (raw / ".incoming/pending.CR2").write_bytes(b"pending")
+            (raw / "next.CR2").write_bytes(b"next")
+            previous = (day / "CR2.zip").read_bytes()
+            result = self.run_archive(root, "Compress-Raw '20261017' 'CR2'")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual((day / "CR2.zip").read_bytes(), previous)
+            self.assertTrue((raw / "next.CR2").exists())
+
+    def test_archive_conflicts_corruption_and_links_preserve_files(self):
+        for scenario in ("conflict", "corrupt", "link", "traversal", "temp"):
+            with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                day = root / "20261017"
+                raw = day / "ARW"
+                raw.mkdir(parents=True)
+                (raw / "file.ARW").write_bytes(b"loose")
+                archive_path = day / "ARW.zip"
+                if scenario == "corrupt":
+                    archive_path.write_bytes(b"not a zip")
+                elif scenario in ("conflict", "traversal"):
+                    with zipfile.ZipFile(archive_path, "w") as archive:
+                        archive.writestr("ARW/file.ARW" if scenario == "conflict" else "../outside", b"archived")
+                elif scenario == "link":
+                    (raw / "link").symlink_to(root, target_is_directory=True)
+                else:
+                    (day / ".ARW.tmp.zip").write_bytes(b"existing")
+                previous = archive_path.read_bytes() if archive_path.exists() else None
+                result = self.run_archive(root, "Compress-Raw '20261017' 'ARW'; $script:Failed | ConvertTo-Json -Compress")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout), 1)
+                self.assertEqual((raw / "file.ARW").read_bytes(), b"loose")
+                if previous is not None:
+                    self.assertEqual(archive_path.read_bytes(), previous)
+                else:
+                    self.assertFalse(archive_path.exists())
+                if scenario == "temp":
+                    self.assertEqual((day / ".ARW.tmp.zip").read_bytes(), b"existing")
 
     def test_scan_enumeration_error_aborts(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -165,6 +430,7 @@ function Get-IncomingFiles {
         $_.Extension -ieq ".$Ext" -and -not $_.Name.StartsWith('.')
     } | ForEach-Object FullName)
 }
+function Restore-RawZip { param([string]$Day, [string]$RawType) $true }
 function Remove-FileQuiet { param([string]$Path) }
 function Remove-EmptyDir { param([string]$Path) }
 function Write-Line { param([string]$Text) }

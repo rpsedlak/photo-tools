@@ -3,6 +3,7 @@ import subprocess
 import os
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 
@@ -31,74 +32,206 @@ class ImportPhotosArgumentsTest(unittest.TestCase):
         self.assert_event_required(self.run_script("-n"))
 
 
-@unittest.skipUnless(BASH, "bash is not installed")
+@unittest.skipUnless(
+    BASH and shutil.which("zip") and shutil.which("unzip"),
+    "bash, zip and unzip are required",
+)
 class ImportCr2ConversionTest(unittest.TestCase):
-    def test_imports_cr2_and_converts_it_to_dng(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            card = root / "card"
-            dcim = card / "DCIM"
-            dcim.mkdir(parents=True)
-            source = dcim / "IMG_0001.CR2"
-            source.write_bytes(b"cr2 image")
-            destination = root / "photos"
-            destination.mkdir()
-            fake_bin = root / "bin"
-            fake_bin.mkdir()
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name)
+        card = root / "card"
+        dcim = card / "DCIM"
+        dcim.mkdir(parents=True)
+        source = dcim / "IMG_0001.CR2"
+        source.write_bytes(b"cr2 image")
+        destination = root / "photos"
+        destination.mkdir()
+        fake_bin = root / "bin"
+        fake_bin.mkdir()
 
-            exiftool = fake_bin / "exiftool"
-            exiftool.write_text(
-                "#!/usr/bin/env python3\n"
-                "import os, pathlib, sys\n"
-                "args = sys.argv[1:]\n"
-                "ext = next((args[i + 1].lower().lstrip('.') for i, a in enumerate(args[:-1]) "
-                "if a == '-ext'), None)\n"
-                "if '-@' in args:\n"
-                " paths = pathlib.Path(args[args.index('-@') + 1]).read_text().splitlines()\n"
-                "else:\n"
-                " root = pathlib.Path(args[-1])\n"
-                " paths = [str(p) for p in root.iterdir() if p.is_file()]\n"
-                "for name in paths:\n"
-                " p = pathlib.Path(name)\n"
-                " if ext and p.suffix.lower().lstrip('.') != ext: continue\n"
-                " fields = [str(p), '20261017101845']\n"
-                " template = next((args[i + 1] for i, a in enumerate(args[:-1]) if a == '-p'), '')\n"
-                " if '$SubSecTimeOriginal' in template: fields.append('12')\n"
-                " if '$Make' in template: fields.extend(['Canon', 'EOS-5D'])\n"
-                " print('\\t'.join(fields))\n"
-            )
-            exiftool.chmod(0o755)
-            converter = fake_bin / "dng-converter"
-            converter.write_text(
-                "#!/usr/bin/env python3\n"
-                "import pathlib, shutil, sys\n"
-                "args = sys.argv[1:]\n"
-                "out = pathlib.Path(args[args.index('-d') + 1])\n"
-                "out.mkdir(parents=True, exist_ok=True)\n"
-                "for value in args[args.index('-d') + 2:]:\n"
-                " src = pathlib.Path(value)\n"
-                " if src.is_file(): shutil.copyfile(src, out / (src.stem + '.dng'))\n"
-            )
-            converter.chmod(0o755)
-            env = os.environ.copy()
-            env.update({
-                "PATH": str(fake_bin) + os.pathsep + env.get("PATH", ""),
-                "DNG_CONVERTER": str(converter),
-                "PHOTO_COMPRESS_NEF": "0",
-            })
+        exiftool = fake_bin / "exiftool"
+        exiftool.write_text(
+            "#!/usr/bin/env python3\n"
+            "import os, pathlib, sys\n"
+            "args = sys.argv[1:]\n"
+            "ext = next((args[i + 1].lower().lstrip('.') for i, a in enumerate(args[:-1]) "
+            "if a == '-ext'), None)\n"
+            "if '-@' in args:\n"
+            " paths = pathlib.Path(args[args.index('-@') + 1]).read_text().splitlines()\n"
+            "else:\n"
+            " root = pathlib.Path(args[-1])\n"
+            " paths = [str(p) for p in root.iterdir() if p.is_file()]\n"
+            "for name in paths:\n"
+            " p = pathlib.Path(name)\n"
+            " if ext and p.suffix.lower().lstrip('.') != ext: continue\n"
+            " fields = [str(p), '20261017101845']\n"
+            " template = next((args[i + 1] for i, a in enumerate(args[:-1]) if a == '-p'), '')\n"
+            " if '$SubSecTimeOriginal' in template: fields.append('12')\n"
+            " if '$Make' in template: fields.extend(['Canon', 'EOS-5D'])\n"
+            " print('\\t'.join(fields))\n"
+        )
+        exiftool.chmod(0o755)
+        converter = fake_bin / "dng-converter"
+        converter.write_text(
+            "#!/usr/bin/env python3\n"
+            "import pathlib, shutil, sys\n"
+            "args = sys.argv[1:]\n"
+            "out = pathlib.Path(args[args.index('-d') + 1])\n"
+            "out.mkdir(parents=True, exist_ok=True)\n"
+            "for value in args[args.index('-d') + 2:]:\n"
+            " src = pathlib.Path(value)\n"
+            " if src.is_file(): shutil.copyfile(src, out / (src.stem + '.dng'))\n"
+        )
+        converter.chmod(0o755)
+        env = os.environ.copy()
+        env.update({
+            "PATH": str(fake_bin) + os.pathsep + env.get("PATH", ""),
+            "DNG_CONVERTER": str(converter),
+            "TMPDIR": str(root),
+        })
+        env.pop("PHOTO_COMPRESS_NEF", None)
+        env.pop("PHOTO_COMPRESS_RAW", None)
+        self.card, self.dcim, self.destination, self.env = card, dcim, destination, env
 
-            result = subprocess.run(
-                [BASH, str(IMPORT_SCRIPT), "-e", "Event", "-s", str(card),
-                 "-d", str(destination)],
-                capture_output=True, text=True, env=env,
-            )
+    def run_import(self, *args, expected=0):
+        result = subprocess.run(
+            [BASH, str(IMPORT_SCRIPT), "-e", "Event", "-s", str(self.card),
+             "-d", str(self.destination), *args],
+            capture_output=True, text=True, env=self.env,
+        )
+        self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+        return result
 
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            raw_dir = destination / "20261017" / "CR2"
-            dng_dir = destination / "20261017" / "DNG"
-            self.assertEqual(len(list(raw_dir.glob("*.CR2"))), 1)
-            self.assertEqual(len(list(dng_dir.glob("*.dng"))), 1)
-            self.assertIn("Converted 1 raw file(s) to DNG", result.stdout)
+    def archive(self, ext):
+        return self.destination / "20261017" / f"{ext}.zip"
+
+    def contents(self, ext):
+        with zipfile.ZipFile(self.archive(ext)) as archive:
+            return {name: archive.read(name) for name in archive.namelist()}
+
+    def test_cr2_and_generic_raw_archive_repeated_imports_and_dng_exclusion(self):
+        (self.dcim / "photo.ArW").write_bytes(b"sony one")
+        (self.dcim / "image.dNg").write_bytes(b"original dng")
+        day = self.destination / "20261017"
+        (day / "ARW").mkdir(parents=True)
+        (day / "ARW" / "keep.DnG").write_bytes(b"sony one")
+        (day / "ARW" / "link.ARW").symlink_to(self.dcim / "photo.ArW")
+        self.run_import()
+        self.assertEqual(list(self.contents("CR2").values()), [b"cr2 image"])
+        self.assertEqual(list(self.contents("ARW").values()), [b"sony one"])
+        self.assertEqual((day / "ARW" / "keep.DnG").read_bytes(), b"sony one")
+        self.assertTrue((day / "ARW" / "link.ARW").is_symlink())
+        self.assertEqual((day / "DNG" / "image.dNg").read_bytes(), b"original dng")
+        self.assertEqual(len(list((day / "DNG").glob("*.dng"))), 1)
+        # -z restores previous ZIPs for duplicate checks, while leaving them intact.
+        (day / "ARW" / "link.ARW").unlink()
+        (self.dcim / "other.ARW").write_bytes(b"sony one")
+        (self.dcim / "new.arw").write_bytes(b"sony two")
+        self.run_import("-z", "-F")
+        self.assertEqual(len(list((day / "ARW").glob("*.[aA][rR][wW]"))), 2)
+        self.assertEqual(len(self.contents("ARW")), 1)
+        self.run_import("-F")
+        self.assertEqual(set(self.contents("ARW").values()), {b"sony one", b"sony two"})
+        self.assertEqual(list(self.contents("CR2").values()), [b"cr2 image"])
+        self.assertEqual((day / "ARW" / "keep.DnG").read_bytes(), b"sony one")
+
+    def test_recognized_extension_list_and_unknown_files(self):
+        (self.dcim / "IMG_0001.CR2").unlink()
+        types = (
+            "3FR ARW BAY CAP CR2 CR3 CRW DCR DCS DRF EIP ERF FFF IIQ K25 KDC "
+            "MEF MOS MRW NEF NRW ORF PEF RAF RAW RWL RW2 RWZ SR2 SRF SRW X3F"
+        ).split()
+        for ext in types:
+            (self.dcim / f"photo.{ext.lower()}").write_bytes(ext.encode())
+        (self.dcim / "photo.unknown").write_bytes(b"unknown")
+        self.run_import()
+        for ext in types:
+            with self.subTest(ext=ext):
+                self.assertIn(ext.encode(), self.contents(ext).values())
+        self.assertFalse(self.archive("UNKNOWN").exists())
+
+    def test_environment_precedence_and_legacy_fallback(self):
+        self.env["PHOTO_COMPRESS_NEF"] = "0"
+        self.env["PHOTO_COMPRESS_RAW"] = ""
+        self.run_import()
+        self.assertFalse(self.archive("CR2").exists())
+        self.env["PHOTO_COMPRESS_RAW"] = "1"
+        (self.dcim / "extra.RAF").write_bytes(b"raf")
+        self.run_import()
+        self.assertTrue(self.archive("CR2").exists())
+        self.assertTrue(self.archive("RAF").exists())
+
+    def test_existing_archive_collision_is_merged_without_overwrite(self):
+        (self.dcim / "old.raf").write_bytes(b"archived")
+        (self.dcim / "photo.nef").write_bytes(b"nef")
+        self.run_import()
+        self.assertEqual(list(self.contents("NEF").values()), [b"nef"])
+        raw = self.archive("RAF").parent / "RAF"
+        raw.mkdir()
+        (raw / "old.raf").write_bytes(b"local")
+        (self.dcim / "new.raf").write_bytes(b"new")
+        self.run_import()
+        self.assertEqual(set(self.contents("RAF").values()), {b"archived", b"local", b"new"})
+
+    def test_zip_failure_keeps_files_and_previous_archive(self):
+        (self.dcim / "old.raf").write_bytes(b"original")
+        self.run_import()
+        archive = self.archive("RAF")
+        before = archive.read_bytes()
+        (self.dcim / "new.raf").write_bytes(b"new")
+        fake_zip = Path(self.env["DNG_CONVERTER"]).parent / "zip"
+        fake_zip.write_text("#!/bin/sh\nexit 1\n")
+        fake_zip.chmod(0o755)
+        self.run_import(expected=2)
+        self.assertEqual(archive.read_bytes(), before)
+        raw = archive.parent / "RAF"
+        self.assertEqual((raw / "old.raf").read_bytes(), b"original")
+        self.assertEqual((raw / "new.raf").read_bytes(), b"new")
+
+    def test_archive_symlink_is_not_followed(self):
+        archive = self.archive("CR2")
+        archive.parent.mkdir(parents=True)
+        external = archive.parent / "valuable"
+        external.write_bytes(b"valuable")
+        archive.symlink_to(external)
+        self.run_import(expected=2)
+        self.assertTrue(archive.is_symlink())
+        self.assertEqual(external.read_bytes(), b"valuable")
+
+    def test_failed_conversion_remains_uncompressed(self):
+        Path(self.env["DNG_CONVERTER"]).write_text("#!/bin/sh\nexit 1\n")
+        self.run_import(expected=2)
+        pending = self.destination / "20261017" / "CR2" / ".incoming"
+        self.assertEqual(len(list(pending.glob("*.CR2"))), 1)
+        self.assertFalse(self.archive("CR2").exists())
+
+    def test_bad_archive_preserved_and_import_fails(self):
+        self.archive("CR2").parent.mkdir(parents=True)
+        self.archive("CR2").write_bytes(b"broken")
+        self.run_import("-z", expected=2)
+        self.assertEqual(self.archive("CR2").read_bytes(), b"broken")
+        self.assertEqual((self.dcim / "IMG_0001.CR2").read_bytes(), b"cr2 image")
+
+    def test_newline_and_stale_temp_files_are_not_deleted(self):
+        day = self.destination / "20261017"
+        raw = day / "RAF"
+        raw.mkdir(parents=True)
+        (raw / "bad\nname.RAF").write_bytes(b"bad")
+        (day / ".RAF.tmp.zip").write_bytes(b"user data")
+        (self.dcim / "new.raf").write_bytes(b"new")
+        self.run_import(expected=2)
+        self.assertEqual((raw / "bad\nname.RAF").read_bytes(), b"bad")
+        self.assertEqual((raw / "new.raf").read_bytes(), b"new")
+        self.assertEqual((day / ".RAF.tmp.zip").read_bytes(), b"user data")
+        self.assertFalse(self.archive("RAF").exists())
+
+    def test_k_restores_archive_but_does_not_compress(self):
+        self.run_import()
+        self.run_import("-k", "-F")
+        self.assertTrue(self.archive("CR2").exists())
+        self.assertEqual(len(list((self.archive("CR2").parent / "CR2").glob("*.CR2"))), 1)
 
 
 if __name__ == "__main__":

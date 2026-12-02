@@ -397,7 +397,7 @@ class App:
         self._entry_row(tab, 2, "Copyright owner", self.owner, hint="written into each DNG")
         self._entry_row(tab, 3, "Date folder", self.date, hint="YYYYMMDD; blank: by capture date")
         self._check(tab, 4, "Skip DNG conversion (-k)", self.flags["skip_dng"])
-        self._check(tab, 5, "Do not zip the NEF folders (-z)", self.flags["no_zip"])
+        self._check(tab, 5, "Do not zip the raw folders (-z)", self.flags["no_zip"])
         self._check(tab, 6, "Verify copies byte-for-byte (-V)", self.flags["verify"])
         self._check(tab, 7, "Import again, ignoring the manifest (-F)", self.flags["force"])
         self._check(tab, 8, "Eject the card when finished (-x)", self.flags["eject"])
