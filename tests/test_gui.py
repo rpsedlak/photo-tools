@@ -93,6 +93,40 @@ class CommandBuilderTest(unittest.TestCase):
         self.assertEqual(env["PATH"].split(":")[0], "/usr/bin")
         self.assertIn("/opt/homebrew/bin", env["PATH"].split(":"))
 
+    def test_other_command_builders(self):
+        script = "/x/tool.sh"
+        self.assertEqual(gui.build_other_command(
+            "Rename NEF/JPG", directory="/photos", extension="jpg", recurse=True,
+            dry_run=True, verbose=True, script=script),
+            ["bash", script, "-r", "-e", "jpg", "-n", "-v", "/photos"])
+        self.assertEqual(gui.build_other_command(
+            "Azure report", account="acct", report_file="/tmp/report.xlsx", script=script),
+            ["bash", script, "-a", "acct", "-d", "/tmp/report.xlsx"])
+        self.assertEqual(gui.build_other_command(
+            "Prune NEFs", account="acct", prefix="photos/", delete=True, list_blobs=True,
+            dry_run=True, script=script),
+            ["bash", script, "-a", "acct", "-p", "photos/", "-D", "-n", "-l"])
+        self.assertEqual(gui.build_other_command(
+            "Archive container", account="acct", container="photos", script=script),
+            ["bash", script, "-a", "acct", "-c", "photos", "-y"])
+        self.assertEqual(gui.build_other_command(
+            "Unarchive container", account="acct", container="photos", prefix="a/b",
+            tier="Cool", dry_run=True, script=script),
+            ["bash", script, "-a", "acct", "-c", "photos", "-p", "a/b", "-t", "Cool", "-n"])
+    def test_other_command_rejects_invalid_inputs(self):
+        for name, options in (("Rename NEF/JPG", {}),
+                              ("Azure report", {"account": ""}),
+                              ("Archive container", {"account": "acct"}),
+                              ("Unarchive container", {"account": "acct", "container": "c",
+                                                       "tier": "Archive"}),
+                              ("Azure report", {"dry_run": True}),
+                              ("Check prerequisites", {}),
+                              ("Install prerequisites", {}),
+                              ("Update dependencies", {}),
+                              ("unknown", {})):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                gui.build_other_command(name, script="/x/tool.sh", **options)
+
 
 class DateFolderTest(unittest.TestCase):
     def test_find_date_folders(self):
@@ -207,6 +241,19 @@ class InstallGuiTest(unittest.TestCase):
 
 class GuiStartupTest(unittest.TestCase):
     @unittest.skipIf(gui.tk is None, "tkinter is not installed")
+    def test_other_selector_excludes_maintenance_tools(self):
+        app = mock.Mock()
+        app.action_buttons = []
+        with mock.patch.object(gui.ttk, "Frame"), \
+             mock.patch.object(gui.ttk, "Label"), \
+             mock.patch.object(gui.ttk, "Button"), \
+             mock.patch.object(gui.ttk, "Combobox") as combobox:
+            gui.App._build_other_tab(app)
+        choices = combobox.call_args_list[0].kwargs["values"]
+        self.assertEqual(choices, ("Rename NEF/JPG", "Azure report", "Prune NEFs",
+                                   "Archive container", "Unarchive container"))
+
+    @unittest.skipIf(gui.tk is None, "tkinter is not installed")
     def test_exit_button_closes_window(self):
         app = gui.App.__new__(gui.App)
         app.root = mock.Mock()
@@ -223,6 +270,31 @@ class GuiStartupTest(unittest.TestCase):
                          if call.kwargs.get("text") == "Exit")
         exit_call.kwargs["command"]()
         app.root.destroy.assert_called_once_with()
+
+    @unittest.skipIf(gui.tk is None, "tkinter is not installed")
+    def test_cloud_action_requires_confirmation(self):
+        app = gui.App.__new__(gui.App)
+        app.runner = None
+        app._save = mock.Mock()
+        with mock.patch.object(gui.messagebox, "askyesno", return_value=False) as confirm:
+            app.other_tool = mock.Mock(get=lambda: "Prune NEFs")
+            app.account = mock.Mock(get=lambda: "acct")
+            app.container = mock.Mock(get=lambda: "")
+            app.other_prune_prefix = mock.Mock(get=lambda: "photos/")
+            app.other_unarchive_path = mock.Mock(get=lambda: "")
+            app.other_delete = mock.Mock(get=lambda: True)
+            app.other_directory = mock.Mock(get=lambda: "")
+            app.other_extension = mock.Mock(get=lambda: "nef")
+            app.other_recurse = mock.Mock(get=lambda: False)
+            app.other_report_file = mock.Mock(get=lambda: "")
+            app.other_list = mock.Mock(get=lambda: False)
+            app.other_tier = mock.Mock(get=lambda: "Hot")
+            app.verbose = mock.Mock(get=lambda: False)
+            app.run_other(False)
+        self.assertIn("PERMANENTLY DELETE", confirm.call_args.args[1])
+        self.assertIn("ALL containers", confirm.call_args.args[1])
+        app._save.assert_not_called()
+        self.assertIsNone(app.runner)
 
     def test_old_macos_tk_reports_an_error_before_opening_window(self):
         with mock.patch.object(gui.sys, "platform", "darwin"), \

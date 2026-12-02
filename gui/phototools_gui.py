@@ -7,12 +7,12 @@ The window follows the procedure in README.md, one tab per step:
   2. Rename DNGs   phototools_rename_dng.sh     (once per date's DNG folder)
   3. Process       open the event in Lightroom or a similar application
   4. Upload        phototools_upload_azure.sh   (with a retry mode for failures)
+  Other            photo and Azure utilities
 
-Every step has a Preview button (the script's dry run, -n) and a button that
-does the work. The scripts' output is shown live in the window. The GUI only
-builds the same command lines you would type in Terminal; it uses no Python
-packages beyond the standard library (tkinter ships with Python; with Homebrew
-Python install it with `brew install python-tk`).
+Supported operations have a Preview button (the script's dry run, -n).
+Scripts run in the window show their output live. The GUI uses no Python
+packages beyond the standard library (with Homebrew Python install tkinter
+with `brew install python-tk`).
 
 Usage:
   phototools_gui.py
@@ -139,6 +139,57 @@ def build_upload_command(account, container, directory, *, prefix="", tier="", c
     for flag, enabled in (("-O", overwrite), ("-n", dry_run), ("-v", verbose)):
         if enabled:
             cmd.append(flag)
+    return cmd
+
+
+def build_other_command(tool, *, account="", container="", prefix="", directory="",
+                        extension="nef", recurse=False, report_file="", delete=False,
+                        list_blobs=False, tier="Hot", dry_run=False, verbose=False,
+                        script=None):
+    scripts = {
+        "Rename NEF/JPG": "phototools_rename_nef.sh",
+        "Azure report": "phototools_report_azure.sh",
+        "Prune NEFs": "phototools_prune_nef.sh",
+        "Archive container": "phototools_archive_container.sh",
+        "Unarchive container": "phototools_unarchive_container.sh",
+    }
+    if tool not in scripts:
+        raise ValueError("Select an available utility.")
+    if dry_run and tool == "Azure report":
+        raise ValueError(f"{tool} does not support preview.")
+    cmd = ["bash", script or find_script(scripts[tool])]
+    if tool == "Rename NEF/JPG":
+        if extension not in ("nef", "jpg"):
+            raise ValueError("File type must be NEF or JPG.")
+        if recurse:
+            cmd.append("-r")
+        cmd += ["-e", extension]
+    elif tool in ("Azure report", "Prune NEFs", "Archive container", "Unarchive container"):
+        cmd += ["-a", _require(account, "Storage account")]
+        if tool in ("Archive container", "Unarchive container"):
+            cmd += ["-c", _require(container, "Container")]
+        elif tool == "Prune NEFs" and container.strip():
+            cmd += ["-c", container.strip()]
+        if prefix.strip() and tool in ("Prune NEFs", "Unarchive container"):
+            cmd += ["-p", prefix.strip()]
+        if tool == "Azure report" and report_file.strip():
+            cmd += ["-d", report_file.strip()]
+        if tool == "Prune NEFs" and delete:
+            cmd.append("-D")
+        if tool == "Unarchive container":
+            if tier not in ("Hot", "Cool", "Cold"):
+                raise ValueError("Unarchive tier must be Hot, Cool or Cold.")
+            cmd += ["-t", tier]
+        if tool != "Azure report":
+            cmd.append("-n" if dry_run else "-y")
+            if list_blobs:
+                cmd.append("-l")
+    if dry_run and tool == "Rename NEF/JPG":
+        cmd.append("-n")
+    if verbose:
+        cmd.append("-v")
+    if tool == "Rename NEF/JPG":
+        cmd.append(_require(directory, "Folder to rename"))
     return cmd
 
 
@@ -276,6 +327,16 @@ class App:
                       for name in ("skip_dng", "no_zip", "verify", "force", "eject",
                                    "overwrite", "retry")}
         self.status = tk.StringVar(value="Ready.")
+        self.other_tool = tk.StringVar(value="Rename NEF/JPG")
+        self.other_directory = tk.StringVar()
+        self.other_extension = tk.StringVar(value="nef")
+        self.other_recurse = tk.BooleanVar(value=False)
+        self.other_report_file = tk.StringVar()
+        self.other_prune_prefix = tk.StringVar()
+        self.other_unarchive_path = tk.StringVar()
+        self.other_tier = tk.StringVar(value="Hot")
+        self.other_delete = tk.BooleanVar(value=False)
+        self.other_list = tk.BooleanVar(value=False)
 
         self._build_shared()
         self.notebook = ttk.Notebook(root)
@@ -284,6 +345,7 @@ class App:
         self._build_rename_tab()
         self._build_process_tab()
         self._build_upload_tab()
+        self._build_other_tab()
         self._build_output()
         self.refresh_dates()
         self.root.after(100, self._drain_output)
@@ -389,6 +451,75 @@ class App:
                   ).grid(row=8, column=0, columnspan=4, sticky="w", padx=4)
         self._buttons(tab, 9, lambda: self.upload(True), lambda: self.upload(False), "Upload")
 
+    def _build_other_tab(self):
+        tab = ttk.Frame(self.notebook, padding=8)
+        self.notebook.add(tab, text="Other")
+        names = ("Rename NEF/JPG", "Azure report", "Prune NEFs", "Archive container",
+                 "Unarchive container")
+        ttk.Label(tab, text="Utility").grid(row=0, column=0, sticky="w", padx=4)
+        chooser = ttk.Combobox(tab, textvariable=self.other_tool, values=names,
+                               state="readonly", width=27)
+        chooser.grid(row=0, column=1, sticky="w")
+        forms = ttk.Frame(tab)
+        forms.grid(row=1, column=0, columnspan=2, sticky="nsew")
+        tab.columnconfigure(1, weight=1)
+        self.other_forms = {}
+        for name in names:
+            form = ttk.Frame(forms, padding=(0, 6))
+            self.other_forms[name] = form
+            form.grid(row=0, column=0, sticky="nsew")
+            if name == "Rename NEF/JPG":
+                self._entry_row(form, 0, "Folder", self.other_directory, browse=True)
+                ttk.Label(form, text="File type").grid(row=1, column=0, sticky="w", padx=4)
+                ttk.Combobox(form, textvariable=self.other_extension, values=("nef", "jpg"),
+                             state="readonly", width=10).grid(row=1, column=1, sticky="w")
+                self._check(form, 2, "Include subfolders (-r)", self.other_recurse)
+                self._buttons(form, 3, lambda: self.run_other(True),
+                              lambda: self.run_other(False), "Rename")
+            elif name == "Azure report":
+                self._entry_row(form, 0, "Storage account", self.account)
+                self._entry_row(form, 1, "Excel file (optional)", self.other_report_file,
+                                hint="blank: summary only")
+                ttk.Button(form, text="Save as…", command=self._browse_report).grid(
+                    row=1, column=2, padx=4)
+                button = ttk.Button(form, text="Run report", command=lambda: self.run_other(False))
+                button.grid(row=2, column=0, sticky="w", padx=4, pady=8)
+                self.action_buttons.append(button)
+            elif name in ("Prune NEFs", "Archive container", "Unarchive container"):
+                self._entry_row(form, 0, "Storage account", self.account)
+                self._entry_row(form, 1, "Container", self.container,
+                                hint="blank: all containers" if name == "Prune NEFs" else "")
+                if name in ("Prune NEFs", "Unarchive container"):
+                    self._entry_row(form, 2, "Prefix" if name == "Prune NEFs" else "Folder or blob",
+                                    self.other_prune_prefix if name == "Prune NEFs"
+                                    else self.other_unarchive_path, hint="optional")
+                if name == "Prune NEFs":
+                    self._check(form, 3, "Permanently delete instead of archive (-D)",
+                                self.other_delete)
+                if name == "Unarchive container":
+                    ttk.Label(form, text="Destination tier").grid(row=3, column=0, sticky="w", padx=4)
+                    ttk.Combobox(form, textvariable=self.other_tier, values=("Hot", "Cool", "Cold"),
+                                 state="readonly", width=10).grid(row=3, column=1, sticky="w")
+                self._check(form, 4, "List blob names (-l)", self.other_list)
+                self._buttons(form, 5, lambda: self.run_other(True),
+                              lambda: self.run_other(False), name)
+        chooser.bind("<<ComboboxSelected>>", self._show_other_form)
+        self._show_other_form()
+
+    def _show_other_form(self, event=None):
+        for name, form in self.other_forms.items():
+            if name == self.other_tool.get():
+                form.grid()
+            else:
+                form.grid_remove()
+
+    def _browse_report(self):
+        chosen = filedialog.asksaveasfilename(title="Save Azure report",
+                                              defaultextension=".xlsx",
+                                              filetypes=[("Excel workbook", "*.xlsx")])
+        if chosen:
+            self.other_report_file.set(chosen)
+
     def _build_output(self):
         frame = ttk.Frame(self.root)
         frame.pack(fill="both", expand=True, padx=10, pady=(4, 10))
@@ -453,14 +584,46 @@ class App:
             verbose=self.verbose.get())],
             "Upload preview" if dry_run else ("Retry" if f["retry"] else "Upload"))
 
+    def run_other(self, dry_run):
+        tool = self.other_tool.get()
+        prefix = (self.other_prune_prefix.get() if tool == "Prune NEFs"
+                  else self.other_unarchive_path.get() if tool == "Unarchive container" else "")
+
+        def build():
+            return [build_other_command(
+                tool, account=self.account.get(), container=self.container.get(),
+                prefix=prefix, directory=self.other_directory.get(),
+                extension=self.other_extension.get(), recurse=self.other_recurse.get(),
+                report_file=self.other_report_file.get(), delete=self.other_delete.get(),
+                list_blobs=self.other_list.get(), tier=self.other_tier.get(),
+                dry_run=dry_run, verbose=self.verbose.get())]
+
+        confirm = None
+        if not dry_run and tool in ("Prune NEFs", "Archive container", "Unarchive container"):
+            def confirm():
+                scope = self.container.get().strip() or "ALL containers"
+                detail = f"\nPath/prefix: {prefix.strip()}" if prefix.strip() else ""
+                effect = ("PERMANENTLY DELETE matching blobs" if tool == "Prune NEFs"
+                          and self.other_delete.get() else tool)
+                if tool == "Unarchive container":
+                    effect += f" to {self.other_tier.get()}"
+                return messagebox.askyesno(
+                    "Confirm Azure operation",
+                    f"{effect} in account {self.account.get().strip()}, {scope}?{detail}\n\n"
+                    "Preview first to review the affected blobs. Archive and rehydration "
+                    "may take hours and incur charges.")
+        self._start(build, f"{tool} preview" if dry_run else tool, confirm=confirm)
+
     # -- running in the background
-    def _start(self, build, title, refresh=False):
+    def _start(self, build, title, refresh=False, confirm=None):
         if self.runner is not None:
             return
         try:
             commands = build()
         except (ValueError, FileNotFoundError) as exc:
             messagebox.showerror("Photo Tools", str(exc))
+            return
+        if confirm is not None and not confirm():
             return
         self._save()
         self.runner = runner = Runner()

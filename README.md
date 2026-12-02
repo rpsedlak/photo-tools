@@ -754,10 +754,13 @@ phototools_gui.command               # after install/install.sh
 |**2. Rename DNGs**|`phototools_rename_dng.sh`|Pick the date folders (every `YYYYMMDD/DNG` under the destination is listed); run once all cards are imported.|
 |**3. Process**|—|A reminder to edit in Lightroom or similar, and a button that opens the destination in Finder.|
 |**4. Upload**|`phototools_upload_azure.sh`|Storage account, container, the whole event/date folder, optional prefix and tier. Tick **Retry failed files only** for `-R`.|
+|**Other**|NEF/JPG rename, Azure report, prune, archive, unarchive|Select a utility and fill in its fields.|
 
-Each tab has **Preview (dry run)** (`-n`) and an action button. **Stop** ends the running script, **Exit** closes the window, and **Verbose** adds `-v`. Use **Stop** before exiting if you need to end a running script. The window remembers the destination, event, copyright owner, Azure account, container, prefix and tier in `~/.phototools_gui.json`, and takes first-run defaults from `PHOTO_IMPORT_DEST`, `PHOTO_COPYRIGHT_OWNER` and `PHOTO_AZ_ACCOUNT`.
+Where supported, **Preview (dry run)** uses `-n` to show what a script would do. **Stop** ends a script running in the GUI, **Exit** closes the window, and **Verbose** adds `-v`. Use **Stop** before exiting if you need to end a running script. The window remembers the destination, event, copyright owner, Azure account, container, prefix and tier in `~/.phototools_gui.json`, and takes first-run defaults from `PHOTO_IMPORT_DEST`, `PHOTO_COPYRIGHT_OWNER` and `PHOTO_AZ_ACCOUNT`.
 
 Notes:
+- Azure prune, archive and unarchive require confirmation in the GUI before running without the scripts' terminal prompt. Preview first to review the affected blobs; pruning can permanently delete them. A blank prune container means all containers in the account.
+- Azure reports run directly (there is no preview); leave the Excel file blank for a summary.
 - The scripts run with `/opt/homebrew/bin` and `/usr/local/bin` added to `PATH`, so Homebrew tools are found when the GUI is started from Finder.
 - Sign in with `az login` in Terminal before uploading. The GUI cannot answer prompts, so a missing container is created only if you set **Create missing container** to `yes`.
 - It needs Python 3 with tkinter (Tk 8.6 or newer). With Homebrew, run
