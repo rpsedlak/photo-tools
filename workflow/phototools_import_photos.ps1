@@ -1352,8 +1352,8 @@ try {
 
     $eventDays = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
     foreach ($item in $todo) {
-        if ($item.Ext -notin @('NEF', 'CR2') -or -not $eventDays.Add($item.Date)) { continue }
-        foreach ($rawType in @('NEF', 'CR2')) {
+        if ($item.Ext -notin @('NEF', 'CR2') -or -not $eventDays.Add("$($item.Date)/$($item.Ext)")) { continue }
+        foreach ($rawType in @($item.Ext)) {
         $inc = Join-Path (Join-Path (Join-Path $DestRoot $item.Date) $rawType) '.incoming'
         try { Assert-SafeRawPath $script:DestRoot $inc }
         catch { Stop-Import "unsafe incoming directory: $inc" }
