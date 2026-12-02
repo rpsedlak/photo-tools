@@ -148,6 +148,81 @@ $warningResult = Test-DngOutput $env:DNG_PATH
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout), [False, False])
 
+    def test_date_step_converts_cr2_to_dng(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            incoming = root / "20261017" / "CR2" / ".incoming"
+            incoming.mkdir(parents=True)
+            raw = incoming / "2026101710184512-Canon-EOS-5D.CR2"
+            raw.write_bytes(b"cr2")
+            (incoming / ".event").write_text("my-event\n")
+            result = self.run_function(
+                "Invoke-DateStep",
+                r"""
+function Get-IncomingFiles {
+    param([string]$Dir, [string]$Ext)
+    @(Get-ChildItem -LiteralPath $Dir -File | Where-Object {
+        $_.Extension -ieq ".$Ext" -and -not $_.Name.StartsWith('.')
+    } | ForEach-Object FullName)
+}
+function Remove-FileQuiet { param([string]$Path) }
+function Remove-EmptyDir { param([string]$Path) }
+function Write-Line { param([string]$Text) }
+function Write-Err { param([string]$Text) }
+function Invoke-Rename { param([string]$Inc, [int]$Total, [string]$Ext) $script:RenameExt = $Ext }
+function Get-FolderNames { param([string]$Dir) New-Object 'System.Collections.Generic.List[string]' }
+function Test-Duplicate { param($File, $Dir, $Names, $AdditionalFiles) $false }
+function Get-ElapsedSec { 0 }
+function Format-Hms { param($Seconds) '0s' }
+function Get-IntDiv { param($A, $B) 0 }
+function Show-Status { param($Percent, $Text) }
+function Clear-Status {}
+function Test-PathExists { param([string]$Path) [IO.File]::Exists($Path) -or [IO.Directory]::Exists($Path) }
+function Test-DngOutput { param([string]$Path) [IO.File]::Exists($Path) }
+function Get-NextSerial { param([string]$Dir, [string]$Prefix) 1 }
+function Invoke-DngConvert {
+    param([string[]]$Files, [string]$OutDir, [long]$Start)
+    foreach ($file in $Files) {
+        $stem = [IO.Path]::GetFileNameWithoutExtension($file)
+        [IO.File]::WriteAllText((Join-Path $OutDir "$stem.dng"), 'converted')
+    }
+}
+function Invoke-ExifTool {
+    param([string[]]$ToolArgs, [string[]]$CommonArgs)
+    $script:ExifExit = 0
+    "$([IO.Path]::GetFileName($env:CR2_PATH))`t20261017"
+}
+function Move-ToFinal {
+    param([string]$Src, [string]$FinalDir, $Names)
+    $target = Join-Path $FinalDir ([IO.Path]::GetFileName($Src))
+    [IO.File]::Move($Src, $target)
+    [void]$Names.Add([IO.Path]::GetFileName($target))
+    $script:LastFiledTarget = $target
+    $true
+}
+function Remove-Tree { param([string]$Path) if ([IO.Directory]::Exists($Path)) { [IO.Directory]::Delete($Path, $true) } }
+$script:DestRoot = $env:DEST_ROOT
+$script:EventSlug = 'my-event'
+$script:ExifExit = 0
+$script:Converted = 0
+$script:ConvFailed = 0
+$script:Failed = 0
+$script:Dupes = 0
+$script:LastFiledTarget = $null
+$SkipDng = $false
+$CopyrightOwner = ''
+Invoke-DateStep '20261017' 'CR2'
+@($script:Converted, $script:ConvFailed, $script:RenameExt,
+  [IO.File]::Exists((Join-Path (Join-Path $env:DEST_ROOT '20261017/CR2') '2026101710184512-Canon-EOS-5D.CR2')),
+  [IO.File]::Exists((Join-Path (Join-Path $env:DEST_ROOT '20261017/DNG') '20261017-my-event-00001.dng'))) |
+  ConvertTo-Json -Compress
+""",
+                {"DEST_ROOT": str(root), "CR2_PATH": str(raw)},
+            )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), [1, 0, "cr2", True, True])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -9,6 +9,7 @@ phototools_import_photos.ps1 imports photos from one SD card in five steps:
              the card is left untouched) into a folder for its capture date,
              then a subfolder for its extension, and each copy is verified:
                  <destination>\20261017\NEF\
+                                       \CR2\
                                        \JPG\
                                        \MOV\
                  <destination>\20261018\NEF\ ...
@@ -18,23 +19,22 @@ phototools_import_photos.ps1 imports photos from one SD card in five steps:
              (left as-is if it already exists).
              RAW+JPEG shots (DSC_0001.NEF + DSC_0001.JPG) are both copied,
              each to its own extension folder.
-  2. RENAME  The newly imported NEFs and JPGs are renamed to their capture
+  2. RENAME  The newly imported NEFs, CR2s, and JPGs are renamed to their capture
              time, YYYYMMDDHHMMSS<subsec>.NEF / .JPG, by phototools_rename_raw.ps1 (same
              folder as this script), so they sort by time and the two files
              of a RAW+JPEG shot share a name:
                  20261017\NEF\2026101720184537.NEF
                  20261017\JPG\2026101720184537.JPG
              Other types (MOV, ...) keep their camera names.
-  3. DNG     Those NEFs are converted with Adobe DNG Converter into the
+  3. DNG     NEF and CR2 files are converted with Adobe DNG Converter into the
              date folder's DNG\, named <YYYYMMDD>-<event>-<nnnnn>.dng in
-             capture order. Only NEFs are converted: for a RAW+JPEG shot the
-             DNG always comes from the NEF, and JPEG-only shots get no DNG.
+             capture order. JPG files are not converted.
   4. COPYRIGHT
              With an owner set (-CopyrightOwner, or PHOTO_COPYRIGHT_OWNER),
              each new DNG gets "(c) <year> <owner>" (with the (c) sign) as its
              copyright and <owner> as its creator (EXIF, XMP, and IPTC if
              present), with <year> taken from that photo's capture date.
-             NEFs are never modified.
+             NEF and CR2 originals are never modified.
   5. COMPRESS
              Once a date's NEFs are all converted and filed, its NEF\ folder
              is zipped into <destination>\20261017\NEF.zip, the zip is tested,
@@ -56,9 +56,9 @@ No duplicates
     or importing the backup card from the camera's second slot - copies
     nothing. The manifest has the same format as the Mac version's, so one
     manifest can be shared between both.
-  * Before converting, each new NEF is compared byte-for-byte with the NEFs
-    already in that date folder; an identical photo is dropped, so it can
-    never get a second DNG. New JPGs are checked the same way.
+  * Before converting, each new raw file is compared byte-for-byte with files
+    of the same type already in that date folder; duplicates are dropped.
+    New JPGs are checked the same way.
 
 The card is the drive that has a DCIM folder at its root (other than the
 destination); name it with -Source if there is none or more than one. -Source
@@ -182,7 +182,7 @@ if (-not $DngConverter) {
     }
 }
 $DngOpts = if ($env:DNG_OPTS) { $env:DNG_OPTS } else { '-c -p1' }
-$DngBatch = 100                  # NEFs per converter launch
+$DngBatch = 100                  # raw files per converter launch
 $DngCmdLimit = 30000             # characters per converter command line
 
 $CompressNef = $true
@@ -452,7 +452,7 @@ function Get-NextSerial {   # highest existing NNNNN for the prefix, plus one
     $max + 1
 }
 
-# Move a NEF/JPG (and any sidecar) out of .incoming into its final folder.
+# Move a raw/JPG (and any sidecar) out of .incoming into its final folder.
 function Move-ToFinal {
     param([string]$Src, [string]$FinalDir, $Names)
     $script:LastFiledTarget = $null
@@ -771,19 +771,20 @@ function Invoke-JpgStep {   # rename new JPGs to capture time and file them in J
 }
 
 function Invoke-DateStep {  # rename, drop duplicates, convert, write copyright, file
-    param([string]$Day)
-    $nd = [IO.Path]::Combine($script:DestRoot, $Day, 'NEF')
+    param([string]$Day, [string]$RawType = 'NEF')
+    $rawExt = $RawType.ToLowerInvariant()
+    $nd = [IO.Path]::Combine($script:DestRoot, $Day, $RawType)
     $inc = Join-Path $nd '.incoming'
     $dd = [IO.Path]::Combine($script:DestRoot, $Day, 'DNG')
     $din = Join-Path $dd '.incoming'
     $eventFile = Join-Path $inc '.event'
-    $nefs = @(Get-IncomingFiles $inc 'nef')
-    if ($nefs.Count -eq 0) {
+    $rawFiles = @(Get-IncomingFiles $inc $rawExt)
+    if ($rawFiles.Count -eq 0) {
         Remove-FileQuiet $eventFile; Remove-EmptyDir $inc
         return
     }
 
-    if (-not (Restore-NefZip $Day)) { $script:Failed++; return }
+    if ($RawType -eq 'NEF' -and -not (Restore-NefZip $Day)) { $script:Failed++; return }
 
     $ev = $script:EventSlug
     if ([IO.File]::Exists($eventFile)) {
@@ -792,13 +793,13 @@ function Invoke-DateStep {  # rename, drop duplicates, convert, write copyright,
     }
 
     Write-Line ''
-    Write-Line "${Day}: renaming $($nefs.Count) NEF(s) to capture time..."
-    Invoke-Rename $inc $nefs.Count ''
+    Write-Line "${Day}: renaming $($rawFiles.Count) $RawType file(s) to capture time..."
+    Invoke-Rename $inc $rawFiles.Count $(if ($RawType -eq 'NEF') { '' } else { $rawExt })
 
-    # Drop any NEF that is byte-identical to one already imported.
+    # Drop any raw file that is byte-identical to one already imported.
     $names = Get-FolderNames $nd
     $accepted = New-Object 'System.Collections.Generic.List[string]'
-    foreach ($f in @(Get-IncomingFiles $inc 'nef')) {
+    foreach ($f in @(Get-IncomingFiles $inc $rawExt)) {
         if (Test-Duplicate $f $nd $names $accepted.ToArray()) {
             Write-Line "          duplicate of an existing photo, skipped: $([IO.Path]::GetFileName($f))"
             [IO.File]::Delete($f)
@@ -807,19 +808,19 @@ function Invoke-DateStep {  # rename, drop duplicates, convert, write copyright,
             $accepted.Add($f)
         }
     }
-    $nefs = @(Get-IncomingFiles $inc 'nef')        # sorted = capture order after renaming
-    if ($nefs.Count -eq 0) {
+    $rawFiles = @(Get-IncomingFiles $inc $rawExt)        # sorted = capture order after renaming
+    if ($rawFiles.Count -eq 0) {
         Remove-FileQuiet $eventFile; Remove-EmptyDir $inc
         return
     }
 
     if ($SkipDng) {
-        foreach ($f in $nefs) { $null = Move-ToFinal $f $nd $names }
+        foreach ($f in $rawFiles) { $null = Move-ToFinal $f $nd $names }
     } else {
-        Write-Line "${Day}: converting $($nefs.Count) NEF(s) to DNG ($ev)..."
+        Write-Line "${Day}: converting $($rawFiles.Count) $RawType file(s) to DNG ($ev)..."
         try { $null = [IO.Directory]::CreateDirectory($din) } catch { Stop-Import "cannot create $din" }
         $toConvert = New-Object 'System.Collections.Generic.List[string]'
-        foreach ($f in $nefs) {
+        foreach ($f in $rawFiles) {
             $stem = [IO.Path]::GetFileNameWithoutExtension($f)
             $existingDng = ''
             foreach ($c in @((Join-Path $din "$stem.dng"), (Join-Path $din "$stem.DNG"))) {
@@ -838,7 +839,7 @@ function Invoke-DateStep {  # rename, drop duplicates, convert, write copyright,
         if ($toConvert.Count -gt 0) { Write-Line "          converted in $(Format-Hms ((Get-ElapsedSec) - $t0))" }
 
         $validDngs = New-Object 'System.Collections.Generic.HashSet[string]' $nameComparer
-        foreach ($f in $nefs) {
+        foreach ($f in $rawFiles) {
             $stem = [IO.Path]::GetFileNameWithoutExtension($f)
             foreach ($c in @((Join-Path $din "$stem.dng"), (Join-Path $din "$stem.DNG"))) {
                 if (-not [IO.File]::Exists($c)) { continue }
@@ -853,18 +854,18 @@ function Invoke-DateStep {  # rename, drop duplicates, convert, write copyright,
         }
 
         $dates = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::Ordinal)
-        $dateArgs = @('-q', '-q', '-m', '-f', '-ext', 'nef', '-d', '%Y%m%d', '-p', ('$FileName' + "`t" + '$DateTimeOriginal'), $inc)
+        $dateArgs = @('-q', '-q', '-m', '-f', '-ext', $rawExt, '-d', '%Y%m%d', '-p', ('$FileName' + "`t" + '$DateTimeOriginal'), $inc)
         foreach ($line in @(Invoke-ExifTool $dateArgs)) {
             $p = ([string]$line).Split("`t")
             if ($p.Count -ge 2 -and $p[0]) { $dates[$p[0]] = $p[1] }
         }
 
-        # Copyright goes in before filing, so a failure leaves the NEFs to retry.
+        # Copyright goes in before filing, so a failure leaves the raw files to retry.
         $rightsOk = $true
         if ($CopyrightOwner) {
             $rightsArgs = New-Object 'System.Collections.Generic.List[string]'
             $rightsCount = 0
-            foreach ($f in $nefs) {
+            foreach ($f in $rawFiles) {
                 $base = [IO.Path]::GetFileName($f)
                 $stem = [IO.Path]::GetFileNameWithoutExtension($f)
                 foreach ($c in @((Join-Path $din "$stem.dng"), (Join-Path $din "$stem.DNG"))) {
@@ -896,7 +897,7 @@ function Invoke-DateStep {  # rename, drop duplicates, convert, write copyright,
 
         $curPrefix = ''
         $serial = 0
-        foreach ($f in $nefs) {
+        foreach ($f in $rawFiles) {
             if (-not $rightsOk) { $script:ConvFailed++; continue }
             $base = [IO.Path]::GetFileName($f)
             $stem = [IO.Path]::GetFileNameWithoutExtension($f)
@@ -905,7 +906,7 @@ function Invoke-DateStep {  # rename, drop duplicates, convert, write copyright,
                 if ($validDngs.Contains($c)) { $dng = $c }
             }
             if (-not $dng) {
-                Write-Err "FAIL  DNG conversion: $Day/NEF/.incoming/$base (re-run to retry)"
+                Write-Err "FAIL  DNG conversion: $Day/$RawType/.incoming/$base (re-run to retry)"
                 $script:ConvFailed++
                 continue
             }
@@ -937,10 +938,10 @@ function Invoke-DateStep {  # rename, drop duplicates, convert, write copyright,
                 }
             }
         }
-        if (@(Get-IncomingFiles $inc 'nef').Count -eq 0) { Remove-Tree $din }
+        if (@(Get-IncomingFiles $inc $rawExt).Count -eq 0) { Remove-Tree $din }
     }
-    $nefs = @(Get-IncomingFiles $inc 'nef')
-    if ($nefs.Count -eq 0) { Remove-FileQuiet $eventFile; Remove-EmptyDir $inc }
+    $rawFiles = @(Get-IncomingFiles $inc $rawExt)
+    if ($rawFiles.Count -eq 0) { Remove-FileQuiet $eventFile; Remove-EmptyDir $inc }
 }
 
 function Invoke-EjectCard {   # returns $true when the card is gone
@@ -1065,6 +1066,7 @@ try {
     $todo = New-Object 'System.Collections.Generic.List[object]'
     $totalBytes = [long]0
     $nefBytes = [long]0
+    $rawBytes = [long]0
     $already = 0
     $datesSeen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
     $k = 0
@@ -1096,15 +1098,16 @@ try {
         $ext = Get-ExtOf $f
         $todo.Add([pscustomobject]@{ Path = $f; Name = $name; Key = $key; Date = $d; Size = $size; Ext = $ext })
         $totalBytes += $size
-        if ($ext -eq 'NEF') { $nefBytes += $size }
+        if ($ext -eq 'NEF') { $nefBytes += $size; $rawBytes += $size }
+        elseif ($ext -eq 'CR2') { $rawBytes += $size }
     }
     Clear-Status
 
-    # NEFs and JPGs left in .incoming by an interrupted run are finished too.
+    # NEFs, CR2s, and JPGs left in .incoming by an interrupted run are finished too.
     $leftover = 0
     $dateDirs = @([IO.Directory]::GetDirectories($DestRoot) | Where-Object { Test-Ymd ([IO.Path]::GetFileName($_)) })
     [Array]::Sort($dateDirs, [StringComparer]::Ordinal)
-    foreach ($t in @('NEF', 'JPG')) {
+    foreach ($t in @('NEF', 'CR2', 'JPG')) {
         foreach ($dayDir in $dateDirs) {
             $incDir = [IO.Path]::Combine($dayDir, $t, '.incoming')
             if (-not [IO.Directory]::Exists($incDir)) { continue }
@@ -1140,7 +1143,7 @@ try {
         try {
             $availKb = Get-IntDiv ((New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($DestRoot))).AvailableFreeSpace) 1024
             $needBytes = $totalBytes
-            if (-not $SkipDng) { $needBytes += $nefBytes }
+            if (-not $SkipDng) { $needBytes += $rawBytes }
             if (-not $SkipDng -and $CompressNef) { $needBytes += $nefBytes }
             $needKb = (Get-IntDiv $needBytes 1024) + (Get-IntDiv $needBytes 102400)
         } catch {
@@ -1160,8 +1163,8 @@ try {
             if (-not [IO.Directory]::Exists([IO.Path]::Combine($DestRoot, $day, 'prod'))) { Write-Line "WOULD CREATE  $day/prod/" }
         }
         Write-Line ''
-        Write-Line 'Dry run complete - nothing was changed. NEFs and JPGs would then be renamed to capture time'
-        if (-not $SkipDng) { Write-Line "and the NEFs converted to <date>/DNG/<YYYYMMDD>-$EventSlug-<nnnnn>.dng" }
+        Write-Line 'Dry run complete - nothing was changed. NEFs, CR2s, and JPGs would then be renamed to capture time'
+        if (-not $SkipDng) { Write-Line "and the NEFs and CR2s converted to <date>/DNG/<YYYYMMDD>-$EventSlug-<nnnnn>.dng" }
         if (-not $SkipDng -and $CompressNef) { Write-Line "and each date's NEF/ folder zipped to <date>/NEF.zip" }
         $script:Finished = $true
         exit 0
@@ -1169,19 +1172,21 @@ try {
 
     $eventDays = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
     foreach ($item in $todo) {
-        if ($item.Ext -ne 'NEF' -or -not $eventDays.Add($item.Date)) { continue }
-        $inc = Join-Path (Join-Path (Join-Path $DestRoot $item.Date) 'NEF') '.incoming'
+        if ($item.Ext -notin @('NEF', 'CR2') -or -not $eventDays.Add($item.Date)) { continue }
+        foreach ($rawType in @('NEF', 'CR2')) {
+        $inc = Join-Path (Join-Path (Join-Path $DestRoot $item.Date) $rawType) '.incoming'
         $eventFile = Join-Path $inc '.event'
         if (-not [IO.File]::Exists($eventFile)) { continue }
         try { $pendingEvent = [IO.File]::ReadAllText($eventFile).Trim() }
         catch { Stop-Import "cannot read pending event file '$eventFile'." }
         if ($pendingEvent -and -not $pendingEvent.Equals($EventSlug, [StringComparison]::Ordinal)) {
-            Stop-Import "NEFs for $($item.Date) are still waiting for event '$pendingEvent'; finish that import before staging event '$EventSlug'."
+            Stop-Import "$rawType files for $($item.Date) are still waiting for event '$pendingEvent'; finish that import before staging event '$EventSlug'."
+        }
         }
     }
 
     # ---------- 2. copy + verify ----------
-    $copied = 0; $nefNew = 0
+    $copied = 0; $rawNew = 0
     $doneBytes = [long]0
     $t0 = Get-ElapsedSec
     $i = 0
@@ -1193,15 +1198,15 @@ try {
         Show-Status $p "Copying $i/$($todo.Count) ($p%)  $(Format-SizeH $doneBytes) of $(Format-SizeH $totalBytes)  $(Get-Timing $t0 $doneBytes $totalBytes)  $name"
         $doneBytes += $item.Size
         $dayDir = Join-Path $DestRoot $d
-        if ($ext -eq 'NEF' -or $ext -eq 'JPG') {
-            $dir = [IO.Path]::Combine($dayDir, $ext, '.incoming')   # new NEFs/JPGs wait here until renamed (+ converted)
+        if ($ext -in @('NEF', 'CR2', 'JPG')) {
+            $dir = [IO.Path]::Combine($dayDir, $ext, '.incoming')   # new raw files/JPGs wait until renamed (+ converted)
         } else {
             $dir = Join-Path $dayDir $ext
         }
         try { $null = [IO.Directory]::CreateDirectory($dir) } catch { Stop-Import "cannot create $dir" }
-        # Remember the event for these NEFs, in case the run is interrupted and resumed.
+        # Remember the event for raw files, in case the run is interrupted and resumed.
         $eventFile = Join-Path $dir '.event'
-        if ($ext -eq 'NEF') {
+        if ($ext -in @('NEF', 'CR2')) {
             if ([IO.File]::Exists($eventFile)) {
                 try { $pendingEvents = @([IO.File]::ReadAllLines($eventFile)) }
                 catch { Stop-Import "cannot read pending event from $eventFile" }
@@ -1251,7 +1256,7 @@ try {
         if ($ok -eq 1) {
             Add-ManifestKey $item.Key
             $copied++
-            if ($ext -eq 'NEF') { $nefNew++ }
+            if ($ext -in @('NEF', 'CR2')) { $rawNew++ }
         } else {
             try { [IO.File]::Delete($target) } catch { Write-Verbose "could not remove ${target}" }
             Clear-Status
@@ -1260,9 +1265,9 @@ try {
         }
     }
     Clear-Status
-    Write-Line "Copied $copied file(s) ($nefNew NEF) in $(Format-Hms ((Get-ElapsedSec) - $t0)), $($script:Failed) failed."
+    Write-Line "Copied $copied file(s) ($rawNew raw) in $(Format-Hms ((Get-ElapsedSec) - $t0)), $($script:Failed) failed."
 
-    # Every date folder gets an empty prod\ next to NEF\ and DNG\; an existing one is left alone.
+    # Every date folder gets an empty prod\ next to the raw and DNG folders; existing prod\ is left alone.
     foreach ($day in $dates) {
         $dayDir = Join-Path $DestRoot $day
         if (-not [IO.Directory]::Exists($dayDir)) { continue }
@@ -1280,13 +1285,14 @@ try {
     # ---------- 3 + 4 + 5. per date folder: rename, drop duplicates, convert, file, compress ----------
     foreach ($day in $dates) {
         Invoke-JpgStep $day
-        Invoke-DateStep $day
+        Invoke-DateStep $day 'NEF'
+        Invoke-DateStep $day 'CR2'
         if ($CompressNef -and -not $SkipDng) { Compress-Nef $day }
     }
     Write-Line ''
-    if (-not $SkipDng) { Write-Line "Converted $($script:Converted) NEF(s) to DNG, $($script:ConvFailed) failed." }
+    if (-not $SkipDng) { Write-Line "Converted $($script:Converted) raw file(s) to DNG, $($script:ConvFailed) failed." }
     if ($script:NefZipped -gt 0) { Write-Line "Compressed $($script:NefZipped) NEF folder(s) to NEF.zip." }
-    if ($script:Dupes -gt 0) { Write-Line "Dropped $($script:Dupes) duplicate NEF(s)." }
+    if ($script:Dupes -gt 0) { Write-Line "Dropped $($script:Dupes) duplicate raw file(s)." }
     if ($script:JpgDupes -gt 0) { Write-Line "Dropped $($script:JpgDupes) duplicate JPG(s)." }
 
     # ---------- wrap up ----------

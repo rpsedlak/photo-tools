@@ -6,6 +6,7 @@
 #              the card is left untouched) into a folder for its capture date,
 #              then a subfolder for its extension, and each copy is verified:
 #                  <destination>/20261017/NEF/
+#                                             /CR2/
 #                                             /JPG/
 #                                             /MOV/
 #                  <destination>/20261018/NEF/ ...
@@ -15,7 +16,7 @@
 #              (left as-is if it already exists).
 #              RAW+JPEG shots (DSC_0001.NEF + DSC_0001.JPG) are both copied,
 #              each to its own extension folder.
-#   2. RENAME  The newly imported NEFs and JPGs are renamed to their capture
+#   2. RENAME  The newly imported NEFs, CR2s and JPGs are renamed to their capture
 #              time by phototools_rename_raw.sh (same folder as this script), so they sort
 #              by time and RAW+JPEG pairs share a name. The camera's Make and
 #              Model are included by default:
@@ -24,10 +25,9 @@
 #              Timestamp names always include at least two subsecond digits;
 #              missing values use 00.
 #              Other types (MOV, ...) keep their camera names.
-#   3. DNG     Those NEFs are converted with Adobe DNG Converter into the
-#              date folder's DNG/, using each NEF's timestamp and camera name.
-#              Only NEFs are converted: for a RAW+JPEG shot the DNG always
-#              comes from the NEF.
+#   3. DNG     NEF and CR2 files are converted with Adobe DNG Converter into
+#              the date folder's DNG/, using each raw file's timestamp and camera name.
+#              JPG files are not converted.
 #   4. COPYRIGHT
 #              With an owner set (-c, or PHOTO_COPYRIGHT_OWNER), each new DNG
 #              gets "© <year> <owner>" as its copyright and <owner> as its
@@ -52,9 +52,9 @@
 #   * A manifest (.photo-import-manifest.tsv on the destination) remembers every file
 #     imported (name + size + EXIF capture time), so re-inserting a card — or
 #     importing the backup card from the camera's second slot — copies nothing.
-#   * Before converting, each new NEF is compared byte-for-byte with the NEFs
-#     already in that date folder; an identical photo is dropped, so it can
-#     never get a second DNG. New JPGs are checked the same way.
+#   * Before converting, each new raw file is compared byte-for-byte with files
+#     of the same type already in that date folder; duplicates are dropped.
+#     New JPGs are checked the same way.
 #
 # Usage:
 #   ./phototools_import_photos.sh -e EVENT [options]
@@ -106,7 +106,7 @@ DEST_ROOT="${PHOTO_IMPORT_DEST:-}"
 VOLUMES_DIR="${VOLUMES_DIR:-/Volumes}"
 DNG_CONVERTER="${DNG_CONVERTER:-/Applications/Adobe DNG Converter.app/Contents/MacOS/Adobe DNG Converter}"
 DNG_OPTS="${DNG_OPTS:--c -p1}"
-DNG_BATCH=100                   # NEFs per converter launch
+DNG_BATCH=100                   # raw files per converter launch
 COPYRIGHT_OWNER="${PHOTO_COPYRIGHT_OWNER:-}"
 COMPRESS_NEF=1
 case "$(printf '%s' "${PHOTO_COMPRESS_NEF:-1}" | tr '[:upper:]' '[:lower:]')" in
@@ -310,7 +310,7 @@ awk -F'\t' 'NR == FNR { t[$1] = $2 "\t" $3; next }
     "$WORK/exif" "$WORK/files" > "$WORK/plan"
 
 TODO=(); TODO_KEY=(); TODO_DATE=(); TODO_SIZE=()
-total_bytes=0; nef_bytes=0; already=0
+total_bytes=0; nef_bytes=0; raw_bytes=0; already=0
 dates_seen="|"
 plan_n=$(wc -l < "$WORK/plan" | tr -d ' '); k=0
 
@@ -344,13 +344,17 @@ while IFS=$'\t' read -r f dto sub; do
     vlog "new $f: capture date $capture_date, filed under $d/$(ext_of "$f")/"
     TODO+=("$f"); TODO_KEY+=("$key"); TODO_DATE+=("$d"); TODO_SIZE+=("$size")
     total_bytes=$((total_bytes + size))
-    case "$name" in *.[Nn][Ee][Ff]) nef_bytes=$((nef_bytes + size)) ;; esac
+    case "$name" in
+        *.[Nn][Ee][Ff]) nef_bytes=$((nef_bytes + size)); raw_bytes=$((raw_bytes + size)) ;;
+        *.[Cc][Rr][2]) raw_bytes=$((raw_bytes + size)) ;;
+    esac
 done < "$WORK/plan"
 progress_end
 
-# NEFs and JPGs left in .incoming by an interrupted run are finished too.
+# NEFs, CR2s, and JPGs left in .incoming by an interrupted run are finished too.
 leftover=0
 for inc in "$DEST_ROOT"/[12][0-9][0-9][0-9][01][0-9][0-3][0-9]/NEF/.incoming \
+           "$DEST_ROOT"/[12][0-9][0-9][0-9][01][0-9][0-3][0-9]/CR2/.incoming \
            "$DEST_ROOT"/[12][0-9][0-9][0-9][01][0-9][0-3][0-9]/JPG/.incoming; do
     [ -d "$inc" ] || continue
     t=$(basename "$(dirname "$inc")")
@@ -376,7 +380,7 @@ fi
 
 # Free-space check: the copies, plus about as much again for the DNGs, plus 1%.
 avail_kb=$(df -Pk "$DEST_ROOT" | awk 'NR==2 {print $4}')
-need_bytes=$(( total_bytes + (SKIP_DNG ? 0 : nef_bytes) + (SKIP_DNG || ! COMPRESS_NEF ? 0 : nef_bytes) ))
+need_bytes=$(( total_bytes + (SKIP_DNG ? 0 : raw_bytes) + (SKIP_DNG || ! COMPRESS_NEF ? 0 : nef_bytes) ))
 need_kb=$(( need_bytes / 1024 + need_bytes / 102400 ))
 vlog "free space on $DEST_ROOT: need about $((need_kb / 1024)) MB, have $((avail_kb / 1024)) MB"
 [ "$need_kb" -le "$avail_kb" ] || \
@@ -392,14 +396,14 @@ if [ "$DRY_RUN" -eq 1 ]; then
         [ -d "$DEST_ROOT/$day/prod" ] || log "WOULD CREATE  $day/prod/"
     done
     log ""
-    log "Dry run complete — nothing was changed. NEFs and JPGs would then be renamed to capture time"
-    [ "$SKIP_DNG" -eq 0 ] && log "and the NEFs converted to <date>/DNG/<YYYYMMDD>-$EVENT-<nnnnn>.dng"
+    log "Dry run complete — nothing was changed. NEFs, CR2s, and JPGs would then be renamed to capture time"
+    [ "$SKIP_DNG" -eq 0 ] && log "and the NEFs and CR2s converted to <date>/DNG/<YYYYMMDD>-$EVENT-<nnnnn>.dng"
     [ "$SKIP_DNG" -eq 0 ] && [ "$COMPRESS_NEF" -eq 1 ] && log "and each date's NEF/ folder zipped to <date>/NEF.zip"
     exit 0
 fi
 
 # ---------- 2. copy + verify --------------------------------------------------
-copied=0; failed=0; nef_new=0
+copied=0; failed=0; raw_new=0
 done_bytes=0; t0=$SECONDS
 i=0
 while [ $i -lt ${#TODO[@]} ]; do
@@ -409,12 +413,21 @@ while [ $i -lt ${#TODO[@]} ]; do
     progress "$p" "Copying $i/${#TODO[@]} ($p%)  $(size_h $done_bytes) of $(size_h $total_bytes)  $(timing $t0 $done_bytes $total_bytes)  $name"
     done_bytes=$((done_bytes + ${TODO_SIZE[$((i - 1))]}))
     case "$ext" in
-        NEF|JPG) dir="$DEST_ROOT/$d/$ext/.incoming" ;;  # new NEFs/JPGs wait here until renamed (+ converted)
+        NEF|CR2|JPG) dir="$DEST_ROOT/$d/$ext/.incoming" ;;  # raw files/JPGs wait until renamed (+ converted)
         *)       dir="$DEST_ROOT/$d/$ext" ;;
     esac
     mkdir -p "$dir" || die "cannot create $dir"
-    # Remember the event for these NEFs, in case the run is interrupted and resumed.
-    [ "$ext" = "NEF" ] && [ ! -e "$dir/.event" ] && printf '%s\n' "$EVENT" > "$dir/.event"
+    # Remember the event for raw files, in case the run is interrupted and resumed.
+    case "$ext" in
+        NEF|CR2)
+            if [ -e "$dir/.event" ]; then
+                pending_event=$(head -n 1 "$dir/.event")
+                [ -z "$pending_event" ] || [ "$pending_event" = "$EVENT" ] || \
+                    die "$ext files for $d are still waiting for event '$pending_event'; finish that import before staging event '$EVENT'."
+            else
+                printf '%s\n' "$EVENT" > "$dir/.event"
+            fi ;;
+    esac
 
     # Free target name (camera counters roll over: DSC_0001 can repeat).
     # An identical file already there means it's a duplicate — don't copy it.
@@ -442,7 +455,7 @@ while [ $i -lt ${#TODO[@]} ]; do
         vlog "verified $target; added to the manifest"
         printf '%s\n' "$key" >> "$MANIFEST"
         copied=$((copied + 1))
-        [ "$ext" = "NEF" ] && nef_new=$((nef_new + 1))
+        case "$ext" in NEF|CR2) raw_new=$((raw_new + 1)) ;; esac
     else
         rm -f "$target"
         progress_end; echo "FAIL  copy $f" >&2
@@ -450,7 +463,7 @@ while [ $i -lt ${#TODO[@]} ]; do
     fi
 done
 progress_end
-log "Copied $copied file(s) ($nef_new NEF) in $(hms $((SECONDS - t0))), $failed failed."
+log "Copied $copied file(s) ($raw_new raw) in $(hms $((SECONDS - t0))), $failed failed."
 
 # Every date folder gets an empty prod/ next to NEF/ and DNG/; an existing one is left alone.
 for day in $DATES; do
@@ -589,46 +602,66 @@ process_jpgs() {  # $1 = YYYYMMDD; rename new JPGs to capture time and file them
     return 0
 }
 
-process_date() {  # $1 = YYYYMMDD
-    local day="$1" nd dd inc din ev nefs f j base stem dng c dt prefix cur_prefix serial camera_stem out rights_ok t0 made total
-    nd="$DEST_ROOT/$day/NEF"; inc="$nd/.incoming"
+process_date() {  # $1 = YYYYMMDD; $2 = raw extension (NEF or CR2)
+    local day="$1" raw_type="$2" raw_ext nd dd inc din ev nefs f j base stem dng c dt prefix cur_prefix serial camera_stem out rights_ok t0 made total
+    raw_ext=$(printf '%s' "$raw_type" | tr '[:upper:]' '[:lower:]')
+    nd="$DEST_ROOT/$day/$raw_type"; inc="$nd/.incoming"
     dd="$DEST_ROOT/$day/DNG"; din="$dd/.incoming"
-    nefs=( "$inc"/*.[Nn][Ee][Ff] )
+    if [ "$raw_type" = "NEF" ]; then
+        nefs=( "$inc"/*.[Nn][Ee][Ff] )
+    else
+        nefs=( "$inc"/*.[Cc][Rr][2] )
+    fi
     [ ${#nefs[@]} -gt 0 ] || { rm -f "$inc/.event"; rmdir "$inc" 2>/dev/null; return 0; }
 
-    restore_nef_zip "$day" || { failed=$((failed + 1)); return 0; }
+    if [ "$raw_type" = "NEF" ]; then
+        restore_nef_zip "$day" || { failed=$((failed + 1)); return 0; }
+    fi
 
     ev="$EVENT"
     [ -s "$inc/.event" ] && ev=$(head -n 1 "$inc/.event")
 
     log ""
-    log "$day: renaming ${#nefs[@]} NEF(s) to capture time..."
+    log "$day: renaming ${#nefs[@]} $raw_type file(s) to capture time..."
     if [ "$CAMERA_NAME" -eq 1 ]; then
-        run_rename "$inc" "${#nefs[@]}" -m
+        if [ "$raw_type" = "NEF" ]; then
+            run_rename "$inc" "${#nefs[@]}" -m
+        else
+            run_rename "$inc" "${#nefs[@]}" -m -e "$raw_ext"
+        fi
     else
-        run_rename "$inc" "${#nefs[@]}"
+        if [ "$raw_type" = "NEF" ]; then
+            run_rename "$inc" "${#nefs[@]}"
+        else
+            run_rename "$inc" "${#nefs[@]}" -e "$raw_ext"
+        fi
     fi
 
-    # Drop any NEF that is byte-identical to one already imported.
+    # Drop any raw file that is byte-identical to one already imported.
     nefs=( "$inc"/*.[Nn][Ee][Ff] )
+    if [ "$raw_type" = "CR2" ]; then nefs=( "$inc"/*.[Cc][Rr][2] ); fi
     for f in "${nefs[@]}"; do
         if is_duplicate "$f" "$nd"; then
             log "          duplicate of an existing photo, skipped: $(basename "$f")"
             rm -f "$f"; dupes=$((dupes + 1))
         fi
     done
-    nefs=( "$inc"/*.[Nn][Ee][Ff] )        # sorted = capture order after renaming
+    if [ "$raw_type" = "NEF" ]; then
+        nefs=( "$inc"/*.[Nn][Ee][Ff] )
+    else
+        nefs=( "$inc"/*.[Cc][Rr][2] )
+    fi                                      # sorted = capture order after renaming
     [ ${#nefs[@]} -gt 0 ] || { rm -f "$inc/.event"; rmdir "$inc" 2>/dev/null; return 0; }
 
     if [ "$SKIP_DNG" -eq 1 ]; then
         for f in "${nefs[@]}"; do file_photo "$f" "$nd"; done
     else
-        log "$day: converting ${#nefs[@]} NEF(s) to DNG ($ev)..."
+        log "$day: converting ${#nefs[@]} $raw_type file(s) to DNG ($ev)..."
         rm -rf "$din"; mkdir -p "$din" || die "cannot create $din"
         t0=$SECONDS; j=0
         while [ $j -lt ${#nefs[@]} ]; do         # one converter launch per batch
             # Run in the background and count the DNGs as they appear.
-            vlog "converting NEFs $((j + 1))-$((j + DNG_BATCH < ${#nefs[@]} ? j + DNG_BATCH : ${#nefs[@]})) of ${#nefs[@]}: $DNG_CONVERTER $DNG_OPTS -d $din"
+            vlog "converting $raw_type files $((j + 1))-$((j + DNG_BATCH < ${#nefs[@]} ? j + DNG_BATCH : ${#nefs[@]})) of ${#nefs[@]}: $DNG_CONVERTER $DNG_OPTS -d $din"
             # shellcheck disable=SC2086
             "$DNG_CONVERTER" $DNG_OPTS -d "$din" "${nefs[@]:$j:$DNG_BATCH}" >/dev/null 2>&1 &
             CONV_PID=$!
@@ -644,10 +677,10 @@ process_date() {  # $1 = YYYYMMDD
         progress_end
         log "          converted in $(hms $((SECONDS - t0)))"
 
-        exiftool -q -q -m -f -ext nef -d '%Y%m%d' -p '$FileName	$DateTimeOriginal' "$inc" \
+        exiftool -q -q -m -f -ext "$raw_ext" -d '%Y%m%d' -p '$FileName	$DateTimeOriginal' "$inc" \
             > "$WORK/dates" 2>/dev/null
 
-        # Copyright goes in before filing, so a failure leaves the NEFs to retry.
+        # Copyright goes in before filing, so a failure leaves the raw files to retry.
         rights_ok=1
         if [ -n "$COPYRIGHT_OWNER" ]; then
             : > "$WORK/rights.args"
@@ -688,7 +721,7 @@ process_date() {  # $1 = YYYYMMDD
             base=$(basename "$f"); stem="${base%.*}"; dng=""
             for c in "$din/$stem.dng" "$din/$stem.DNG"; do [ -e "$c" ] && dng="$c"; done
             if [ -z "$dng" ]; then
-                echo "FAIL  DNG conversion: $day/NEF/.incoming/$base (re-run to retry)" >&2
+                echo "FAIL  DNG conversion: $day/$raw_type/.incoming/$base (re-run to retry)" >&2
                 conv_failed=$((conv_failed + 1)); continue
             fi
             dt=$(awk -F'\t' -v n="$base" '$1 == n {print $2; exit}' "$WORK/dates")
@@ -723,19 +756,23 @@ process_date() {  # $1 = YYYYMMDD
         done
         rm -rf "$din"
     fi
-    nefs=( "$inc"/*.[Nn][Ee][Ff] )
+    if [ "$raw_type" = "NEF" ]; then
+        nefs=( "$inc"/*.[Nn][Ee][Ff] )
+    else
+        nefs=( "$inc"/*.[Cc][Rr][2] )
+    fi
     if [ ${#nefs[@]} -eq 0 ]; then rm -f "$inc/.event"; rmdir "$inc" 2>/dev/null; fi
     return 0
 }
 
 for day in $DATES; do
-    process_jpgs "$day"; process_date "$day"
+    process_jpgs "$day"; process_date "$day" NEF; process_date "$day" CR2
     [ "$COMPRESS_NEF" -eq 1 ] && [ "$SKIP_DNG" -eq 0 ] && compress_nef "$day"
 done
 log ""
-[ "$SKIP_DNG" -eq 0 ] && log "Converted $converted NEF(s) to DNG, $conv_failed failed."
+[ "$SKIP_DNG" -eq 0 ] && log "Converted $converted raw file(s) to DNG, $conv_failed failed."
 [ "$nef_zipped" -gt 0 ] && log "Compressed $nef_zipped NEF folder(s) to NEF.zip."
-[ "$dupes" -gt 0 ] && log "Dropped $dupes duplicate NEF(s)."
+[ "$dupes" -gt 0 ] && log "Dropped $dupes duplicate raw file(s)."
 [ "$jpg_dupes" -gt 0 ] && log "Dropped $jpg_dupes duplicate JPG(s)."
 
 # ---------- 5. wrap up --------------------------------------------------------
