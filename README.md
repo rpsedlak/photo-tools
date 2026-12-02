@@ -199,6 +199,8 @@ prerequisites, and Azure authentication details.
 
 Recognized camera raw extensions for archiving are `3FR`, `ARW`, `BAY`, `CAP`, `CR2`, `CR3`, `CRW`, `DCR`, `DCS`, `DRF`, `EIP`, `ERF`, `FFF`, `IIQ`, `K25`, `KDC`, `MEF`, `MOS`, `MRW`, `NEF`, `NRW`, `ORF`, `PEF`, `RAF`, `RAW`, `RWL`, `RW2`, `RWZ`, `SR2`, `SRF`, `SRW`, and `X3F`, regardless of case. Other extensions are copied without this archival step; DNG is always excluded.
 
+Do not modify raw files or folders while an import is archiving them.
+
 **RAW+JPEG shots:** when the camera records both `DSC_0001.NEF` and `DSC_0001.JPG` for the same picture, both are copied, to `NEF/` and `JPG/`, and renamed to matching camera-aware stems by default (e.g. `2026101710000050-Nikon-Z-8.NEF` and `.JPG`). The NEF is converted to DNG; the JPG is kept as-is, and JPEG-only shots get no DNG. CR2 files are likewise converted to DNG. The NEF and CR2 originals are archived by default.
 
 **Usage** (installed in `/usr/local/bin`):

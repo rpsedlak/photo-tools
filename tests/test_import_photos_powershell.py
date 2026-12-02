@@ -196,6 +196,56 @@ $assignment = $ast.Find({ param($node) $node -is [System.Management.Automation.L
             self.assertEqual((root / "dest/.photo-import-manifest.tsv").read_text(), "")
 
     @unittest.skipIf(os.name == "nt", "uses executable shell stubs")
+    def test_resume_scan_rejects_linked_incoming_directories(self):
+        for raw_type in ("NEF", "CR2", "JPG"):
+            with self.subTest(raw_type=raw_type), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                self.make_import_root(root)
+                outside = root / "outside"
+                outside.mkdir()
+                photo = outside / f"photo.{raw_type}"
+                photo.write_bytes(b"untouched")
+                raw = root / "dest/20261017" / raw_type
+                raw.mkdir(parents=True)
+                (raw / ".incoming").symlink_to(outside, target_is_directory=True)
+                result = self.run_import(root, ("-SkipDng",))
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(photo.read_bytes(), b"untouched")
+                self.assertEqual([p.name for p in outside.iterdir()], [photo.name])
+
+    def test_processing_rechecks_linked_incoming_directories(self):
+        for raw_type in ("NEF", "CR2", "JPG"):
+            with self.subTest(raw_type=raw_type), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                outside = root / "outside"
+                outside.mkdir()
+                photo = outside / f"photo.{raw_type}"
+                photo.write_bytes(b"untouched")
+                raw = root / "20261017" / raw_type
+                raw.mkdir(parents=True)
+                (raw / ".incoming").symlink_to(outside, target_is_directory=True)
+                function = "Invoke-JpgStep" if raw_type == "JPG" else "Invoke-DateStep"
+                result = self.run_function(
+                    function,
+                    r"""
+$definition = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Assert-SafeRawPath' }, $true)
+. ([scriptblock]::Create($definition.Extent.Text))
+function Write-Err { param([string]$Text) }
+function Get-IncomingFiles { throw 'must not enumerate unsafe incoming' }
+$script:DestRoot = $env:DEST_ROOT
+$script:Failed = 0
+$SkipDng = $true
+if ($env:RAW_TYPE -eq 'JPG') { Invoke-JpgStep '20261017' }
+else { Invoke-DateStep '20261017' $env:RAW_TYPE }
+$script:Failed | ConvertTo-Json -Compress
+""",
+                    {"DEST_ROOT": str(root), "RAW_TYPE": raw_type},
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout), 1)
+                self.assertEqual(photo.read_bytes(), b"untouched")
+
+    @unittest.skipIf(os.name == "nt", "uses executable shell stubs")
     def test_symlink_date_directory_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -530,6 +580,7 @@ function Get-IncomingFiles {
         $_.Extension -ieq ".$Ext" -and -not $_.Name.StartsWith('.')
     } | ForEach-Object FullName)
 }
+function Assert-SafeRawPath { param([string]$Root, [string]$Path) }
 function Restore-RawZip { param([string]$Day, [string]$RawType) $true }
 function Remove-FileQuiet { param([string]$Path) }
 function Remove-EmptyDir { param([string]$Path) }

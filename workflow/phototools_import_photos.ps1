@@ -909,6 +909,12 @@ function Invoke-JpgStep {   # rename new JPGs to capture time and file them in J
     param([string]$Day)
     $jd = Join-Path (Join-Path $script:DestRoot $Day) 'JPG'
     $inc = Join-Path $jd '.incoming'
+    try { Assert-SafeRawPath $script:DestRoot $inc }
+    catch {
+        Write-Err "FAIL  unsafe incoming directory $inc"
+        $script:Failed++
+        return
+    }
     $jpgs = @(Get-IncomingFiles $inc 'jpg')
     if ($jpgs.Count -eq 0) { Remove-EmptyDir $inc; return }
 
@@ -937,6 +943,14 @@ function Invoke-DateStep {  # rename, drop duplicates, convert, write copyright,
     $dd = [IO.Path]::Combine($script:DestRoot, $Day, 'DNG')
     $din = Join-Path $dd '.incoming'
     $eventFile = Join-Path $inc '.event'
+    try {
+        Assert-SafeRawPath $script:DestRoot $inc
+        if (-not $SkipDng) { Assert-SafeRawPath $script:DestRoot $din }
+    } catch {
+        Write-Err "FAIL  unsafe incoming directory for $Day/$RawType"
+        $script:Failed++
+        return
+    }
     $rawFiles = @(Get-IncomingFiles $inc $rawExt)
     if ($rawFiles.Count -eq 0) {
         Remove-FileQuiet $eventFile; Remove-EmptyDir $inc
@@ -1269,6 +1283,8 @@ try {
     foreach ($t in @('NEF', 'CR2', 'JPG')) {
         foreach ($dayDir in $dateDirs) {
             $incDir = [IO.Path]::Combine($dayDir, $t, '.incoming')
+            try { Assert-SafeRawPath $script:DestRoot $incDir }
+            catch { Stop-Import "unsafe incoming directory: $incDir" }
             if (-not [IO.Directory]::Exists($incDir)) { continue }
             $n = @(Get-IncomingFiles $incDir $t).Count
             if ($n -eq 0) { continue }
@@ -1339,6 +1355,8 @@ try {
         if ($item.Ext -notin @('NEF', 'CR2') -or -not $eventDays.Add($item.Date)) { continue }
         foreach ($rawType in @('NEF', 'CR2')) {
         $inc = Join-Path (Join-Path (Join-Path $DestRoot $item.Date) $rawType) '.incoming'
+        try { Assert-SafeRawPath $script:DestRoot $inc }
+        catch { Stop-Import "unsafe incoming directory: $inc" }
         $eventFile = Join-Path $inc '.event'
         if (-not [IO.File]::Exists($eventFile)) { continue }
         try { $pendingEvent = [IO.File]::ReadAllText($eventFile).Trim() }
@@ -1380,7 +1398,7 @@ try {
         } else {
             $dir = Join-Path $dayDir $ext
         }
-        if ($ext -in $RawExtensions) {
+        if ($ext -in $RawExtensions -or $ext -eq 'JPG') {
             try { Assert-SafeRawPath $script:DestRoot $dir }
             catch {
                 Write-Err "FAIL  unsafe raw directory $dir"
