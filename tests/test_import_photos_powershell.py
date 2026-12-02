@@ -100,12 +100,12 @@ $assignment = $ast.Find({ param($node) $node -is [System.Management.Automation.L
             root = Path(tmp)
             self.make_import_root(root)
             card = root / "card/DCIM"
-            for name in ("one.arw", "two.Cr3", "three.RaF", "four.dNg", "five.JPG2"):
+            for name in ("one.arw", "two.OrF", "three.RaF", "four.dNg", "five.JPG2"):
                 (card / name).write_bytes(name.encode())
             first = self.run_import(root)
             self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
             day = root / "dest/20261017"
-            for ext, name in (("ARW", "one.arw"), ("CR3", "two.Cr3"), ("RAF", "three.RaF")):
+            for ext, name in (("ARW", "one.arw"), ("ORF", "two.OrF"), ("RAF", "three.RaF")):
                 with zipfile.ZipFile(day / f"{ext}.zip") as archive:
                     self.assertEqual(archive.read(f"{ext}/{name}"), name.encode())
             self.assertTrue((day / "DNG/four.dNg").exists())
@@ -563,13 +563,13 @@ $warningResult = Test-DngOutput $env:DNG_PATH
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout), [False, False])
 
-    def test_date_step_converts_cr2_to_dng(self):
+    def assert_date_step_converts_to_dng(self, raw_type):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            incoming = root / "20261017" / "CR2" / ".incoming"
+            incoming = root / "20261017" / raw_type / ".incoming"
             incoming.mkdir(parents=True)
-            raw = incoming / "2026101710184512-Canon-EOS-5D.CR2"
-            raw.write_bytes(b"cr2")
+            raw = incoming / f"2026101710184512-Canon-EOS-5D.{raw_type}"
+            raw.write_bytes(raw_type.lower().encode())
             (incoming / ".event").write_text("my-event\n")
             result = self.run_function(
                 "Invoke-DateStep",
@@ -607,7 +607,7 @@ function Invoke-DngConvert {
 function Invoke-ExifTool {
     param([string[]]$ToolArgs, [string[]]$CommonArgs)
     $script:ExifExit = 0
-    "$([IO.Path]::GetFileName($env:CR2_PATH))`t20261017"
+    "$([IO.Path]::GetFileName($env:RAW_PATH))`t20261017"
 }
 function Move-ToFinal {
     param([string]$Src, [string]$FinalDir, $Names)
@@ -628,17 +628,23 @@ $script:Dupes = 0
 $script:LastFiledTarget = $null
 $SkipDng = $false
 $CopyrightOwner = ''
-Invoke-DateStep '20261017' 'CR2'
+Invoke-DateStep '20261017' $env:RAW_TYPE
 @($script:Converted, $script:ConvFailed, $script:RenameExt,
-  [IO.File]::Exists((Join-Path (Join-Path $env:DEST_ROOT '20261017/CR2') '2026101710184512-Canon-EOS-5D.CR2')),
+  [IO.File]::Exists((Join-Path (Join-Path $env:DEST_ROOT "20261017/$($env:RAW_TYPE)") "2026101710184512-Canon-EOS-5D.$($env:RAW_TYPE)")),
   [IO.File]::Exists((Join-Path (Join-Path $env:DEST_ROOT '20261017/DNG') '20261017-my-event-00001.dng'))) |
   ConvertTo-Json -Compress
 """,
-                {"DEST_ROOT": str(root), "CR2_PATH": str(raw)},
+                {"DEST_ROOT": str(root), "RAW_PATH": str(raw), "RAW_TYPE": raw_type},
             )
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout), [1, 0, "cr2", True, True])
+        self.assertEqual(json.loads(result.stdout), [1, 0, raw_type.lower(), True, True])
+
+    def test_date_step_converts_cr2_to_dng(self):
+        self.assert_date_step_converts_to_dng("CR2")
+
+    def test_date_step_converts_cr3_to_dng(self):
+        self.assert_date_step_converts_to_dng("CR3")
 
 
 if __name__ == "__main__":
