@@ -23,6 +23,25 @@ I created this repository of tools to assist in my personal photography workflow
 |Mac OS X|Golden Gate 27.2.1|Command-line version running ZSH, plus a [graphical front end](#graphical-interface-macos) for the workflow|
 |Microsoft Windows|Microsoft Windows 11 Pro|PowerShell version 7. Every tool has a PowerShell version.|
 
+## Supported Cameras
+
+The following table indicates which cameras are supported by these tools. Cameras that produce DNG as their raw format are automatically included.
+
+|Camera|Extension|Supported(Yes/No)|Notes|
+|---|---|---|---|
+|Nikon DSLR|NEF|Yes|Tools were specifically developed for this camera and is well tested.|
+|Nikon Z|NEF|Yes|Tools were specifically developed for this camera and is well tested.|
+|Cannon DSLR|CR2|Yes|Tested with sample CR2 files.|
+|Cannon DSLR|CR3|Yes|Tested with sample CR3 files.|
+|Cannon|CRW|No|In-progress|
+|Fujifilm|RAF|No|Will implement someday|
+|Nikon Coolpix|NRW|No|Will implement someday|
+|Olympus|ORF|No|Will implement someday|
+|Panasonic|RW2|No|Will implement someday|
+|Sony|ARW|No|Will implement someday|
+|Sony|SRF|No|Will implement someday|
+|Sony|SR2|No|Will implement someday|
+
 ## Repository layout
 
 ```
