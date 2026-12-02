@@ -40,7 +40,7 @@ photo-tools/
 ├── workflow/                 # post-shoot workflow: SD card import and file organization
 │   ├── phototools_import_photos.sh      # PRIMARY: import an SD card after a shoot (copy, rename, DNG)
 │   ├── phototools_import_photos.ps1      # Windows version
-│   ├── phototools_rename_nef.sh         # rename NEFs/JPGs to capture time (used by phototools_import_photos.sh)
+│   ├── phototools_rename_nef.sh         # rename NEFs/JPGs/CR2s to capture time (used by phototools_import_photos.sh for NEFs/JPGs)
 │   ├── phototools_rename_nef.ps1         # Windows version
 │   ├── phototools_rename_dng.sh         # rename DNGs by capture date, event and serial
 │   └── phototools_rename_dng.ps1         # Windows version
@@ -310,14 +310,15 @@ These are the fields Lightroom shows as Copyright, Creator and Copyright Status.
 
 ---
 
-### `workflow/phototools_rename_nef.sh` — Rename NEF (or JPG) files by capture time
+### `workflow/phototools_rename_nef.sh` — Rename NEF, JPG, or CR2 files by capture time
 
-Renames Nikon NEF files (and matching `.xmp` sidecars) using the EXIF `DateTimeOriginal` and `SubSecTimeOriginal` tags. Timestamp names always contain at least two subsecond digits: missing values become `00`, and one-digit values are right-padded (for example, `3` becomes `30`). The EXIF `Make` and `Model` are appended by default, producing names such as `2026101720184537-Nikon-Z-8.NEF`; `-m` explicitly keeps camera naming enabled. Missing camera tags produce a warning and a timestamp-only name. With `-e jpg`, JPGs can be renamed the same way so RAW+JPEG pairs share a name.
+Renames NEF, JPG, and CR2 files (and matching `.xmp` sidecars) using the EXIF `DateTimeOriginal` and `SubSecTimeOriginal` tags. Timestamp names always contain at least two subsecond digits: missing values become `00`, and one-digit values are right-padded (for example, `3` becomes `30`). The EXIF `Make` and `Model` are appended by default, producing names such as `2026101720184537-Nikon-Z-8.NEF`; `-m` explicitly keeps camera naming enabled. Missing camera tags produce a warning and a timestamp-only name. Use `-e jpg` to rename JPGs for RAW+JPEG pairs, or `-e cr2` to rename Canon CR2 files.
 
 ```
 DSC_0142.NEF -> 2026101720184500-Nikon-Z-8.NEF      (no subseconds; 00 is used)
 DSC_0143.NEF -> 2026101720184537-Nikon-Z-8.NEF      (camera naming is default)
 DSC_0143.JPG -> 2026101720184537-Nikon-Z-8.JPG      (with -e jpg)
+IMG_0143.CR2 -> 2026101720184537-Canon-EOS-5D.CR2 (with -e cr2)
 ```
 
 **Usage** (installed in `/usr/local/bin`):
@@ -330,11 +331,11 @@ phototools_rename_nef.sh [-n] [-r] [-m] [-v] [-e EXT] DIRECTORY
   -m       explicitly include the camera Make and Model (default: on)
   -v       verbose: show the metadata each file is named from and why files are
            skipped (default: off)
-  -e EXT   rename files with this extension instead of NEF, e.g. -e jpg
+  -e EXT   rename files with this extension instead of NEF, e.g. -e jpg or -e cr2
            (matches upper and lower case; the extension's case is kept)
 ```
 
-If two shots share the exact same subsecond, a `_1`, `_2`, … suffix is added. Files without a capture time are skipped.
+If two shots share the exact same subsecond, a `_1`, `_2`, … suffix is added. Files without a capture time are skipped. This is a standalone renamer: the import workflow's automatic DNG conversion and NEF compression remain NEF-specific.
 
 ---
 
@@ -986,17 +987,17 @@ Differences from the Mac version:
 - Adobe DNG Converter opens as a Windows program while it works; the script waits for it and shows the conversion progress.
 - The copyright sign and any non-ASCII owner name or folder name are handled in UTF-8.
 
-### `phototools_rename_nef.ps1` — Rename NEF (or JPG) files by capture time
+### `phototools_rename_nef.ps1` — Rename NEF, JPG, or CR2 files by capture time
 
 ```powershell
 phototools_rename_nef.ps1 [-DryRun] [-Recurse] [-Extension EXT] DIRECTORY
   -DryRun      show what would be renamed, change nothing        (bash: -n)
   -Recurse     recurse into subdirectories                       (bash: -r)
   -Extension   rename files with this extension instead of NEF,  (bash: -e)
-               e.g. -Extension jpg (upper and lower case match; the extension's case is kept)
+               e.g. -Extension jpg or cr2 (case-insensitive; original case is kept)
 ```
 
-Same naming rules as `phototools_rename_nef.sh`: `DSC_0143.NEF` becomes `2026101720184537.NEF`, `_1`, `_2`, … are added on clashes, `.xmp` sidecars are renamed with their photo, and files without a capture time are skipped.
+Same naming rules as `phototools_rename_nef.sh`: `DSC_0143.NEF` becomes `2026101720184537.NEF`, `_1`, `_2`, … are added on clashes, `.xmp` sidecars are renamed with their photo, and files without a capture time are skipped. For Canon CR2 files, use `-Extension cr2`.
 
 ### `phototools_rename_dng.ps1` — Rename DNG files by date, event, and serial
 

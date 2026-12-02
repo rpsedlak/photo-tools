@@ -29,7 +29,7 @@ Show what would be renamed, change nothing.
 Recurse into subdirectories.
 
 .PARAMETER Extension
-Rename files with this extension instead of NEF, e.g. -Extension jpg
+Rename files with this extension instead of NEF, e.g. -Extension jpg or cr2
 (matches upper and lower case; the extension's case is kept).
 
 .EXAMPLE

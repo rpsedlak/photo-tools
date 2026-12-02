@@ -147,7 +147,7 @@ def build_other_command(tool, *, account="", container="", prefix="", directory=
                         list_blobs=False, tier="Hot", dry_run=False, verbose=False,
                         script=None):
     scripts = {
-        "Rename NEF/JPG": "phototools_rename_nef.sh",
+        "Rename NEF/JPG/CR2": "phototools_rename_nef.sh",
         "Azure report": "phototools_report_azure.sh",
         "Prune NEFs": "phototools_prune_nef.sh",
         "Archive container": "phototools_archive_container.sh",
@@ -158,9 +158,9 @@ def build_other_command(tool, *, account="", container="", prefix="", directory=
     if dry_run and tool == "Azure report":
         raise ValueError(f"{tool} does not support preview.")
     cmd = ["bash", script or find_script(scripts[tool])]
-    if tool == "Rename NEF/JPG":
-        if extension not in ("nef", "jpg"):
-            raise ValueError("File type must be NEF or JPG.")
+    if tool == "Rename NEF/JPG/CR2":
+        if extension not in ("nef", "jpg", "cr2"):
+            raise ValueError("File type must be NEF, JPG or CR2.")
         if recurse:
             cmd.append("-r")
         cmd += ["-e", extension]
@@ -184,11 +184,11 @@ def build_other_command(tool, *, account="", container="", prefix="", directory=
             cmd.append("-n" if dry_run else "-y")
             if list_blobs:
                 cmd.append("-l")
-    if dry_run and tool == "Rename NEF/JPG":
+    if dry_run and tool == "Rename NEF/JPG/CR2":
         cmd.append("-n")
     if verbose:
         cmd.append("-v")
-    if tool == "Rename NEF/JPG":
+    if tool == "Rename NEF/JPG/CR2":
         cmd.append(_require(directory, "Folder to rename"))
     return cmd
 
@@ -327,7 +327,7 @@ class App:
                       for name in ("skip_dng", "no_zip", "verify", "force", "eject",
                                    "overwrite", "retry")}
         self.status = tk.StringVar(value="Ready.")
-        self.other_tool = tk.StringVar(value="Rename NEF/JPG")
+        self.other_tool = tk.StringVar(value="Rename NEF/JPG/CR2")
         self.other_directory = tk.StringVar()
         self.other_extension = tk.StringVar(value="nef")
         self.other_recurse = tk.BooleanVar(value=False)
@@ -454,7 +454,7 @@ class App:
     def _build_other_tab(self):
         tab = ttk.Frame(self.notebook, padding=8)
         self.notebook.add(tab, text="Other")
-        names = ("Rename NEF/JPG", "Azure report", "Prune NEFs", "Archive container",
+        names = ("Rename NEF/JPG/CR2", "Azure report", "Prune NEFs", "Archive container",
                  "Unarchive container")
         ttk.Label(tab, text="Utility").grid(row=0, column=0, sticky="w", padx=4)
         chooser = ttk.Combobox(tab, textvariable=self.other_tool, values=names,
@@ -468,10 +468,10 @@ class App:
             form = ttk.Frame(forms, padding=(0, 6))
             self.other_forms[name] = form
             form.grid(row=0, column=0, sticky="nsew")
-            if name == "Rename NEF/JPG":
+            if name == "Rename NEF/JPG/CR2":
                 self._entry_row(form, 0, "Folder", self.other_directory, browse=True)
                 ttk.Label(form, text="File type").grid(row=1, column=0, sticky="w", padx=4)
-                ttk.Combobox(form, textvariable=self.other_extension, values=("nef", "jpg"),
+                ttk.Combobox(form, textvariable=self.other_extension, values=("nef", "jpg", "cr2"),
                              state="readonly", width=10).grid(row=1, column=1, sticky="w")
                 self._check(form, 2, "Include subfolders (-r)", self.other_recurse)
                 self._buttons(form, 3, lambda: self.run_other(True),
