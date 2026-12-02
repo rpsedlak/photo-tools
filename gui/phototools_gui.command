@@ -10,7 +10,7 @@ export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 
 # Homebrew installs versioned Python executables even when python3 is absent.
 for folder in $path; do
-    for python in "$folder"/python3 "$folder"/python3.<->(N.On); do
+    for python in "$folder"/python3 "$folder"/python3.<->(NOn); do
         if [[ -x "$python" ]] && "$python" -c \
             'import tkinter, sys; sys.exit(0 if tkinter.TkVersion >= 8.6 else 1)' 2>/dev/null; then
             exec "$python" "$dir/phototools_gui.py" "$@"
