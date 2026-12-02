@@ -106,6 +106,17 @@ class CommandBuilderTest(unittest.TestCase):
         command = gui.build_other_command(
             "Rename NEF/CRW/JPG", directory="/photos", extension="crw")
         self.assertTrue(command[1].endswith("phototools_rename_crw.sh"))
+        for extension in ("nef", "crw", "cr2", "cr3", "jpg"):
+            command = gui.build_other_command(
+                "Rename RAW/JPG", directory="/photos", extension=extension, dry_run=True)
+            self.assertIn(extension, command)
+            self.assertIn("-n", command)
+            script_extension = "nef" if extension == "jpg" else extension
+            self.assertTrue(command[1].endswith(f"phototools_rename_{script_extension}.sh"))
+        self.assertEqual(gui.build_other_command(
+            "Prune RAWs", account="acct", prefix="photos/", delete=True, list_blobs=True,
+            dry_run=True, script=script),
+            ["bash", script, "-a", "acct", "-p", "photos/", "-D", "-n", "-l"])
         self.assertEqual(gui.build_other_command(
             "Azure report", account="acct", report_file="/tmp/report.xlsx", script=script),
             ["bash", script, "-a", "acct", "-d", "/tmp/report.xlsx"])
@@ -257,7 +268,7 @@ class GuiStartupTest(unittest.TestCase):
              mock.patch.object(gui.ttk, "Combobox") as combobox:
             gui.App._build_other_tab(app)
         choices = combobox.call_args_list[0].kwargs["values"]
-        self.assertEqual(choices, ("Rename NEF/CRW/JPG", "Azure report", "Prune NEFs",
+        self.assertEqual(choices, ("Rename RAW/JPG", "Azure report", "Prune RAWs",
                                    "Archive container", "Unarchive container"))
 
     @unittest.skipIf(gui.tk is None, "tkinter is not installed")

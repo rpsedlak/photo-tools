@@ -1,14 +1,16 @@
 <#
 .SYNOPSIS
-Archive (or remove) NEF files in an Azure Blob account that are no longer needed, to save storage costs.
+Archive (or remove) NEF/CRW/CR2/CR3 files in an Azure Blob account that are no longer needed, to save storage costs.
 
 .DESCRIPTION
 phototools_prune_nef.ps1 - the Windows PowerShell version of phototools_prune_nef.sh.
 Runs on Windows PowerShell 5.1 and PowerShell 7+.
 
-  RULES    1. Every NEF.zip blob (a name ending in NEF.zip) is pruned.
-           2. A .nef blob is pruned only when a non-empty matching .dng is
-              in the same folder or the DNG/ folder beside NEF/, ignoring case.
+  RULES    1. Every FORMAT.zip or *.FORMAT.zip blob is pruned, where FORMAT
+              is NEF, CRW, CR2 or CR3, ignoring case.
+           2. A raw blob is pruned only when a non-empty matching .dng is
+              in the same folder or the DNG/ folder beside FORMAT/, ignoring case.
+           The legacy NEF entry point handles all four raw formats.
   SAFETY   Nothing is changed by default. The tool shows what it found, then
            asks once before acting (it needs a console to ask on). Use -Yes to
            skip the question, or -DryRun to only report.
@@ -36,7 +38,7 @@ Name of the Azure storage account (default: $env:PHOTO_AZ_ACCOUNT).
 Only this container; give several separated by commas (default: all containers).
 
 .PARAMETER Prefix
-Only blobs whose name starts with this prefix; include the NEF and DNG folders.
+Only blobs whose name starts with this prefix; include the raw and DNG folders.
 
 .PARAMETER Delete
 Delete permanently instead of archiving (archiving is the default).
@@ -267,7 +269,7 @@ function Invoke-AzParallel {
 }
 
 # ---------- prune rules -------------------------------------------------------
-function Get-Classification {   # returns the pruned blobs, the already archived count and the unmatched NEF names
+function Get-Classification {   # returns the pruned blobs, the already archived count and the unmatched raw names
     param($Blobs, [bool]$ArchiveMode)
     $dngs = New-Object 'System.Collections.Generic.HashSet[string]'
     $infos = New-Object System.Collections.Generic.List[object]
@@ -284,18 +286,19 @@ function Get-Classification {   # returns the pruned blobs, the already archived
         $slash = $lower.LastIndexOf('/')
         $folder = if ($slash -ge 0) { $lower.Substring(0, $slash) } else { '' }
         $base = $lower.Substring($slash + 1)
-        if ($base -eq 'nef.zip' -or $base.EndsWith('.nef.zip')) { $reason = 'NEF.zip' }
-        elseif ($lower.EndsWith('.nef')) {
+        if ($base -match '^(?:.*\.)?(nef|crw|cr2|cr3)\.zip$') { $reason = $Matches[1].ToUpperInvariant() + '.zip' }
+        elseif ($base -match '\.(nef|crw|cr2|cr3)$') {
+            $rawFormat = $Matches[1]
             $sameFolder = $lower.Substring(0, $lower.Length - 4) + '.dng'
             $pSlash = $folder.LastIndexOf('/')
             $parent = if ($pSlash -ge 0) { $folder.Substring(0, $pSlash + 1) } else { '' }
             $leaf = $folder.Substring($pSlash + 1)
             $sibling = $parent + 'dng/' + $base.Substring(0, $base.Length - 4) + '.dng'
-            if (-not $dngs.Contains($sameFolder) -and -not ($leaf -eq 'nef' -and $dngs.Contains($sibling))) {
+            if (-not $dngs.Contains($sameFolder) -and -not ($leaf -eq $rawFormat -and $dngs.Contains($sibling))) {
                 $kept.Add($info.Name)
                 continue
             }
-            $reason = 'NEF'
+            $reason = $rawFormat.ToUpperInvariant()
         }
         else { continue }
         if ($ArchiveMode -and $info.Tier -ieq 'Archive') { $archived++; continue }
@@ -357,20 +360,29 @@ try {
             foreach ($n in (Sort-Ordinal $names.ToArray())) { $containers.Add($n) }
         }
 
-        Write-Output ('NEF pruning: {0} (mode: {1}{2})' -f $sAccount, $verb, $(if ($DryRun) { ', dry run' } else { '' }))
+        Write-Output ('NEF pruning: {0} (mode: {1}{2}; includes CRW, CR2, CR3)' -f $sAccount, $verb, $(if ($DryRun) { ', dry run' } else { '' }))
         if ($Prefix) { Write-Output "Only blobs starting with: $Prefix" }
         $plan = New-Object System.Collections.Generic.List[object]
         $totalArchived = 0
         $totalKept = 0
+        $totalLabel = 'NEF'
         foreach ($c in $containers) {
             $listArgs = @('storage', 'blob', 'list', '--account-name', $sAccount, '--container-name', $c, '--auth-mode', 'login', '--num-results', '*')
             if ($Prefix) { $listArgs += @('--prefix', $Prefix) }
             $cls = Get-Classification (Get-AzJson $listArgs) $archiveMode
+            $label = 'NEF'
+            foreach ($p in $cls.Pruned) {
+                if ($p.Reason -notin @('NEF', 'NEF.zip')) { $label = 'RAW'; break }
+            }
+            foreach ($n in $cls.Kept) {
+                if (-not $n.ToLowerInvariant().EndsWith('.nef')) { $label = 'RAW'; break }
+            }
+            if ($label -eq 'RAW') { $totalLabel = $label }
             $totalArchived += $cls.Archived
             $totalKept += $cls.Kept.Count
             Write-Output ''
             Write-Output "Container: $c"
-            Write-Output "  NEF files kept (no matching non-empty DNG): $($cls.Kept.Count)"
+            Write-Output "  $label files kept (no matching non-empty DNG): $($cls.Kept.Count)"
             if ($List) {
                 foreach ($n in (Sort-Ordinal $cls.Kept.ToArray())) { Write-Output "    $n (kept)" }
             }
@@ -382,10 +394,10 @@ try {
             foreach ($p in $cls.Pruned) {
                 $f = Get-Folder $p.Name
                 if (-not $folders.ContainsKey($f)) { $folders[$f] = [long[]]@(0, 0, 0) }
-                $folders[$f][$(if ($p.Reason -eq 'NEF.zip') { 0 } else { 1 })]++
+                $folders[$f][$(if ($p.Reason.EndsWith('.zip')) { 0 } else { 1 })]++
                 $folders[$f][2] += $p.Size
             }
-            Write-Output ('  {0,-52} {1,8} {2,8} {3,10}' -f 'Folder', 'NEF.zip', 'NEF', 'Size (GB)')
+            Write-Output ('  {0,-52} {1,8} {2,8} {3,10}' -f 'Folder', ($label + '.zip'), $label, 'Size (GB)')
             foreach ($f in (Sort-Ordinal @($folders.Keys))) {
                 $label = if ($f -eq '') { '(container root)' } else { $f }
                 $row = $folders[$f]
@@ -407,7 +419,7 @@ try {
     foreach ($p in $plan) { $totalBytes += $p.Size }
     Write-Output ''
     Write-Output ('Total: {0} blob(s), {1} GB to {2}' -f $plan.Count, (Format-Gb $totalBytes), $verb)
-    Write-Output "NEF files kept (no matching non-empty DNG): $totalKept"
+    Write-Output "$totalLabel files kept (no matching non-empty DNG): $totalKept"
     if ($archiveMode) { Write-Output "Already in the Archive tier (skipped): $totalArchived" }
     if ($plan.Count -eq 0) { exit 0 }
     if ($DryRun) {

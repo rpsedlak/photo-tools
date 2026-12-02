@@ -34,4 +34,6 @@ if (-not (Test-Path -LiteralPath $scriptPath -PathType Leaf)) {
 $arguments = @{ Directory = $Directory; Extension = 'CRW' }
 if ($DryRun) { $arguments.DryRun = $true }
 if ($Recurse) { $arguments.Recurse = $true }
+if ($PSBoundParameters.ContainsKey('Verbose')) { $arguments.Verbose = $PSBoundParameters.Verbose }
 & $scriptPath @arguments
+exit $LASTEXITCODE

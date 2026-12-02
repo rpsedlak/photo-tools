@@ -146,10 +146,12 @@ def build_other_command(tool, *, account="", container="", prefix="", directory=
                         extension="nef", recurse=False, report_file="", delete=False,
                         list_blobs=False, tier="Hot", dry_run=False, verbose=False,
                         script=None):
+    tool = {"Rename NEF/CRW/JPG": "Rename RAW/JPG", "Rename NEF/JPG": "Rename RAW/JPG",
+            "Prune NEFs": "Prune RAWs"}.get(tool, tool)
     scripts = {
-        "Rename NEF/CRW/JPG": "phototools_rename_nef.sh",
+        "Rename RAW/JPG": "phototools_rename_nef.sh",
         "Azure report": "phototools_report_azure.sh",
-        "Prune NEFs": "phototools_prune_nef.sh",
+        "Prune RAWs": "phototools_prune_nef.sh",
         "Archive container": "phototools_archive_container.sh",
         "Unarchive container": "phototools_unarchive_container.sh",
     }
@@ -158,26 +160,26 @@ def build_other_command(tool, *, account="", container="", prefix="", directory=
     if dry_run and tool == "Azure report":
         raise ValueError(f"{tool} does not support preview.")
     script_name = scripts[tool]
-    if tool == "Rename NEF/CRW/JPG" and extension == "crw":
-        script_name = "phototools_rename_crw.sh"
+    if tool == "Rename RAW/JPG" and extension in ("crw", "cr2", "cr3"):
+        script_name = f"phototools_rename_{extension}.sh"
     cmd = ["bash", script or find_script(script_name)]
-    if tool == "Rename NEF/CRW/JPG":
-        if extension not in ("nef", "crw", "jpg"):
-            raise ValueError("File type must be NEF, CRW or JPG.")
+    if tool == "Rename RAW/JPG":
+        if extension not in ("nef", "crw", "cr2", "cr3", "jpg"):
+            raise ValueError("File type must be NEF, CRW, CR2, CR3 or JPG.")
         if recurse:
             cmd.append("-r")
         cmd += ["-e", extension]
-    elif tool in ("Azure report", "Prune NEFs", "Archive container", "Unarchive container"):
+    elif tool in ("Azure report", "Prune RAWs", "Archive container", "Unarchive container"):
         cmd += ["-a", _require(account, "Storage account")]
         if tool in ("Archive container", "Unarchive container"):
             cmd += ["-c", _require(container, "Container")]
-        elif tool == "Prune NEFs" and container.strip():
+        elif tool == "Prune RAWs" and container.strip():
             cmd += ["-c", container.strip()]
-        if prefix.strip() and tool in ("Prune NEFs", "Unarchive container"):
+        if prefix.strip() and tool in ("Prune RAWs", "Unarchive container"):
             cmd += ["-p", prefix.strip()]
         if tool == "Azure report" and report_file.strip():
             cmd += ["-d", report_file.strip()]
-        if tool == "Prune NEFs" and delete:
+        if tool == "Prune RAWs" and delete:
             cmd.append("-D")
         if tool == "Unarchive container":
             if tier not in ("Hot", "Cool", "Cold"):
@@ -187,11 +189,11 @@ def build_other_command(tool, *, account="", container="", prefix="", directory=
             cmd.append("-n" if dry_run else "-y")
             if list_blobs:
                 cmd.append("-l")
-    if dry_run and tool == "Rename NEF/CRW/JPG":
+    if dry_run and tool == "Rename RAW/JPG":
         cmd.append("-n")
     if verbose:
         cmd.append("-v")
-    if tool == "Rename NEF/CRW/JPG":
+    if tool == "Rename RAW/JPG":
         cmd.append(_require(directory, "Folder to rename"))
     return cmd
 
@@ -330,7 +332,7 @@ class App:
                       for name in ("skip_dng", "no_zip", "verify", "force", "eject",
                                    "overwrite", "retry")}
         self.status = tk.StringVar(value="Ready.")
-        self.other_tool = tk.StringVar(value="Rename NEF/CRW/JPG")
+        self.other_tool = tk.StringVar(value="Rename RAW/JPG")
         self.other_directory = tk.StringVar()
         self.other_extension = tk.StringVar(value="nef")
         self.other_recurse = tk.BooleanVar(value=False)
@@ -400,7 +402,7 @@ class App:
         self._entry_row(tab, 2, "Copyright owner", self.owner, hint="written into each DNG")
         self._entry_row(tab, 3, "Date folder", self.date, hint="YYYYMMDD; blank: by capture date")
         self._check(tab, 4, "Skip DNG conversion (-k)", self.flags["skip_dng"])
-        self._check(tab, 5, "Do not zip the NEF folders (-z)", self.flags["no_zip"])
+        self._check(tab, 5, "Do not zip the RAW folders (-z)", self.flags["no_zip"])
         self._check(tab, 6, "Verify copies byte-for-byte (-V)", self.flags["verify"])
         self._check(tab, 7, "Import again, ignoring the manifest (-F)", self.flags["force"])
         self._check(tab, 8, "Eject the card when finished (-x)", self.flags["eject"])
@@ -428,7 +430,7 @@ class App:
         ttk.Label(tab, justify="left", text=(
             "Open the complete event/date folder in Lightroom or another photo\n"
             "application and do your selection, editing and other post-processing.\n"
-            "Keep the folder structure together so the NEF, JPG, DNG and generated\n"
+            "Keep the folder structure together so the RAW, JPG, DNG and generated\n"
             "files stay part of the same event/date archive. Then go to step 4."
         )).grid(row=0, column=0, sticky="w", pady=4)
         ttk.Button(tab, text="Open destination folder", command=self.open_destination
@@ -457,7 +459,7 @@ class App:
     def _build_other_tab(self):
         tab = ttk.Frame(self.notebook, padding=8)
         self.notebook.add(tab, text="Other")
-        names = ("Rename NEF/CRW/JPG", "Azure report", "Prune NEFs", "Archive container",
+        names = ("Rename RAW/JPG", "Azure report", "Prune RAWs", "Archive container",
                  "Unarchive container")
         ttk.Label(tab, text="Utility").grid(row=0, column=0, sticky="w", padx=4)
         chooser = ttk.Combobox(tab, textvariable=self.other_tool, values=names,
@@ -471,10 +473,10 @@ class App:
             form = ttk.Frame(forms, padding=(0, 6))
             self.other_forms[name] = form
             form.grid(row=0, column=0, sticky="nsew")
-            if name == "Rename NEF/CRW/JPG":
+            if name == "Rename RAW/JPG":
                 self._entry_row(form, 0, "Folder", self.other_directory, browse=True)
                 ttk.Label(form, text="File type").grid(row=1, column=0, sticky="w", padx=4)
-                ttk.Combobox(form, textvariable=self.other_extension, values=("nef", "crw", "jpg"),
+                ttk.Combobox(form, textvariable=self.other_extension, values=("nef", "crw", "cr2", "cr3", "jpg"),
                              state="readonly", width=10).grid(row=1, column=1, sticky="w")
                 self._check(form, 2, "Include subfolders (-r)", self.other_recurse)
                 self._buttons(form, 3, lambda: self.run_other(True),
@@ -488,15 +490,15 @@ class App:
                 button = ttk.Button(form, text="Run report", command=lambda: self.run_other(False))
                 button.grid(row=2, column=0, sticky="w", padx=4, pady=8)
                 self.action_buttons.append(button)
-            elif name in ("Prune NEFs", "Archive container", "Unarchive container"):
+            elif name in ("Prune RAWs", "Archive container", "Unarchive container"):
                 self._entry_row(form, 0, "Storage account", self.account)
                 self._entry_row(form, 1, "Container", self.container,
-                                hint="blank: all containers" if name == "Prune NEFs" else "")
-                if name in ("Prune NEFs", "Unarchive container"):
-                    self._entry_row(form, 2, "Prefix" if name == "Prune NEFs" else "Folder or blob",
-                                    self.other_prune_prefix if name == "Prune NEFs"
+                                hint="blank: all containers" if name == "Prune RAWs" else "")
+                if name in ("Prune RAWs", "Unarchive container"):
+                    self._entry_row(form, 2, "Prefix" if name == "Prune RAWs" else "Folder or blob",
+                                    self.other_prune_prefix if name == "Prune RAWs"
                                     else self.other_unarchive_path, hint="optional")
-                if name == "Prune NEFs":
+                if name == "Prune RAWs":
                     self._check(form, 3, "Permanently delete instead of archive (-D)",
                                 self.other_delete)
                 if name == "Unarchive container":
@@ -589,7 +591,7 @@ class App:
 
     def run_other(self, dry_run):
         tool = self.other_tool.get()
-        prefix = (self.other_prune_prefix.get() if tool == "Prune NEFs"
+        prefix = (self.other_prune_prefix.get() if tool in ("Prune NEFs", "Prune RAWs")
                   else self.other_unarchive_path.get() if tool == "Unarchive container" else "")
 
         def build():
@@ -602,11 +604,11 @@ class App:
                 dry_run=dry_run, verbose=self.verbose.get())]
 
         confirm = None
-        if not dry_run and tool in ("Prune NEFs", "Archive container", "Unarchive container"):
+        if not dry_run and tool in ("Prune NEFs", "Prune RAWs", "Archive container", "Unarchive container"):
             def confirm():
                 scope = self.container.get().strip() or "ALL containers"
                 detail = f"\nPath/prefix: {prefix.strip()}" if prefix.strip() else ""
-                effect = ("PERMANENTLY DELETE matching blobs" if tool == "Prune NEFs"
+                effect = ("PERMANENTLY DELETE matching blobs" if tool in ("Prune NEFs", "Prune RAWs")
                           and self.other_delete.get() else tool)
                 if tool == "Unarchive container":
                     effect += f" to {self.other_tier.get()}"

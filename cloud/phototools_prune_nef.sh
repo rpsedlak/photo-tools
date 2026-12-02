@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 #
-# phototools_prune_nef.sh — archive (or remove) NEF files in an Azure Blob account that are
+# phototools_prune_nef.sh — archive (or remove) NEF/CRW/CR2/CR3 files in an Azure Blob account that are
 #                no longer needed, to save storage costs.
 #
-#   RULES    1. Every NEF.zip blob (a name ending in NEF.zip) is pruned.
-#            2. A .nef blob is pruned only when a non-empty matching .dng is
-#               in the same folder or the DNG/ folder beside NEF/, ignoring case.
+#   RULES    1. Every FORMAT.zip or *.FORMAT.zip blob is pruned, where FORMAT
+#               is NEF, CRW, CR2 or CR3, ignoring case.
+#            2. A raw blob is pruned only when a non-empty matching .dng is
+#               in the same folder or the DNG/ folder beside FORMAT/, ignoring case.
+#            The legacy NEF entry point handles all four raw formats.
 #   SAFETY   Nothing is changed by default. The tool shows what it found, then
 #            asks once before acting (it needs a terminal to ask on). Use -y to
 #            skip the question, or -n to only report.
@@ -20,7 +22,7 @@
 #
 #   -a ACCOUNT    storage account name (default: $PHOTO_AZ_ACCOUNT)
 #   -c CONTAINER  only this container; repeat for several (default: all)
-#   -p PREFIX     only blobs whose name starts with PREFIX; include NEF and DNG folders
+#   -p PREFIX     only blobs whose name starts with PREFIX; include raw and DNG folders
 #   -D            delete permanently instead of archiving (the default)
 #   -n            dry run: report containers, folders and counts, change nothing
 #   -y            do not ask; archive (or with -D, delete) right away
@@ -203,7 +205,8 @@ def split_name(name):
 
 
 def classify(blobs):
-    """Return pruned blobs, already archived count, and unmatched NEF names."""
+    """Return pruned blobs, already archived count, and unmatched raw names."""
+    raw_formats = {"nef", "crw", "cr2", "cr3"}
     dngs = {
         blob.get("name", "").lower()
         for blob in blobs
@@ -215,17 +218,19 @@ def classify(blobs):
         lower = name.lower()
         base = lower.rpartition("/")[2]
         size, tier = properties_of(blob)
-        if base == "nef.zip" or base.endswith(".nef.zip"):
-            reason = "NEF.zip"
-        elif lower.endswith(".nef"):
+        archive_format = base[:-4].rpartition(".")[2] if base.endswith(".zip") else ""
+        raw_format = base.rpartition(".")[2] if "." in base else ""
+        if archive_format in raw_formats:
+            reason = archive_format.upper() + ".zip"
+        elif raw_format in raw_formats:
             folder, _, filename = lower.rpartition("/")
             same_folder = lower[:-4] + ".dng"
             parent, separator, leaf = folder.rpartition("/")
             sibling = (parent + separator if separator else "") + "dng/" + filename[:-4] + ".dng"
-            if same_folder not in dngs and not (leaf == "nef" and sibling in dngs):
+            if same_folder not in dngs and not (leaf == raw_format and sibling in dngs):
                 kept.append(name)
                 continue
-            reason = "NEF"
+            reason = raw_format.upper()
         else:
             continue
         if ARCHIVE and tier.lower() == "archive":
@@ -263,23 +268,29 @@ def main():
                        "--auth-mode", "login", "--num-results", "*")
         containers = sorted(container["name"] for container in data)
 
-    print("NEF pruning: {} (mode: {}{})".format(ACCOUNT, mode, ", dry run" if DRY_RUN else ""))
+    print("NEF pruning: {} (mode: {}{}; includes CRW, CR2, CR3)".format(ACCOUNT, mode, ", dry run" if DRY_RUN else ""))
     if PREFIX:
         print("Only blobs starting with: {}".format(PREFIX))
     plan = []
     total_archived = 0
     total_kept = 0
+    total_label = "NEF"
     for container in containers:
         args = ["storage", "blob", "list", "--account-name", ACCOUNT, "--container-name", container,
                 "--auth-mode", "login", "--num-results", "*"]
         if PREFIX:
             args += ["--prefix", PREFIX]
         pruned, archived, kept = classify(az_json(*args))
+        label = "RAW" if any(reason not in ("NEF", "NEF.zip") for _, _, reason in pruned) or any(
+            not name.lower().endswith(".nef") for name in kept
+        ) else "NEF"
+        if label == "RAW":
+            total_label = label
         total_archived += archived
         total_kept += len(kept)
         print("")
         print("Container: {}".format(container))
-        print("  NEF files kept (no matching non-empty DNG): {}".format(len(kept)))
+        print("  {} files kept (no matching non-empty DNG): {}".format(label, len(kept)))
         if LIST:
             for name in sorted(kept):
                 print("    {} (kept)".format(name))
@@ -289,9 +300,9 @@ def main():
         folders = {}
         for name, size, reason in pruned:
             row = folders.setdefault(split_name(name)[0], [0, 0, 0])
-            row[0 if reason == "NEF.zip" else 1] += 1
+            row[0 if reason.endswith(".zip") else 1] += 1
             row[2] += size
-        print("  {:<52} {:>8} {:>8} {:>10}".format("Folder", "NEF.zip", "NEF", "Size (GB)"))
+        print("  {:<52} {:>8} {:>8} {:>10}".format("Folder", label + ".zip", label, "Size (GB)"))
         for folder in sorted(folders):
             row = folders[folder]
             print("  {:<52} {:>8} {:>8} {:>10.3f}".format(folder or "(container root)", row[0], row[1], gigabytes(row[2])))
@@ -303,7 +314,7 @@ def main():
     total_bytes = sum(size for _, _, size in plan)
     print("")
     print("Total: {} blob(s), {:.3f} GB to {}".format(len(plan), gigabytes(total_bytes), "archive" if ARCHIVE else "delete"))
-    print("NEF files kept (no matching non-empty DNG): {}".format(total_kept))
+    print("{} files kept (no matching non-empty DNG): {}".format(total_label, total_kept))
     if ARCHIVE:
         print("Already in the Archive tier (skipped): {}".format(total_archived))
     if not plan:
