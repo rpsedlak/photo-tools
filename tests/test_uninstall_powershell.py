@@ -23,7 +23,10 @@ class PowerShellUninstallTest(unittest.TestCase):
         self.script = repo / "install/uninstall.ps1"
         self.destination = self.root / "bin"
         self.destination.mkdir()
-        for name in ("phototools_import_photos.ps1", "phototools_prune_nef.ps1", "phototools_new_tool.ps1"):
+        for name in ("phototools_import_photos.ps1", "phototools_prune_raw.ps1",
+                     "phototools_rename_raw.ps1", "phototools_prune_nef.ps1",
+                     "phototools_rename_nef.ps1",
+                     "phototools_new_tool.ps1"):
             (self.destination / name).write_text("")
 
     def tearDown(self):
@@ -41,14 +44,14 @@ class PowerShellUninstallTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("WOULD remove", result.stdout)
         self.assertIn("Dry run complete", result.stdout)
-        self.assertEqual(len(list(self.destination.glob("*.ps1"))), 3)
+        self.assertEqual(len(list(self.destination.glob("*.ps1"))), 6)
 
     def test_removes_known_and_repository_scripts_only(self):
         (self.destination / "mine.ps1").write_text("")
         result = self.run_script()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual([p.name for p in self.destination.iterdir()], ["mine.ps1"])
-        self.assertIn("Removed 3 script(s)", result.stdout)
+        self.assertIn("Removed 6 script(s)", result.stdout)
 
     def test_empty_folder_is_deleted(self):
         result = self.run_script()

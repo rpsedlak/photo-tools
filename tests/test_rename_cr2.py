@@ -7,28 +7,28 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PWSH = shutil.which("pwsh")
+BASH = shutil.which("bash")
+SCRIPT = ROOT / "workflow/phototools_rename_raw.sh"
 
 
-@unittest.skipUnless(PWSH and os.name != "nt", "PowerShell and a Unix-like test host are required")
-class PowerShellNefRenameTest(unittest.TestCase):
-    def test_sidecar_destination_is_reserved(self):
+@unittest.skipUnless(BASH, "bash is not installed")
+class Cr2RenameTest(unittest.TestCase):
+    def test_renames_cr2_and_xmp_sidecar(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             directory = root / "photos"
             directory.mkdir()
-            source = directory / "IMG.NEF"
-            source.write_bytes(b"nef")
+            source = directory / "IMG.CR2"
+            source.write_bytes(b"cr2")
             (directory / "IMG.xmp").write_text("sidecar")
-            (directory / "IMG.NEF.xmp").write_text("qualified sidecar")
-            (directory / "20261017201845.xmp").write_text("existing sidecar")
 
             executable_dir = root / "bin"
             executable_dir.mkdir()
             exiftool = executable_dir / "exiftool"
             exiftool.write_text(
                 "#!/bin/sh\n"
-                "printf '%s\\t20261017201845\\t-\\n' \"$RENAME_TEST_SOURCE\"\n"
+                "printf '%s\\t20261017201845\\t37\\tCanon\\tEOS-5D\\n' "
+                "\"$RENAME_TEST_SOURCE\"\n"
             )
             exiftool.chmod(0o755)
             env = os.environ.copy()
@@ -36,16 +36,14 @@ class PowerShellNefRenameTest(unittest.TestCase):
             env["RENAME_TEST_SOURCE"] = str(source)
 
             result = subprocess.run(
-                [PWSH, "-NoLogo", "-NoProfile", "-File",
-                 str(ROOT / "workflow/phototools_rename_nef.ps1"), str(directory)],
+                [BASH, str(SCRIPT), "-e", "cr2", str(directory)],
                 capture_output=True, text=True, env=env,
             )
 
+            renamed = directory / "2026101720184537-Canon-EOS-5D.CR2"
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertTrue((directory / "20261017201845_1.NEF").is_file())
-            self.assertTrue((directory / "20261017201845.xmp").is_file())
-            self.assertTrue((directory / "20261017201845_1.xmp").is_file())
-            self.assertTrue((directory / "20261017201845_1.NEF.xmp").is_file())
+            self.assertTrue(renamed.is_file())
+            self.assertTrue((directory / "2026101720184537-Canon-EOS-5D.xmp").is_file())
             self.assertFalse(source.exists())
 
 

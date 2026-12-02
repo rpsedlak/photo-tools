@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 
-SCRIPT = Path(__file__).resolve().parents[1] / "cloud" / "phototools_prune_nef.ps1"
+SCRIPT = Path(__file__).resolve().parents[1] / "cloud" / "phototools_prune_raw.ps1"
 
 PWSH = shutil.which("pwsh")
 
