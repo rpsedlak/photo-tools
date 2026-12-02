@@ -222,6 +222,9 @@ def classify(blobs):
         size, tier = properties_of(blob)
         raw_type = next((t for t in RAW_TYPES if base == t + ".zip" or base.endswith("." + t + ".zip")), None)
         if raw_type:
+            # Legacy CR3 archives may contain originals without DNG replacements.
+            if raw_type == "cr3" and not ARCHIVE:
+                continue
             reason = raw_type.upper() + ".zip"
         else:
             raw_type = next((t for t in RAW_TYPES if lower.endswith("." + t)), None)
