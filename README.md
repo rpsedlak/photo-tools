@@ -49,7 +49,7 @@ photo-tools/
 │   ├── phototools_upload_azure.ps1      # Windows version
 │   ├── phototools_report_azure.sh       # read-only Azure Blob account statistics and Excel reports
 │   ├── phototools_report_azure.ps1      # Windows version
-│   ├── phototools_prune_raw.sh          # archive (or delete) NEF raw files in Azure Blob Storage
+│   ├── phototools_prune_raw.sh          # archive (or delete) NEF, CR2 and CR3 raw files in Azure Blob Storage
 │   ├── phototools_prune_raw.ps1         # Windows version
 │   ├── phototools_archive_container.sh  # move a whole named Azure Blob container to the Archive tier
 │   ├── phototools_archive_container.ps1 # Windows version
@@ -404,16 +404,16 @@ The tool requires Azure CLI and Python 3. Set `PHOTO_AZ_ACCOUNT` once in your sh
 
 ### `cloud/phototools_prune_raw.sh` — Archive or delete unneeded RAW files in Azure Blob Storage
 
-Saves storage cost by pruning raw files that are no longer needed. Its current matching rules are NEF-specific:
+Saves storage cost by pruning raw files that are no longer needed. Its matching rules apply to each of NEF, CR2, and CR3:
 
-1. Every `NEF.zip` blob is pruned.
-2. A `.nef` blob is pruned only if a non-empty `.dng` in the same container has the same name apart from the extension, ignoring case. The DNG must be in the same folder or in the `DNG/` folder beside `NEF/`. Unmatched NEFs are kept and counted.
+1. Every `NEF.zip`, `CR2.zip`, and `CR3.zip` blob is pruned.
+2. A `.nef`, `.cr2`, or `.cr3` blob is pruned only if a non-empty `.dng` in the same container has the same name apart from the extension, ignoring case. The DNG must be in the same folder or in the `DNG/` folder beside its `NEF/`, `CR2/`, or `CR3/` folder. Unmatched raw files are kept and counted.
 
-Matching is by name, so run this tool before renaming DNGs with `phototools_rename_dng.sh`. When using `-p`, choose a prefix that includes both the NEF and DNG folders; DNGs outside the prefix are not considered.
+Matching is by name, so run this tool before renaming DNGs with `phototools_rename_dng.sh`. When using `-p`, choose a prefix that includes both the raw (NEF, CR2, CR3) and DNG folders; DNGs outside the prefix are not considered.
 
 **Nothing is changed by default.** The tool lists what it found, then asks once whether to go ahead (it needs a terminal to ask on; without one it stops and changes nothing). Use `-y` to skip the question, or `-n` for a dry run that only reports. By default pruned blobs are moved to the **Archive** access tier (the cheapest tier, but reading a blob again takes hours and has a 180-day minimum charge); blobs already in the Archive tier are skipped. With `-D` they are deleted permanently instead.
 
-The report shows, for each container, each folder with the number of `NEF.zip` and `NEF` blobs to prune and their size, plus totals and the number of unmatched NEFs kept. Add `-l` to list planned and kept blob names.
+The report shows, for each container, each folder with the number of raw `.zip` archives and raw files (`RAW.zip` and `RAW` columns) to prune and their size, plus totals and the number of unmatched raw files kept. Add `-l` to list planned and kept blob names.
 
 **Access:** The same sign-in as `phototools_upload_azure.sh`: your `az login` identity, or a service principal with `-I sp` using the same options, environment variables and secret sources (see [Service principal setup](#service-principal-setup)). The identity needs the **Storage Blob Data Contributor** role, and listing all containers needs it at storage-account scope (use `-c` for container-scoped assignments).
 
@@ -1060,7 +1060,7 @@ phototools_report_azure.ps1 -Account storageaccount -Detail $HOME\Desktop\storag
 
 ### `phototools_prune_raw.ps1` — Archive or delete unneeded RAW files in Azure Blob Storage
 
-Same rules and report as [`phototools_prune_raw.sh`](#cloudphototools_prune_rawsh--archive-or-delete-unneeded-raw-files-in-azure-blob-storage). The current matching rules prune NEF files with corresponding non-empty DNGs, plus NEF.zip archives. Nothing is changed by default: it lists what it found and asks once (it needs a console to ask on; without one use `-Yes`). Pruned blobs are moved to the Archive tier, or deleted permanently with `-Delete`. The identity needs the **Storage Blob Data Contributor** role.
+Same rules and report as [`phototools_prune_raw.sh`](#cloudphototools_prune_rawsh--archive-or-delete-unneeded-raw-files-in-azure-blob-storage). The matching rules prune NEF, CR2, and CR3 files with corresponding non-empty DNGs, plus NEF.zip, CR2.zip, and CR3.zip archives. Nothing is changed by default: it lists what it found and asks once (it needs a console to ask on; without one use `-Yes`). Pruned blobs are moved to the Archive tier, or deleted permanently with `-Delete`. The identity needs the **Storage Blob Data Contributor** role.
 
 ```powershell
 phototools_prune_raw.ps1 [-Account ACCOUNT] [-Container C[,C2 ...]] [-Prefix PREFIX] [-Delete] [-DryRun | -Yes] [-List]
