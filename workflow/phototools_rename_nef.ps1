@@ -5,8 +5,8 @@ Rename Nikon NEF files to YYYYMMDDHHMMSS<subseconds>.NEF using the EXIF capture 
 .DESCRIPTION
 phototools_rename_nef.ps1 (Windows PowerShell version of phototools_rename_nef.sh) renames Nikon NEF
 files to YYYYMMDDHHMMSS<subseconds>.NEF using the capture time stored in EXIF.
-With -Extension, other types (e.g. the JPG of a RAW+JPEG shot) are renamed the
-same way, so a NEF and its JPG end up with the same name.
+With -Extension, other types (e.g. Canon CR3 or the JPG of a RAW+JPEG shot) are
+renamed the same way, so matching raw and JPEG files can share a name.
 
     20261017201845.NEF   <- 2026-10-17 20:18:45 (no subseconds available)
     2026101720184537.NEF <- 2026-10-17 20:18:45.37
@@ -29,7 +29,7 @@ Show what would be renamed, change nothing.
 Recurse into subdirectories.
 
 .PARAMETER Extension
-Rename files with this extension instead of NEF, e.g. -Extension jpg
+Rename files with this extension instead of NEF, e.g. -Extension cr3 or jpg
 (matches upper and lower case; the extension's case is kept).
 
 .EXAMPLE
@@ -53,7 +53,7 @@ function Show-Usage {
     [Console]::Error.WriteLine('Usage: phototools_rename_nef.ps1 [-DryRun] [-Recurse] [-Extension EXT] DIRECTORY')
     [Console]::Error.WriteLine('  -DryRun      dry run (show changes only)')
     [Console]::Error.WriteLine('  -Recurse     recurse into subdirectories')
-    [Console]::Error.WriteLine('  -Extension   rename this file type instead of NEF (e.g. jpg)')
+    [Console]::Error.WriteLine('  -Extension   rename this file type instead of NEF (e.g. cr3 or jpg)')
     exit 1
 }
 
