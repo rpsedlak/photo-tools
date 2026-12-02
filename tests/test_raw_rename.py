@@ -41,7 +41,8 @@ class RawRenameTest(unittest.TestCase):
         executable.chmod(0o755)
         self.env = dict(os.environ, PATH=str(bin_dir) + os.pathsep + os.environ["PATH"])
 
-    def run_rename(self, extension, powershell=False, preview=False, directory=None):
+    def run_rename(self, extension, powershell=False, preview=False, directory=None,
+                   extension_override=None):
         if powershell:
             command = [PWSH, "-NoLogo", "-NoProfile", "-File",
                        str(ROOT / "workflow" / f"phototools_rename_{extension}.ps1"),
@@ -53,6 +54,8 @@ class RawRenameTest(unittest.TestCase):
                        "-r"]
             if preview:
                 command.append("-n")
+        if extension_override:
+            command += ["-Extension" if powershell else "-e", extension_override]
         return subprocess.run(
             command + [str(directory or self.photos)],
             capture_output=True, text=True, env=self.env, stdin=subprocess.DEVNULL,
@@ -134,6 +137,20 @@ class RawRenameTest(unittest.TestCase):
                                          directory=self.root / "nonexistent")
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("not a directory", result.stderr)
+
+    def test_jpeg_extension_override(self):
+        source = self.photos / "photo.JPG"
+        source.write_bytes(b"jpeg")
+        for powershell in (False, True):
+            if powershell and (not PWSH or os.name == "nt"):
+                continue
+            for extension in ("crw", "cr2", "cr3"):
+                with self.subTest(powershell=powershell, extension=extension):
+                    result = self.run_rename(extension, powershell=powershell, preview=True,
+                                             extension_override="jpg")
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertIn("WOULD", result.stdout)
+                    self.assertTrue(source.is_file())
 
 
 if __name__ == "__main__":

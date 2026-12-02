@@ -85,7 +85,7 @@ for path in files:
 @unittest.skipUnless(PWSH and os.name != "nt", "requires PowerShell and POSIX executable stubs")
 class PowerShellRawImportTest(unittest.TestCase):
     def setUp(self):
-        self.workspace = tempfile.TemporaryDirectory(prefix=".raw-import-test-", dir=ROOT)
+        self.workspace = tempfile.TemporaryDirectory(prefix="raw-import-test-", dir="/tmp")
         self.addCleanup(self.workspace.cleanup)
         self.root = Path(self.workspace.name)
         self.source = self.root / "card"

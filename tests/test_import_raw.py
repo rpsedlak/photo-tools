@@ -4,8 +4,8 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
 import unittest
-import uuid
 import zipfile
 from pathlib import Path
 
@@ -78,15 +78,15 @@ for path in files:
                      "bash, zip and unzip are required")
 class ImportRawTest(unittest.TestCase):
     def setUp(self):
-        # Keep all fixtures/work files in the repository, not system temp space.
-        self.work = ROOT / "tests" / ("import-raw-" + uuid.uuid4().hex)
+        self.workspace = tempfile.TemporaryDirectory(prefix="raw-import-test-", dir="/tmp")
+        self.addCleanup(self.workspace.cleanup)
+        self.work = Path(self.workspace.name)
         self.bin = self.work / "bin"
         self.card = self.work / "card"
         self.dest = self.work / "dest"
         self.bin.mkdir(parents=True)
         (self.card / "DCIM").mkdir(parents=True)
         self.dest.mkdir()
-        self.addCleanup(shutil.rmtree, self.work)
         for name in ("exiftool", "converter"):
             path = self.bin / name
             path.write_text(PHOTO_TOOL)

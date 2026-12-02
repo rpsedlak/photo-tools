@@ -14,6 +14,9 @@ Show what would be renamed, change nothing.
 .PARAMETER Recurse
 Recurse into subdirectories.
 
+.PARAMETER Extension
+Rename this file type instead of CRW, for example JPG for RAW+JPEG pairs.
+
 .EXAMPLE
 phototools_rename_crw.ps1 -DryRun D:\Photos\CRW
 #>
@@ -22,7 +25,8 @@ param(
     [Parameter(Position = 0)]
     [string]$Directory,
     [switch]$DryRun,
-    [switch]$Recurse
+    [switch]$Recurse,
+    [string]$Extension = 'CRW'
 )
 
 $scriptPath = Join-Path $PSScriptRoot 'phototools_rename_nef.ps1'
@@ -31,7 +35,7 @@ if (-not (Test-Path -LiteralPath $scriptPath -PathType Leaf)) {
     exit 1
 }
 
-$arguments = @{ Directory = $Directory; Extension = 'CRW' }
+$arguments = @{ Directory = $Directory; Extension = $Extension }
 if ($DryRun) { $arguments.DryRun = $true }
 if ($Recurse) { $arguments.Recurse = $true }
 if ($PSBoundParameters.ContainsKey('Verbose')) { $arguments.Verbose = $PSBoundParameters.Verbose }

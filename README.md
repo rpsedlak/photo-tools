@@ -1030,12 +1030,12 @@ Same naming rules as `phototools_rename_nef.sh`: `DSC_0143.NEF` becomes `2026101
 ### `phototools_rename_crw.ps1` — Rename Canon CRW files by capture time
 
 ```powershell
-phototools_rename_crw.ps1 [-DryRun] [-Recurse] DIRECTORY
-phototools_rename_cr2.ps1 [-DryRun] [-Recurse] DIRECTORY
-phototools_rename_cr3.ps1 [-DryRun] [-Recurse] DIRECTORY
+phototools_rename_crw.ps1 [-DryRun] [-Recurse] [-Extension EXT] DIRECTORY
+phototools_rename_cr2.ps1 [-DryRun] [-Recurse] [-Extension EXT] DIRECTORY
+phototools_rename_cr3.ps1 [-DryRun] [-Recurse] [-Extension EXT] DIRECTORY
 ```
 
-Uses the same naming and sidecar rules as `phototools_rename_nef.ps1`, selecting CRW, CR2, or CR3 respectively. Keep the scripts in the same directory.
+Uses the same naming and sidecar rules as `phototools_rename_nef.ps1`, selecting CRW, CR2, or CR3 respectively. Use `-Extension jpg` to rename JPEG companions instead. Keep the scripts in the same directory.
 
 ### `phototools_rename_dng.ps1` — Rename DNG files by date, event, and serial
 

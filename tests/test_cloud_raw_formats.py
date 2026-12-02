@@ -70,7 +70,7 @@ def blob(name, size=1000, tier="Hot", kind="BlockBlob", pending=False):
 @unittest.skipIf(os.name == "nt", "Unix fake executables are required")
 class CloudRawFormatsTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(dir=ROOT / "tests")
+        self.tmp = tempfile.TemporaryDirectory(prefix="raw-cloud-test-", dir="/tmp")
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name).resolve()
         self.env = {k: v for k, v in os.environ.items()
