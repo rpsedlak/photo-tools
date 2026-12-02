@@ -11,7 +11,7 @@ PWSH = shutil.which("pwsh")
 
 
 @unittest.skipUnless(PWSH and os.name != "nt", "PowerShell and a Unix-like test host are required")
-class PowerShellNefRenameTest(unittest.TestCase):
+class PowerShellRawRenameTest(unittest.TestCase):
     def test_cr2_extension_renames_cr2_and_sidecar(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -35,7 +35,7 @@ class PowerShellNefRenameTest(unittest.TestCase):
 
             result = subprocess.run(
                 [PWSH, "-NoLogo", "-NoProfile", "-File",
-                 str(ROOT / "workflow/phototools_rename_nef.ps1"),
+                 str(ROOT / "workflow/phototools_rename_raw.ps1"),
                  "-Extension", "cr2", str(directory)],
                 capture_output=True, text=True, env=env,
             )
@@ -70,7 +70,7 @@ class PowerShellNefRenameTest(unittest.TestCase):
 
             result = subprocess.run(
                 [PWSH, "-NoLogo", "-NoProfile", "-File",
-                 str(ROOT / "workflow/phototools_rename_nef.ps1"), str(directory)],
+                 str(ROOT / "workflow/phototools_rename_raw.ps1"), str(directory)],
                 capture_output=True, text=True, env=env,
             )
 

@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BASH = shutil.which("bash")
-SCRIPT = ROOT / "workflow/phototools_rename_nef.sh"
+SCRIPT = ROOT / "workflow/phototools_rename_raw.sh"
 
 
 @unittest.skipUnless(BASH, "bash is not installed")

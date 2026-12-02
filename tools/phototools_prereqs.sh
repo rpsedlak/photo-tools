@@ -2,7 +2,7 @@
 #
 # phototools_prereqs.sh — make sure the tools photo-tools needs are installed (macOS).
 #
-#   exiftool             Homebrew formula  (import_photos.sh, rename_nef.sh)
+#   exiftool             Homebrew formula  (import_photos.sh, rename_raw.sh)
 #   Adobe DNG Converter  Homebrew cask     (import_photos.sh)
 #
 # Azure CLI, azcopy, jq, Python 3   Homebrew formulas (installed if missing)

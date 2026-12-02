@@ -40,8 +40,8 @@ photo-tools/
 ├── workflow/                 # post-shoot workflow: SD card import and file organization
 │   ├── phototools_import_photos.sh      # PRIMARY: import an SD card after a shoot (copy, rename, DNG)
 │   ├── phototools_import_photos.ps1      # Windows version
-│   ├── phototools_rename_nef.sh         # rename NEFs/JPGs/CR2s to capture time (used by phototools_import_photos.sh for NEFs/JPGs)
-│   ├── phototools_rename_nef.ps1         # Windows version
+│   ├── phototools_rename_raw.sh         # rename camera RAW files and JPGs by capture time
+│   ├── phototools_rename_raw.ps1         # Windows version
 │   ├── phototools_rename_dng.sh         # rename DNGs by capture date, event and serial
 │   └── phototools_rename_dng.ps1         # Windows version
 ├── cloud/                    # cloud backup and sharing
@@ -49,8 +49,8 @@ photo-tools/
 │   ├── phototools_upload_azure.ps1      # Windows version
 │   ├── phototools_report_azure.sh       # read-only Azure Blob account statistics and Excel reports
 │   ├── phototools_report_azure.ps1      # Windows version
-│   ├── phototools_prune_nef.sh          # archive (or delete) NEF.zip files and NEFs in Azure Blob Storage
-│   ├── phototools_prune_nef.ps1         # Windows version
+│   ├── phototools_prune_raw.sh          # archive (or delete) NEF raw files in Azure Blob Storage
+│   ├── phototools_prune_raw.ps1         # Windows version
 │   ├── phototools_archive_container.sh  # move a whole named Azure Blob container to the Archive tier
 │   ├── phototools_archive_container.ps1 # Windows version
 │   ├── phototools_unarchive_container.sh # move an archived Azure Blob container back to Hot (or Cool/Cold)
@@ -76,7 +76,7 @@ photo-tools/
 - Give each tool a `-v` option that shows what it is doing; it is off by default.
 - Put each tool in a top-level directory named for its purpose (e.g. `workflow/`). Create a new directory when a tool doesn't fit an existing one.
 - `install/install.sh` picks up every `*.sh` one level down and every `stream-deck/*.command`; `install/install.ps1` picks up every `*.ps1` one level down. Script names must be unique within each destination.
-- Keep scripts that call each other in the same directory — `phototools_import_photos.sh` finds `phototools_rename_nef.sh` by looking next to itself, as does the PowerShell version.
+- Keep scripts that call each other in the same directory — `phototools_import_photos.sh` finds `phototools_rename_raw.sh` by looking next to itself, as does the PowerShell version.
 - If a new tool needs another program, add a check for it to `tools/phototools_prereqs.sh` or `tools/phototools_prereqs.ps1`, as appropriate.
 - Add the tool to the tree and table above, and give it a section under [Tools](#tools).
 
@@ -87,7 +87,7 @@ photo-tools/
 Use this procedure for each event: import all of its SD cards, rename the DNGs
 once importing is complete, process the photos in Lightroom or a similar
 application, then upload the complete event or date directory to Azure. The
-import script automatically calls `phototools_rename_nef.sh` to name NEFs and JPGs; run
+import script automatically calls `phototools_rename_raw.sh` to name NEFs and JPGs; run
 `phototools_rename_dng.sh` after all cards have been imported to give the DNGs their final
 date-event-serial names.
 
@@ -184,14 +184,14 @@ prerequisites, and Azure authentication details.
 ## Tools
 
 > **Primary import tool:** `workflow/phototools_import_photos.sh` processes a camera SD
-> card. It calls `phototools_rename_nef.sh` automatically; see the [Workflow](#workflow)
+> card. It calls `phototools_rename_raw.sh` automatically; see the [Workflow](#workflow)
 > section for the complete import-to-cloud procedure.
 
 ### `workflow/phototools_import_photos.sh` — Import and organize photos from an SD card
 
 **Workflow:**
 1. **Copy** — Every file in the card's DCIM folder is copied (never moved; the card is left untouched) into folders by capture date and file type (`20261017/NEF/`, `20261017/JPG/`, …), and each copy is verified. Each date folder also gets an empty `prod/` folder next to `NEF/` and `DNG/`; if `prod/` already exists it is left exactly as it is.
-2. **Rename** — Newly imported NEFs and JPGs are renamed to their capture time with `phototools_rename_nef.sh`, so they sort chronologically. Timestamp filenames always include subseconds: missing EXIF values become `00`, and one-digit values are right-padded to two digits. Their EXIF camera Make and Model are included by default; other types (MOV, …) keep their camera names.
+2. **Rename** — Newly imported NEFs and JPGs are renamed to their capture time with `phototools_rename_raw.sh`, so they sort chronologically. Timestamp filenames always include subseconds: missing EXIF values become `00`, and one-digit values are right-padded to two digits. Their EXIF camera Make and Model are included by default; other types (MOV, …) keep their camera names.
 3. **Convert** — NEFs are converted with Adobe DNG Converter into the date folder's `DNG/`, using each NEF's date-time-camera filename stem. Conversion and copyright stamping are unchanged.
 4. **Copyright** — If a copyright owner is set (see [Copyright](#copyright)), each new DNG is stamped `© <year> <owner>`, with the year taken from that photo's capture date. NEFs are never modified.
 5. **Compress** — Once a date's NEFs are all converted and filed, its `NEF/` folder is zipped into `20261017/NEF.zip`, the zip is tested, and the `NEF/` folder is removed. Turn this off with `-z` or `PHOTO_COMPRESS_NEF=0`. It is skipped with `-k` (no DNGs were made) and while any NEF of that date is still waiting for a retry. If a later card adds NEFs to a date that already has a `NEF.zip`, the zip is unpacked first (so duplicates are still caught) and then re-zipped.
@@ -302,7 +302,7 @@ These are the fields Lightroom shows as Copyright, Creator and Copyright Status.
 
 **Tips:**
 - Run with `-n` first to preview.
-- Add `-v` to see what the script is doing: the settings in use, why each card file is skipped or imported, each copy, rename (the `phototools_rename_nef.sh` output is shown too), conversion and filing step. These lines start with `verbose:` and go to stderr.
+- Add `-v` to see what the script is doing: the settings in use, why each card file is skipped or imported, each copy, rename (the `phototools_rename_raw.sh` output is shown too), conversion and filing step. These lines start with `verbose:` and go to stderr.
 - Long steps show a live status line: files done out of the total, plus amount copied, elapsed time and estimated time left while copying and converting. When the output is redirected to a log file, a progress line is written every 10% instead.
 - If an import is interrupted, re-run the same command to finish it.
 - Use `-V` for byte-for-byte verification (slower; worthwhile with an unreliable card reader).
@@ -310,7 +310,7 @@ These are the fields Lightroom shows as Copyright, Creator and Copyright Status.
 
 ---
 
-### `workflow/phototools_rename_nef.sh` — Rename NEF, JPG, or CR2 files by capture time
+### `workflow/phototools_rename_raw.sh` — Rename raw photos by capture time
 
 Renames NEF, JPG, and CR2 files (and matching `.xmp` sidecars) using the EXIF `DateTimeOriginal` and `SubSecTimeOriginal` tags. Timestamp names always contain at least two subsecond digits: missing values become `00`, and one-digit values are right-padded (for example, `3` becomes `30`). The EXIF `Make` and `Model` are appended by default, producing names such as `2026101720184537-Nikon-Z-8.NEF`; `-m` explicitly keeps camera naming enabled. Missing camera tags produce a warning and a timestamp-only name. Use `-e jpg` to rename JPGs for RAW+JPEG pairs, or `-e cr2` to rename Canon CR2 files.
 
@@ -323,7 +323,7 @@ IMG_0143.CR2 -> 2026101720184537-Canon-EOS-5D.CR2 (with -e cr2)
 
 **Usage** (installed in `/usr/local/bin`):
 ```bash
-phototools_rename_nef.sh [-n] [-r] [-m] [-v] [-e EXT] DIRECTORY
+phototools_rename_raw.sh [-n] [-r] [-m] [-v] [-e EXT] DIRECTORY
   -n       dry run: show what would be renamed, change nothing
            (with more than 500 files it warns that this can take several
            minutes and asks whether to continue)
@@ -395,9 +395,9 @@ The tool requires Azure CLI and Python 3. Set `PHOTO_AZ_ACCOUNT` once in your sh
 
 ---
 
-### `cloud/phototools_prune_nef.sh` — Archive or delete unneeded NEFs in Azure Blob Storage
+### `cloud/phototools_prune_raw.sh` — Archive or delete unneeded RAW files in Azure Blob Storage
 
-Saves storage cost by pruning raw files that are no longer needed:
+Saves storage cost by pruning raw files that are no longer needed. Its current matching rules are NEF-specific:
 
 1. Every `NEF.zip` blob is pruned.
 2. A `.nef` blob is pruned only if a non-empty `.dng` in the same container has the same name apart from the extension, ignoring case. The DNG must be in the same folder or in the `DNG/` folder beside `NEF/`. Unmatched NEFs are kept and counted.
@@ -412,7 +412,7 @@ The report shows, for each container, each folder with the number of `NEF.zip` a
 
 **Usage** (installed in `/usr/local/bin`):
 ```bash
-phototools_prune_nef.sh [-a ACCOUNT] [-c CONTAINER ...] [-p PREFIX] [-D] [-n | -y] [-l] [-I user|sp] [-i APP_ID] [-z TENANT] [-K PEM] [-v]
+phototools_prune_raw.sh [-a ACCOUNT] [-c CONTAINER ...] [-p PREFIX] [-D] [-n | -y] [-l] [-I user|sp] [-i APP_ID] [-z TENANT] [-K PEM] [-v]
 
   -a ACCOUNT    storage account name (default: $PHOTO_AZ_ACCOUNT)
   -c CONTAINER  only this container; repeat for several (default: all)
@@ -427,13 +427,13 @@ phototools_prune_nef.sh [-a ACCOUNT] [-c CONTAINER ...] [-p PREFIX] [-D] [-n | -
 
 ```bash
 # See what would be removed, with file names
-phototools_prune_nef.sh -a storageaccount -n -l
+phototools_prune_raw.sh -a storageaccount -n -l
 
 # Archive, after one confirmation
-phototools_prune_nef.sh -a storageaccount -c charlevoix
+phototools_prune_raw.sh -a storageaccount -c charlevoix
 
 # Delete one date folder's NEFs permanently, without asking
-phototools_prune_nef.sh -a storageaccount -c charlevoix -p 2026/20261017/ -D -y
+phototools_prune_raw.sh -a storageaccount -c charlevoix -p 2026/20261017/ -D -y
 ```
 
 Exit status: `0` done (or nothing to do, or you declined), `2` some blobs could not be pruned, `1` error.
@@ -446,7 +446,7 @@ Saves storage cost by moving every blob in one named container to the **Archive*
 
 **Nothing is changed by default.** The tool lists what it found (each folder with its blob count and size, plus totals), then asks once whether to go ahead (it needs a terminal to ask on; without one it stops and changes nothing). Use `-y` to skip the question, or `-n` for a dry run that only reports. Add `-l` to list every blob name.
 
-**Access:** The same sign-in, options, environment variables and secret sources as `phototools_upload_azure.sh` and `phototools_prune_nef.sh` (see [Service principal setup](#service-principal-setup)). The identity needs the **Storage Blob Data Contributor** role.
+**Access:** The same sign-in, options, environment variables and secret sources as `phototools_upload_azure.sh` and `phototools_prune_raw.sh` (see [Service principal setup](#service-principal-setup)). The identity needs the **Storage Blob Data Contributor** role.
 
 **Usage** (installed in `/usr/local/bin`):
 ```bash
@@ -777,14 +777,14 @@ Notes:
 | Tool                | Needed by                          | Installed by `tools/phototools_prereqs.sh` with     |
 |---------------------|------------------------------------|------------------------------------------|
 | Homebrew            | installing the tools below         | — (install it yourself from https://brew.sh) |
-| exiftool            | `phototools_import_photos.sh`, `phototools_rename_nef.sh` | `brew install exiftool`                  |
+| exiftool            | `phototools_import_photos.sh`, `phototools_rename_raw.sh` | `brew install exiftool`                  |
 | Adobe DNG Converter | `phototools_import_photos.sh`                 | `brew install --cask adobe-dng-converter` (macOS 14+) |
 | Azure CLI           | `phototools_upload_azure.sh`                  | `brew install azure-cli`                 |
 | azcopy              | `phototools_upload_azure.sh`                  | `brew install azcopy`                    |
 | jq                  | `phototools_upload_azure.sh`                  | included with macOS 15+, else `brew install jq` |
-| Python 3            | `phototools_report_azure.sh`, `phototools_prune_nef.sh`, `phototools_archive_container.sh`, `phototools_unarchive_container.sh` | `brew install python`                    |
+| Python 3            | `phototools_report_azure.sh`, `phototools_prune_raw.sh`, `phototools_archive_container.sh`, `phototools_unarchive_container.sh` | `brew install python`                    |
 
-The GUI additionally needs tkinter (`brew install python-tk`). `install/install.sh` requires `cloud/phototools_upload_azure.sh`, checks and installs missing prerequisites first, then copies the tool scripts. Azure CLI, azcopy, and jq are required to run `phototools_upload_azure.sh`; Azure CLI and Python 3 are required for `phototools_report_azure.sh`, `phototools_prune_nef.sh`, `phototools_archive_container.sh` and `phototools_unarchive_container.sh`. To check or install prerequisites on their own:
+The GUI additionally needs tkinter (`brew install python-tk`). `install/install.sh` requires `cloud/phototools_upload_azure.sh`, checks and installs missing prerequisites first, then copies the tool scripts. Azure CLI, azcopy, and jq are required to run `phototools_upload_azure.sh`; Azure CLI and Python 3 are required for `phototools_report_azure.sh`, `phototools_prune_raw.sh`, `phototools_archive_container.sh` and `phototools_unarchive_container.sh`. To check or install prerequisites on their own:
 
 ```bash
 tools/phototools_prereqs.sh -n        # check only: report what's missing
@@ -820,7 +820,7 @@ Re-run it after pulling updates; installed copies are replaced. Until you do, `/
 
 ### Installing to another path
 
-Use `-d DIR` to install somewhere other than `/usr/local/bin`, e.g. `install/install.sh -d ~/bin`. The tools then run from that folder instead. Make sure it is on your `PATH`; the installer warns if it isn't. Install all scripts to the same folder, since `phototools_import_photos.sh` needs `phototools_rename_nef.sh` next to it.
+Use `-d DIR` to install somewhere other than `/usr/local/bin`, e.g. `install/install.sh -d ~/bin`. The tools then run from that folder instead. Make sure it is on your `PATH`; the installer warns if it isn't. Install all scripts to the same folder, since `phototools_import_photos.sh` needs `phototools_rename_raw.sh` next to it.
 
 Stream Deck launchers call `phototools_import_photos.sh` by name, so the install directory must also be on the `PATH` available to the launched shell.
 
@@ -834,7 +834,7 @@ For testing changes before installing them, run the scripts directly from the re
 
 ```bash
 bash workflow/phototools_import_photos.sh -e "My Event"
-bash workflow/phototools_rename_nef.sh ~/Pictures/some-folder
+bash workflow/phototools_rename_raw.sh ~/Pictures/some-folder
 ```
 
 Both scripts work with the stock macOS bash 3.2.
@@ -852,11 +852,11 @@ The `.ps1` scripts below are Windows PowerShell versions of the bash tools; ever
 | `tools/phototools_prereqs.sh`          | `tools/phototools_prereqs.ps1`          |
 | `tools/phototools_update.sh`           | `tools/phototools_update.ps1`           |
 | `workflow/phototools_import_photos.sh` | `workflow/phototools_import_photos.ps1` |
-| `workflow/phototools_rename_nef.sh`    | `workflow/phototools_rename_nef.ps1`    |
+| `workflow/phototools_rename_raw.sh`    | `workflow/phototools_rename_raw.ps1`    |
 | `workflow/phototools_rename_dng.sh`    | `workflow/phototools_rename_dng.ps1`    |
 | `cloud/phototools_upload_azure.sh`     | `cloud/phototools_upload_azure.ps1`     |
 | `cloud/phototools_report_azure.sh`     | `cloud/phototools_report_azure.ps1`     |
-| `cloud/phototools_prune_nef.sh`        | `cloud/phototools_prune_nef.ps1`        |
+| `cloud/phototools_prune_raw.sh`        | `cloud/phototools_prune_raw.ps1`        |
 | `cloud/phototools_archive_container.sh` | `cloud/phototools_archive_container.ps1` |
 | `cloud/phototools_unarchive_container.sh` | `cloud/phototools_unarchive_container.ps1` |
 
@@ -867,9 +867,9 @@ PowerShell parameter names are not case-sensitive, so the one-letter bash flags 
 | Tool                | Needed by                              | Installed by `tools\phototools_prereqs.ps1` with                     |
 |---------------------|----------------------------------------|-----------------------------------------------------------|
 | winget              | installing the tools below             | — (included with Windows 11; otherwise install *App Installer* from the Microsoft Store) |
-| exiftool            | `phototools_import_photos.ps1`, `phototools_rename_nef.ps1`, `phototools_rename_dng.ps1`  | `winget install OliverBetz.ExifTool`                      |
+| exiftool            | `phototools_import_photos.ps1`, `phototools_rename_raw.ps1`, `phototools_rename_dng.ps1`  | `winget install OliverBetz.ExifTool`                      |
 | Adobe DNG Converter | `phototools_import_photos.ps1`                    | `winget install Adobe.DNGConverter`                       |
-| Azure CLI           | `phototools_upload_azure.ps1`, `phototools_report_azure.ps1`, `phototools_prune_nef.ps1`, `phototools_archive_container.ps1`, `phototools_unarchive_container.ps1` | `winget install Microsoft.AzureCLI` |
+| Azure CLI           | `phototools_upload_azure.ps1`, `phototools_report_azure.ps1`, `phototools_prune_raw.ps1`, `phototools_archive_container.ps1`, `phototools_unarchive_container.ps1` | `winget install Microsoft.AzureCLI` |
 | azcopy              | `phototools_upload_azure.ps1`                     | `winget install Microsoft.Azure.AZCopy.10`                |
 
 There is no `jq`, `zip`/`unzip` or Python requirement on Windows: PowerShell reads JSON itself, and NEF folders and Excel workbooks are zipped with .NET.
@@ -911,9 +911,9 @@ The installer:
 - copies every tool script, including `phototools_prereqs.ps1` and `phototools_update.ps1`, into `%LOCALAPPDATA%\photo-tools\bin`, creating it if needed (no administrator rights needed);
 - adds that folder to your **user** `PATH`, so the tools run by name from any new PowerShell window (`-NoPath` skips this).
 
-Use `-Destination DIR` to install somewhere else. Install all scripts to the same folder, since `phototools_import_photos.ps1` needs `phototools_rename_nef.ps1` next to it. Re-run the installer after pulling updates; installed copies are replaced.
+Use `-Destination DIR` to install somewhere else. Install all scripts to the same folder, since `phototools_import_photos.ps1` needs `phototools_rename_raw.ps1` next to it. Re-run the installer after pulling updates; installed copies are replaced.
 
-To run a script straight from the repository without installing it, call it by path, e.g. `.\workflow\phototools_rename_nef.ps1 D:\Photos\20261017\NEF`.
+To run a script straight from the repository without installing it, call it by path, e.g. `.\workflow\phototools_rename_raw.ps1 D:\Photos\20261017\NEF`.
 
 ### Uninstall (Windows)
 
@@ -987,17 +987,17 @@ Differences from the Mac version:
 - Adobe DNG Converter opens as a Windows program while it works; the script waits for it and shows the conversion progress.
 - The copyright sign and any non-ASCII owner name or folder name are handled in UTF-8.
 
-### `phototools_rename_nef.ps1` — Rename NEF, JPG, or CR2 files by capture time
+### `phototools_rename_raw.ps1` — Rename raw photos by capture time
 
 ```powershell
-phototools_rename_nef.ps1 [-DryRun] [-Recurse] [-Extension EXT] DIRECTORY
+phototools_rename_raw.ps1 [-DryRun] [-Recurse] [-Extension EXT] DIRECTORY
   -DryRun      show what would be renamed, change nothing        (bash: -n)
   -Recurse     recurse into subdirectories                       (bash: -r)
   -Extension   rename files with this extension instead of NEF,  (bash: -e)
                e.g. -Extension jpg or cr2 (case-insensitive; original case is kept)
 ```
 
-Same naming rules as `phototools_rename_nef.sh`: `DSC_0143.NEF` becomes `2026101720184537.NEF`, `_1`, `_2`, … are added on clashes, `.xmp` sidecars are renamed with their photo, and files without a capture time are skipped. For Canon CR2 files, use `-Extension cr2`.
+Same naming rules as `phototools_rename_raw.sh`: `DSC_0143.NEF` becomes `2026101720184537.NEF`, `_1`, `_2`, … are added on clashes, `.xmp` sidecars are renamed with their photo, and files without a capture time are skipped. For Canon CR2 files, use `-Extension cr2`.
 
 ### `phototools_rename_dng.ps1` — Rename DNG files by date, event, and serial
 
@@ -1020,7 +1020,7 @@ phototools_rename_dng.ps1 -EventName "My Event" D:\photos\20261017\DNG
 
 ### Azure scripts: sign-in options (Windows)
 
-`phototools_report_azure.ps1`, `phototools_prune_nef.ps1`, `phototools_archive_container.ps1` and `phototools_unarchive_container.ps1` sign in like [`phototools_upload_azure.ps1`](#phototools_upload_azureps1--upload-photo-folders-to-azure-blob-storage) and share these options. They need the Azure CLI (`az`); no Python is needed.
+`phototools_report_azure.ps1`, `phototools_prune_raw.ps1`, `phototools_archive_container.ps1` and `phototools_unarchive_container.ps1` sign in like [`phototools_upload_azure.ps1`](#phototools_upload_azureps1--upload-photo-folders-to-azure-blob-storage) and share these options. They need the Azure CLI (`az`); no Python is needed.
 
 | macOS option   | Windows parameter                       | Environment variable                              |
 |----------------|-----------------------------------------|---------------------------------------------------|
@@ -1051,12 +1051,12 @@ phototools_report_azure.ps1 -Account storageaccount
 phototools_report_azure.ps1 -Account storageaccount -Detail $HOME\Desktop\storage-report.xlsx
 ```
 
-### `phototools_prune_nef.ps1` — Archive or delete unneeded NEFs in Azure Blob Storage
+### `phototools_prune_raw.ps1` — Archive or delete unneeded RAW files in Azure Blob Storage
 
-Same rules and report as [`phototools_prune_nef.sh`](#cloudphototools_prune_nefsh--archive-or-delete-unneeded-nefs-in-azure-blob-storage). Nothing is changed by default: it lists what it found and asks once (it needs a console to ask on; without one use `-Yes`). Pruned blobs are moved to the Archive tier, or deleted permanently with `-Delete`. The identity needs the **Storage Blob Data Contributor** role.
+Same rules and report as [`phototools_prune_raw.sh`](#cloudphototools_prune_rawsh--archive-or-delete-unneeded-raw-files-in-azure-blob-storage). The current matching rules prune NEF files with corresponding non-empty DNGs, plus NEF.zip archives. Nothing is changed by default: it lists what it found and asks once (it needs a console to ask on; without one use `-Yes`). Pruned blobs are moved to the Archive tier, or deleted permanently with `-Delete`. The identity needs the **Storage Blob Data Contributor** role.
 
 ```powershell
-phototools_prune_nef.ps1 [-Account ACCOUNT] [-Container C[,C2 ...]] [-Prefix PREFIX] [-Delete] [-DryRun | -Yes] [-List]
+phototools_prune_raw.ps1 [-Account ACCOUNT] [-Container C[,C2 ...]] [-Prefix PREFIX] [-Delete] [-DryRun | -Yes] [-List]
   -Container   only these containers (default: all)                         (bash: -c, repeated)
   -Prefix      only blobs whose name starts with PREFIX                     (bash: -p)
   -Delete      delete permanently instead of archiving                      (bash: -D)
@@ -1067,13 +1067,13 @@ phototools_prune_nef.ps1 [-Account ACCOUNT] [-Container C[,C2 ...]] [-Prefix PRE
 
 ```powershell
 # See what would be removed, with file names
-phototools_prune_nef.ps1 -Account storageaccount -DryRun -List
+phototools_prune_raw.ps1 -Account storageaccount -DryRun -List
 
 # Archive, after one confirmation
-phototools_prune_nef.ps1 -Account storageaccount -Container charlevoix
+phototools_prune_raw.ps1 -Account storageaccount -Container charlevoix
 
 # Delete one date folder's NEFs permanently, without asking
-phototools_prune_nef.ps1 -Account storageaccount -Container charlevoix -Prefix 2026/20261017/ -Delete -Yes
+phototools_prune_raw.ps1 -Account storageaccount -Container charlevoix -Prefix 2026/20261017/ -Delete -Yes
 ```
 
 ### `phototools_archive_container.ps1` — Archive a whole Azure Blob container

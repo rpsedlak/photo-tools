@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# phototools_prune_nef.sh — archive (or remove) NEF files in an Azure Blob account that are
+# phototools_prune_raw.sh — archive (or remove) NEF files in an Azure Blob account that are
 #                no longer needed, to save storage costs.
 #
 #   RULES    1. Every NEF.zip blob (a name ending in NEF.zip) is pruned.
@@ -15,7 +15,7 @@
 #            are deleted permanently instead.
 #
 # Usage:
-#   phototools_prune_nef.sh [-a ACCOUNT] [-c CONTAINER ...] [-p PREFIX] [-D] [-n | -y] [-l]
+#   phototools_prune_raw.sh [-a ACCOUNT] [-c CONTAINER ...] [-p PREFIX] [-D] [-n | -y] [-l]
 #                [-I user|sp] [-i APP_ID] [-z TENANT] [-K PEM] [-v]
 #
 #   -a ACCOUNT    storage account name (default: $PHOTO_AZ_ACCOUNT)
