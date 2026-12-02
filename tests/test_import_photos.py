@@ -200,6 +200,35 @@ class ImportCr2ConversionTest(unittest.TestCase):
         self.assertTrue(archive.is_symlink())
         self.assertEqual(external.read_bytes(), b"valuable")
 
+    def test_date_symlink_does_not_modify_external_directory(self):
+        external = self.card.parent / "outside"
+        (external / "RAF").mkdir(parents=True)
+        original = external / "RAF" / "existing.raf"
+        original.write_bytes(b"outside")
+        (self.destination / "20261017").symlink_to(external, target_is_directory=True)
+        (self.dcim / "new.raf").write_bytes(b"new")
+        self.run_import(expected=2)
+        self.assertEqual(original.read_bytes(), b"outside")
+        self.assertEqual(sorted(p.name for p in external.iterdir()), ["RAF"])
+        self.assertEqual(sorted(p.name for p in (external / "RAF").iterdir()), ["existing.raf"])
+
+    def test_raw_incoming_symlinks_are_never_followed_without_archives(self):
+        day = self.destination / "20261017"
+        external = self.card.parent / "outside"
+        external.mkdir()
+        sentinel = external / "keep"
+        sentinel.write_bytes(b"outside")
+        for ext in ("NEF", "CR2"):
+            (day / ext).mkdir(parents=True)
+            (day / ext / ".incoming").symlink_to(external, target_is_directory=True)
+        (self.dcim / "new.nef").write_bytes(b"nef")
+        self.run_import(expected=2)
+        self.assertEqual(sentinel.read_bytes(), b"outside")
+        self.assertEqual([p.name for p in external.iterdir()], ["keep"])
+        for ext in ("NEF", "CR2"):
+            self.assertTrue((day / ext / ".incoming").is_symlink())
+            self.assertFalse(self.archive(ext).exists())
+
     def test_failed_conversion_remains_uncompressed(self):
         Path(self.env["DNG_CONVERTER"]).write_text("#!/bin/sh\nexit 1\n")
         self.run_import(expected=2)

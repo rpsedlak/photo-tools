@@ -35,7 +35,7 @@ $function = $ast.Find({{ param($node) $node -is [System.Management.Automation.La
         return self.run_function(
             "Compress-Raw",
             r"""
-foreach ($name in @('Restore-RawZip', 'Assert-SafeRawPath', 'Get-SafeRawFiles',
+foreach ($name in @('Restore-RawZip', 'Assert-SafeRawPath', 'Get-SafeRawFiles', 'Assert-ZipCrc', 'Remove-VerifiedRawFile',
                     'Get-CleanPath', 'Compare-Stream', 'Read-Full', 'Remove-EmptyDir')) {
     $definition = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true)
     . ([scriptblock]::Create($definition.Extent.Text))
@@ -195,6 +195,106 @@ $assignment = $ast.Find({ param($node) $node -is [System.Management.Automation.L
             self.assertEqual(list(outside.iterdir()), [])
             self.assertEqual((root / "dest/.photo-import-manifest.tsv").read_text(), "")
 
+    @unittest.skipIf(os.name == "nt", "uses executable shell stubs")
+    def test_symlink_date_directory_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.make_import_root(root)
+            (root / "card/DCIM/photo.ARW").write_bytes(b"new")
+            outside = root / "outside"
+            raw = outside / "ARW"
+            raw.mkdir(parents=True)
+            (raw / "existing.ARW").write_bytes(b"old")
+            (root / "dest/20261017").symlink_to(outside, target_is_directory=True)
+            result = self.run_import(root)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual((raw / "existing.ARW").read_bytes(), b"old")
+            self.assertFalse((outside / "ARW.zip").exists())
+            self.assertFalse((raw / "photo.ARW").exists())
+
+    def test_corrupt_entry_crc_prevents_restore_and_replacement(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            day = root / "20261017"
+            raw = day / "ARW"
+            raw.mkdir(parents=True)
+            (raw / "new.ARW").write_bytes(b"new")
+            archive_path = day / "ARW.zip"
+            with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_STORED) as archive:
+                archive.writestr("ARW/old.ARW", b"original")
+            contents = bytearray(archive_path.read_bytes())
+            name_length = int.from_bytes(contents[26:28], "little")
+            extra_length = int.from_bytes(contents[28:30], "little")
+            contents[30 + name_length + extra_length] ^= 1
+            archive_path.write_bytes(contents)
+            result = self.run_archive(root, "Compress-Raw '20261017' 'ARW'; $script:Failed | ConvertTo-Json -Compress")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout), 1)
+            self.assertEqual(archive_path.read_bytes(), contents)
+            self.assertEqual((raw / "new.ARW").read_bytes(), b"new")
+            self.assertFalse((raw / "old.ARW").exists())
+
+    def test_compress_rejects_symlinked_date_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            dest = root / "dest"
+            dest.mkdir()
+            outside = root / "outside"
+            raw = outside / "ARW"
+            raw.mkdir(parents=True)
+            (raw / "photo.ARW").write_bytes(b"raw")
+            (dest / "20261017").symlink_to(outside, target_is_directory=True)
+            result = self.run_archive(dest, "Compress-Raw '20261017' 'ARW'; $script:Failed | ConvertTo-Json -Compress")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout), 1)
+            self.assertEqual((raw / "photo.ARW").read_bytes(), b"raw")
+            self.assertFalse((outside / "ARW.zip").exists())
+
+    def test_unavailable_crc_validation_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            day = root / "20261017"
+            raw = day / "ARW"
+            raw.mkdir(parents=True)
+            (raw / "new.ARW").write_bytes(b"new")
+            archive_path = day / "ARW.zip"
+            with zipfile.ZipFile(archive_path, "w") as archive:
+                archive.writestr("ARW/old.ARW", b"old")
+            original = archive_path.read_bytes()
+            result = self.run_archive(root, r"""
+function Assert-ZipCrc { param($Zip) throw 'CRC metadata unavailable' }
+Compress-Raw '20261017' 'ARW'
+$script:Failed | ConvertTo-Json -Compress
+""")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout), 1)
+            self.assertEqual(archive_path.read_bytes(), original)
+            self.assertEqual((raw / "new.ARW").read_bytes(), b"new")
+            self.assertFalse((raw / "old.ARW").exists())
+
+    def test_changed_raw_is_retained_after_archive_verification(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            raw = root / "20261017/ARW"
+            raw.mkdir(parents=True)
+            photo = raw / "photo.ARW"
+            photo.write_bytes(b"original")
+            result = self.run_archive(root, r"""
+$original = ${function:Remove-VerifiedRawFile}
+function Remove-VerifiedRawFile {
+    param($Entry, $Path)
+    [IO.File]::WriteAllText($Path, 'changed')
+    & $original $Entry $Path
+}
+Compress-Raw '20261017' 'ARW'
+$script:Failed | ConvertTo-Json -Compress
+""")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout), 1)
+            self.assertEqual(photo.read_bytes(), b"changed")
+            with zipfile.ZipFile(root / "20261017/ARW.zip") as archive:
+                self.assertEqual(archive.read("ARW/photo.ARW"), b"original")
+
     def test_converted_types_check_archived_duplicates_even_with_skip_dng(self):
         for raw_type in ("NEF", "CR2"):
             with self.subTest(raw_type=raw_type), tempfile.TemporaryDirectory() as tmp:
@@ -210,7 +310,7 @@ $assignment = $ast.Find({ param($node) $node -is [System.Management.Automation.L
                 result = self.run_function(
                     "Invoke-DateStep",
                     r"""
-foreach ($name in @('Restore-RawZip', 'Assert-SafeRawPath', 'Get-CleanPath',
+foreach ($name in @('Restore-RawZip', 'Assert-SafeRawPath', 'Assert-ZipCrc', 'Get-CleanPath',
     'Compare-Stream', 'Read-Full', 'Compare-FileBytes', 'Get-IncomingFiles',
     'Get-FolderNames', 'Test-Duplicate', 'Remove-FileQuiet', 'Remove-EmptyDir')) {
     $definition = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true)

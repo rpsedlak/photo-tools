@@ -359,10 +359,16 @@ done < "$WORK/plan"
 progress_end
 
 # NEFs, CR2s, and JPGs left in .incoming by an interrupted run are finished too.
-leftover=0
+leftover=0; unsafe_paths=0
 for inc in "$DEST_ROOT"/[12][0-9][0-9][0-9][01][0-9][0-3][0-9]/NEF/.incoming \
            "$DEST_ROOT"/[12][0-9][0-9][0-9][01][0-9][0-3][0-9]/CR2/.incoming \
            "$DEST_ROOT"/[12][0-9][0-9][0-9][01][0-9][0-3][0-9]/JPG/.incoming; do
+    type_dir=$(dirname "$inc"); date_dir=$(dirname "$type_dir")
+    if [ -L "$date_dir" ] || [ -L "$type_dir" ] || [ -L "$inc" ]; then
+        echo "FAIL  refusing symlink in incoming path: $inc" >&2
+        unsafe_paths=$((unsafe_paths + 1))
+        continue
+    fi
     [ -d "$inc" ] || continue
     t=$(basename "$(dirname "$inc")")
     n=$(find "$inc" -maxdepth 1 -type f -iname "*.$t" | wc -l | tr -d ' ')
@@ -378,6 +384,23 @@ i=0; while [ $i -lt ${#TODO[@]} ]; do add_date "${TODO_DATE[$i]}"; i=$((i + 1));
 DATES=$(printf '%s' "$dates_seen" | tr '|' '\n' | sed '/^$/d' | sort)
 [ -n "$DATES" ] && log "Dates:   $(echo $DATES)"
 log ""
+
+for day in $DATES; do
+    date_dir="$DEST_ROOT/$day"
+    if [ -L "$date_dir" ]; then
+        echo "FAIL  refusing symlink date directory: $date_dir" >&2
+        unsafe_paths=$((unsafe_paths + 1))
+        continue
+    fi
+    for type in NEF CR2 JPG DNG; do
+        type_dir="$date_dir/$type"
+        if [ -L "$type_dir" ] || [ -L "$type_dir/.incoming" ]; then
+            echo "FAIL  refusing symlink in import path: $type_dir" >&2
+            unsafe_paths=$((unsafe_paths + 1))
+        fi
+    done
+done
+[ "$unsafe_paths" -eq 0 ] || exit 2
 
 if [ ${#TODO[@]} -eq 0 ] && [ "$leftover" -eq 0 ]; then
     log "Nothing new to import."
@@ -418,7 +441,7 @@ restore_raw_zip() { # $1 = date, $2 = uppercase extension
     local tag="$1/$2" stage="$WORK/restore-$1-$2" f rel dest stem suffix n candidate entry
     grep -qxF "$tag" "$WORK/restored" && return 0
     grep -qxF "$tag" "$WORK/restore-failed" && return 1
-    if [ -L "$dir/$type" ] || [ -L "$archive" ]; then
+    if [ -L "$dir" ] || [ -L "$dir/$type" ] || [ -L "$dir/$type/.incoming" ] || [ -L "$archive" ]; then
         echo "FAIL  refusing symlink at $day/$type or $type.zip" >&2
         printf '%s\n' "$tag" >> "$WORK/restore-failed"
         return 1
@@ -490,6 +513,11 @@ i=0
 while [ $i -lt ${#TODO[@]} ]; do
     f="${TODO[$i]}"; key="${TODO_KEY[$i]}"; d="${TODO_DATE[$i]}"; i=$((i + 1))
     name=$(basename "$f"); ext=$(ext_of "$f")
+    if [ -L "$DEST_ROOT/$d" ] || [ -L "$DEST_ROOT/$d/$ext" ] ||
+       [ -L "$DEST_ROOT/$d/$ext/.incoming" ]; then
+        echo "FAIL  refusing symlink in import path: $d/$ext" >&2
+        failed=$((failed + 1)); continue
+    fi
     if is_raw "$ext" && ! restore_raw_zip "$d" "$ext"; then
         failed=$((failed + 1)); continue
     fi
@@ -560,6 +588,10 @@ log "Copied $copied file(s) ($raw_new raw) in $(hms $((SECONDS - t0))), $failed 
 
 # Every date folder gets an empty prod/ next to NEF/ and DNG/; an existing one is left alone.
 for day in $DATES; do
+    if [ -L "$DEST_ROOT/$day" ]; then
+        echo "FAIL  refusing symlink date directory: $DEST_ROOT/$day" >&2
+        failed=$((failed + 1)); continue
+    fi
     [ -d "$DEST_ROOT/$day" ] || continue
     [ -d "$DEST_ROOT/$day/prod" ] && continue
     if mkdir -p "$DEST_ROOT/$day/prod"; then
@@ -891,6 +923,15 @@ process_date() {  # $1 = YYYYMMDD; $2 = raw extension (NEF or CR2)
 }
 
 for day in $DATES; do
+    unsafe_day=0
+    if [ -L "$DEST_ROOT/$day" ]; then unsafe_day=1; fi
+    for type in NEF CR2 JPG DNG; do
+        if [ -L "$DEST_ROOT/$day/$type" ] || [ -L "$DEST_ROOT/$day/$type/.incoming" ]; then unsafe_day=1; fi
+    done
+    if [ "$unsafe_day" -ne 0 ]; then
+        echo "FAIL  refusing symlink in import paths for $day" >&2
+        failed=$((failed + 1)); continue
+    fi
     process_jpgs "$day"; process_date "$day" NEF; process_date "$day" CR2
     if [ "$COMPRESS_NEF" -eq 1 ] && [ "$SKIP_DNG" -eq 0 ]; then
         for raw_dir in "$DEST_ROOT/$day"/*; do

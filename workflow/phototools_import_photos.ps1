@@ -38,7 +38,9 @@ phototools_import_photos.ps1 imports photos from one SD card in five steps:
   5. COMPRESS
              Recognized camera raw folders except DNG are zipped separately,
              e.g. NEF\ into NEF.zip and CR2\ into CR2.zip. Each zip is tested
-             before its folder is removed. Turn this off with -NoCompress or
+             before its archived files are removed. ZIP entry CRCs are checked
+             before restoring or replacing an archive; changed loose files are
+             retained. Turn this off with -NoCompress or
              PHOTO_COMPRESS_RAW=0. Not done with -SkipDng, or while that type
              has files waiting for conversion. Earlier archives are restored
              before importing or merging, even when compression is disabled.
@@ -629,6 +631,77 @@ function Get-SafeRawFiles {
     }
 }
 
+function Assert-ZipCrc {
+    param([IO.Compression.ZipArchive]$Zip)
+    if (-not ('PhotoImportZipCrc' -as [type])) {
+        Add-Type -ErrorAction Stop -TypeDefinition @'
+using System;
+using System.IO;
+using System.Reflection;
+
+// Reflection keeps Add-Type independent of System.IO.Compression references in PowerShell 5.1.
+public static class PhotoImportZipCrc {
+    private static readonly uint[] Table = BuildTable();
+    private static uint[] BuildTable() {
+        var table = new uint[256];
+        for (uint i = 0; i < table.Length; i++) {
+            uint value = i;
+            for (int bit = 0; bit < 8; bit++)
+                value = (value >> 1) ^ ((value & 1) != 0 ? 0xedb88320u : 0u);
+            table[i] = value;
+        }
+        return table;
+    }
+
+    public static void Validate(object entry) {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        var type = entry.GetType();
+        var property = type.GetProperty("Crc32", flags);
+        var field = type.GetField("_crc32", flags);
+        if (property == null && field == null)
+            throw new InvalidOperationException("ZIP CRC metadata is unavailable");
+        object stored = property != null ? property.GetValue(entry, null) : field.GetValue(entry);
+        if (!(stored is uint)) throw new InvalidOperationException("ZIP CRC metadata is invalid");
+        uint crc = 0xffffffff;
+        long length = 0;
+        byte[] buffer = new byte[65536];
+        var open = type.GetMethod("Open", Type.EmptyTypes);
+        var lengthProperty = type.GetProperty("Length");
+        if (open == null || lengthProperty == null)
+            throw new InvalidOperationException("ZIP entry validation is unavailable");
+        using (Stream stream = (Stream)open.Invoke(entry, null)) {
+            int count;
+            while ((count = stream.Read(buffer, 0, buffer.Length)) != 0) {
+                length += count;
+                for (int i = 0; i < count; i++)
+                    crc = (crc >> 8) ^ Table[(crc ^ buffer[i]) & 0xff];
+            }
+        }
+        if ((crc ^ 0xffffffff) != (uint)stored || length != (long)lengthProperty.GetValue(entry, null))
+            throw new InvalidDataException("ZIP entry CRC or length mismatch");
+    }
+}
+'@
+    }
+    foreach ($entry in $Zip.Entries) { [PhotoImportZipCrc]::Validate($entry) }
+}
+
+function Remove-VerifiedRawFile {
+    param([IO.Compression.ZipArchiveEntry]$Entry, [string]$Path)
+    Assert-SafeRawPath $script:DestRoot $Path
+    $es = $Entry.Open()
+    $fs = $null
+    try {
+        $fs = New-Object IO.FileStream($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+        if (-not (Compare-Stream $es $fs)) { return $false }
+    } finally {
+        $es.Dispose()
+        if ($fs) { $fs.Dispose() }
+    }
+    [IO.File]::Delete($Path)
+    return $true
+}
+
 # Restore an earlier archive without overwriting conflicting loose files.
 function Restore-RawZip {
     param([string]$Day, [string]$RawType)
@@ -638,17 +711,18 @@ function Restore-RawZip {
     try {
         $rawRoot = Get-CleanPath (Join-Path $dir $RawType)
         $dirFull = $rawRoot + $sep
-        Assert-SafeRawPath $zipPath $zipPath
-        Assert-SafeRawPath $rawRoot $rawRoot
+        Assert-SafeRawPath $script:DestRoot $zipPath
+        Assert-SafeRawPath $script:DestRoot $rawRoot
         if (-not [IO.File]::Exists($zipPath)) { return $true }
         Write-Line "${Day}: unpacking $RawType.zip..."
         $zip = [IO.Compression.ZipFile]::OpenRead($zipPath)
+        Assert-ZipCrc $zip
         foreach ($e in $zip.Entries) {
             if ($e.FullName.EndsWith('/')) { continue }
             if ($e.FullName.Contains('\') -or (($e.ExternalAttributes -shr 16) -band 0xF000) -eq 0xA000) { throw "unsafe entry $($e.FullName)" }
             $dest = [IO.Path]::GetFullPath((Join-Path $dir ($e.FullName.Replace('/', $sep))))
             if (-not $dest.StartsWith($dirFull, $nameCompare)) { throw "unsafe entry name $($e.FullName)" }
-            Assert-SafeRawPath $rawRoot $dest
+            Assert-SafeRawPath $script:DestRoot $dest
             if ([IO.File]::Exists($dest)) {
                 $es = $e.Open()
                 $fs = $null
@@ -681,6 +755,12 @@ function Compress-Raw {
     $rawDir = Join-Path $dir $RawType
     $archive = Join-Path $dir "$RawType.zip"
     $tmp = Join-Path $dir ".$RawType.tmp.zip"
+    try { Assert-SafeRawPath $script:DestRoot $rawDir }
+    catch {
+        Write-Err "FAIL  unsafe raw directory $rawDir"
+        $script:Failed++
+        return
+    }
     if (-not [IO.Directory]::Exists($rawDir)) { return }
     if ([IO.Directory]::Exists((Join-Path $rawDir '.incoming'))) { return }
     if (-not (Restore-RawZip $Day $RawType)) { $script:Failed++; return }
@@ -713,6 +793,7 @@ function Compress-Raw {
         $zr = [IO.Compression.ZipFile]::OpenRead($tmp)
         try {
             if ($zr.Entries.Count -ne $files.Count) { throw 'entry count differs' }
+            Assert-ZipCrc $zr
             foreach ($e in $zr.Entries) {
                 $srcFile = Join-Path $dir ($e.FullName.Replace('/', $sep))
                 $es = $e.Open()
@@ -731,7 +812,16 @@ function Compress-Raw {
 
         if ([IO.File]::Exists($archive)) { [IO.File]::Replace($tmp, $archive, [System.Management.Automation.Language.NullString]::Value) }
         else { [IO.File]::Move($tmp, $archive) }
-        foreach ($f in $files) { [IO.File]::Delete($f) }
+        $zr = [IO.Compression.ZipFile]::OpenRead($archive)
+        try {
+            foreach ($e in $zr.Entries) {
+                $f = Join-Path $dir ($e.FullName.Replace('/', $sep))
+                if (-not (Remove-VerifiedRawFile $e $f)) {
+                    Write-Err "FAIL  file changed during compression: $f (left as is)"
+                    $script:Failed++
+                }
+            }
+        } finally { $zr.Dispose() }
         $dirs = @([IO.Directory]::GetDirectories($rawDir, '*', [IO.SearchOption]::AllDirectories) | Sort-Object { $_.Length } -Descending)
         foreach ($subdir in $dirs) { Remove-EmptyDir $subdir }
         Remove-EmptyDir $rawDir
@@ -1239,6 +1329,11 @@ try {
         exit 0
     }
 
+    foreach ($day in $dates) {
+        try { Assert-SafeRawPath $script:DestRoot (Join-Path $script:DestRoot $day) }
+        catch { Stop-Import "unsafe date directory: $day" }
+    }
+
     $eventDays = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
     foreach ($item in $todo) {
         if ($item.Ext -notin @('NEF', 'CR2') -or -not $eventDays.Add($item.Date)) { continue }
@@ -1286,7 +1381,7 @@ try {
             $dir = Join-Path $dayDir $ext
         }
         if ($ext -in $RawExtensions) {
-            try { Assert-SafeRawPath (Join-Path $dayDir $ext) $dir }
+            try { Assert-SafeRawPath $script:DestRoot $dir }
             catch {
                 Write-Err "FAIL  unsafe raw directory $dir"
                 $script:Failed++
@@ -1316,7 +1411,7 @@ try {
             $unsafe = $false
             foreach ($existing in [IO.Directory]::GetFiles($dir)) {
                 if (-not [IO.Path]::GetExtension($existing).Equals(".$ext", [StringComparison]::OrdinalIgnoreCase)) { continue }
-                try { Assert-SafeRawPath $dir $existing }
+                try { Assert-SafeRawPath $script:DestRoot $existing }
                 catch { $unsafe = $true; break }
                 if (Compare-FileBytes $f $existing) { $duplicate = $true; break }
             }
@@ -1340,7 +1435,7 @@ try {
         $n = 0; $ok = 0
         while (Test-PathExists $target) {
             if ($ext -in $RawExtensions) {
-                try { Assert-SafeRawPath (Join-Path $dayDir $ext) $target }
+                try { Assert-SafeRawPath $script:DestRoot $target }
                 catch { $ok = -1; break }
             }
             if (Compare-FileBytes $f $target) { $ok = 2; break }
