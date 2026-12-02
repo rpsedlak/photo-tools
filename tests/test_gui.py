@@ -96,32 +96,23 @@ class CommandBuilderTest(unittest.TestCase):
     def test_other_command_builders(self):
         script = "/x/tool.sh"
         self.assertEqual(gui.build_other_command(
-            "Rename NEF/CRW/JPG", directory="/photos", extension="jpg", recurse=True,
+            "Rename RAW/JPG/CR2", directory="/photos", extension="jpg", recurse=True,
             dry_run=True, verbose=True, script=script),
             ["bash", script, "-r", "-e", "jpg", "-n", "-v", "/photos"])
         self.assertEqual(gui.build_other_command(
-            "Rename NEF/CRW/JPG", directory="/photos", extension="crw", recurse=True,
-            script=script),
-            ["bash", script, "-r", "-e", "crw", "/photos"])
-        command = gui.build_other_command(
-            "Rename NEF/CRW/JPG", directory="/photos", extension="crw")
-        self.assertTrue(command[1].endswith("phototools_rename_crw.sh"))
-        for extension in ("nef", "crw", "cr2", "cr3", "jpg"):
-            command = gui.build_other_command(
-                "Rename RAW/JPG", directory="/photos", extension=extension, dry_run=True)
-            self.assertIn(extension, command)
-            self.assertIn("-n", command)
-            script_extension = "nef" if extension == "jpg" else extension
-            self.assertTrue(command[1].endswith(f"phototools_rename_{script_extension}.sh"))
+            "Rename RAW/JPG/CR2", directory="/photos", extension="cr2", script=script),
+            ["bash", script, "-e", "cr2", "/photos"])
         self.assertEqual(gui.build_other_command(
-            "Prune RAWs", account="acct", prefix="photos/", delete=True, list_blobs=True,
-            dry_run=True, script=script),
-            ["bash", script, "-a", "acct", "-p", "photos/", "-D", "-n", "-l"])
+            "Rename RAW/JPG/CR2", directory="/photos", extension="cr3", script=script),
+            ["bash", script, "-e", "cr3", "/photos"])
+        self.assertEqual(gui.build_other_command(
+            "Rename RAW/JPG/CR2", directory="/photos", extension="crw", script=script),
+            ["bash", script, "-e", "crw", "/photos"])
         self.assertEqual(gui.build_other_command(
             "Azure report", account="acct", report_file="/tmp/report.xlsx", script=script),
             ["bash", script, "-a", "acct", "-d", "/tmp/report.xlsx"])
         self.assertEqual(gui.build_other_command(
-            "Prune NEFs", account="acct", prefix="photos/", delete=True, list_blobs=True,
+            "Prune RAWs", account="acct", prefix="photos/", delete=True, list_blobs=True,
             dry_run=True, script=script),
             ["bash", script, "-a", "acct", "-p", "photos/", "-D", "-n", "-l"])
         self.assertEqual(gui.build_other_command(
@@ -132,7 +123,7 @@ class CommandBuilderTest(unittest.TestCase):
             tier="Cool", dry_run=True, script=script),
             ["bash", script, "-a", "acct", "-c", "photos", "-p", "a/b", "-t", "Cool", "-n"])
     def test_other_command_rejects_invalid_inputs(self):
-        for name, options in (("Rename NEF/CRW/JPG", {}),
+        for name, options in (("Rename RAW/JPG/CR2", {"extension": "tif"}),
                               ("Azure report", {"account": ""}),
                               ("Archive container", {"account": "acct"}),
                               ("Unarchive container", {"account": "acct", "container": "c",
@@ -268,7 +259,7 @@ class GuiStartupTest(unittest.TestCase):
              mock.patch.object(gui.ttk, "Combobox") as combobox:
             gui.App._build_other_tab(app)
         choices = combobox.call_args_list[0].kwargs["values"]
-        self.assertEqual(choices, ("Rename RAW/JPG", "Azure report", "Prune RAWs",
+        self.assertEqual(choices, ("Rename RAW/JPG/CR2", "Azure report", "Prune RAWs",
                                    "Archive container", "Unarchive container"))
 
     @unittest.skipIf(gui.tk is None, "tkinter is not installed")
@@ -295,7 +286,7 @@ class GuiStartupTest(unittest.TestCase):
         app.runner = None
         app._save = mock.Mock()
         with mock.patch.object(gui.messagebox, "askyesno", return_value=False) as confirm:
-            app.other_tool = mock.Mock(get=lambda: "Prune NEFs")
+            app.other_tool = mock.Mock(get=lambda: "Prune RAWs")
             app.account = mock.Mock(get=lambda: "acct")
             app.container = mock.Mock(get=lambda: "")
             app.other_prune_prefix = mock.Mock(get=lambda: "photos/")

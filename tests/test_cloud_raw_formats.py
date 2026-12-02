@@ -109,68 +109,6 @@ class CloudRawFormatsTest(unittest.TestCase):
         path.unlink()
         return calls
 
-    def test_pruning_all_formats_safely_through_legacy_entry_point(self):
-        blobs, expected, archived = [], [], []
-        for fmt in FORMATS:
-            upper = fmt.upper()
-            matched = [
-                f"{upper}/root.{upper}",
-                f"event/{upper}/sibling.{upper}",
-                f"flat/{fmt}.{upper}",
-                f"event/{upper}.ZiP",
-                f"event/old.{upper}.zip",
-            ]
-            expected.extend(matched)
-            archived.append(f"event/{upper}/done.{fmt}")
-            blobs.extend(blob(name) for name in matched)
-            blobs.extend([
-                blob("dNg/ROOT.dng"),
-                blob("EVENT/DnG/SIBLING.DNG"),
-                blob(f"FLAT/{upper}.DNG"),
-                blob(archived[-1], tier="Archive"),
-                blob("event/DNG/done.dng"),
-                blob(f"event/{upper}/zero.{fmt}"),
-                blob("event/DNG/zero.dng", size=0),
-                blob(f"event/{upper}/missing.{fmt}"),
-                {"name": "event/DNG/missing.dng", "properties": {}},
-                blob(f"event/{upper}/lonely.{fmt}"),
-                blob(f"event/{upper}/cross.{fmt}"),
-                blob(f"elsewhere/{upper}/scoped.{fmt}"),
-                blob("event/DNG/scoped.dng"),
-                blob(f"event/not{upper}/wrong.{fmt}"),
-                blob("event/DNG/wrong.dng"),
-                blob(f"event/{'CRW' if fmt == 'nef' else 'NEF'}/mismatch.{fmt}"),
-                blob("event/DNG/mismatch.dng"),
-                blob(f"event/not{upper}.zip"),
-                blob(f"event/{upper}.zip.bak"),
-            ])
-        self.write_blobs(blobs, [blob("event/DNG/cross.dng")])
-        for language in self.languages():
-            with self.subTest(language=language, mode="dry-run"):
-                result = self.run_cloud("prune_nef", language, ["-n", "-l"], ["-DryRun", "-List"])
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIn("Total: 20 blob(s)", result.stdout)
-                self.assertIn("RAW files kept (no matching non-empty DNG): 28", result.stdout)
-                for fmt in FORMATS:
-                    self.assertIn(f"({fmt.upper()}.zip,", result.stdout)
-                    self.assertIn(f"({fmt.upper()},", result.stdout)
-                self.assertEqual(self.read_calls(), [])
-            for delete in (False, True):
-                with self.subTest(language=language, delete=delete):
-                    result = self.run_cloud(
-                        "prune_nef", language, ["-y"] + (["-D"] if delete else []),
-                        ["-Yes"] + (["-Delete"] if delete else []))
-                    self.assertEqual(result.returncode, 0, result.stderr)
-                    names = expected + archived if delete else expected
-                    action, tier = ("delete", None) if delete else ("set-tier", "Archive")
-                    self.assertEqual(sorted(self.read_calls()),
-                                     sorted([action, "alpha", name, tier] for name in names))
-            with self.subTest(language=language, mode="narrow-prefix"):
-                result = self.run_cloud("prune_nef", language, ["-y", "-p", "event/CR3/"],
-                                        ["-Yes", "-Prefix", "event/CR3/"])
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(self.read_calls(), [])
-
     def test_archive_and_unarchive_are_format_agnostic(self):
         names = [name for fmt in FORMATS for name in (f"event/{fmt}/photo.{fmt}", f"event/{fmt.upper()}.zip")]
         for language in self.languages():

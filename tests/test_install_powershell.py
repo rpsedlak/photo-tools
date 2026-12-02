@@ -20,12 +20,10 @@ class PowerShellInstallationTest(unittest.TestCase):
             shutil.copy2(ROOT / "install/install.ps1", root / "install/install.ps1")
             for relative in (
                 "cloud/phototools_upload_azure.ps1",
+                "cloud/phototools_prune_raw.ps1",
                 "tools/phototools_update.ps1",
                 "workflow/phototools_import_photos.ps1",
-                "workflow/phototools_rename_crw.ps1",
-                "workflow/phototools_rename_cr2.ps1",
-                "workflow/phototools_rename_cr3.ps1",
-                "workflow/phototools_rename_nef.ps1",
+                "workflow/phototools_rename_raw.ps1",
             ):
                 shutil.copy2(ROOT / relative, root / relative)
             (root / "tools/phototools_prereqs.ps1").write_text("param([switch]$CheckOnly)\nexit 0\n")
@@ -39,9 +37,8 @@ class PowerShellInstallationTest(unittest.TestCase):
             self.assertEqual(
                 {p.name for p in destination.glob("*.ps1")},
                 {"phototools_upload_azure.ps1", "phototools_update.ps1",
-                 "phototools_import_photos.ps1", "phototools_rename_nef.ps1",
-                 "phototools_rename_crw.ps1",
-                 "phototools_rename_cr2.ps1", "phototools_rename_cr3.ps1",
+                 "phototools_import_photos.ps1", "phototools_rename_raw.ps1",
+                 "phototools_prune_raw.ps1",
                  "phototools_prereqs.ps1"},
             )
 

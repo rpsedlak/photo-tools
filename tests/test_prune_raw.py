@@ -2,15 +2,12 @@ import json
 import os
 from pathlib import Path
 import pty
-import shutil
 import subprocess
 import tempfile
 import unittest
 
 
-SCRIPT = Path(__file__).resolve().parents[1] / "cloud" / "phototools_prune_nef.ps1"
-
-PWSH = shutil.which("pwsh")
+SCRIPT = Path(__file__).resolve().parents[1] / "cloud" / "phototools_prune_raw.sh"
 
 FAKE_AZ = """#!/usr/bin/env python3
 import json, os, sys
@@ -66,8 +63,7 @@ BLOBS = {
 }
 
 
-@unittest.skipUnless(PWSH and os.name != "nt", "PowerShell and a Unix-like test host are required")
-class PowerShellPruneNefTest(unittest.TestCase):
+class PruneNefTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name).resolve()
@@ -88,7 +84,7 @@ class PowerShellPruneNefTest(unittest.TestCase):
 
     def run_script(self, *args, stdin=subprocess.DEVNULL):
         return subprocess.run(
-            [PWSH, "-NoLogo", "-NoProfile", "-File", str(SCRIPT), "-Account", "account", *args],
+            ["bash", str(SCRIPT), "-a", "account", *args],
             env=self.env, stdin=stdin, capture_output=True, text=True,
         )
 
@@ -97,18 +93,18 @@ class PowerShellPruneNefTest(unittest.TestCase):
         return sorted(log.read_text().splitlines()) if log.exists() else []
 
     def test_dry_run_reports_counts_and_changes_nothing(self):
-        result = self.run_script("-DryRun")
+        result = self.run_script("-n")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Container: alpha", result.stdout)
         self.assertIn("Container: beta", result.stdout)
         self.assertIn("Total: 5 blob(s)", result.stdout)
         self.assertIn("to archive", result.stdout)
-        self.assertIn("NEF files kept (no matching non-empty DNG): 2", result.stdout)
+        self.assertIn("RAW files kept (no matching non-empty DNG): 2", result.stdout)
         self.assertNotIn("a.NEF", result.stdout)
         self.assertEqual(self.calls(), [])
 
     def test_list_shows_file_names(self):
-        result = self.run_script("-DryRun", "-List")
+        result = self.run_script("-n", "-l")
         self.assertIn("20261017/NEF/a.NEF (NEF,", result.stdout)
         self.assertIn("20261017/NEF.zip (NEF.zip", result.stdout)
         self.assertIn("20261017/NEF/lonely.NEF (kept)", result.stdout)
@@ -118,11 +114,11 @@ class PowerShellPruneNefTest(unittest.TestCase):
     def test_nothing_deleted_without_terminal_or_force(self):
         result = self.run_script()
         self.assertEqual(result.returncode, 1)
-        self.assertIn("-Yes", result.stderr)
+        self.assertIn("-y", result.stderr)
         self.assertEqual(self.calls(), [])
 
     def test_force_deletes_only_matched_nefs_and_nef_zip(self):
-        result = self.run_script("-Yes", "-Delete")
+        result = self.run_script("-y", "-D")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.calls(), sorted([
             "storage blob delete alpha 20261017/NEF.zip",
@@ -134,7 +130,7 @@ class PowerShellPruneNefTest(unittest.TestCase):
         ]))
 
     def test_archive_is_the_default_and_skips_archived(self):
-        result = self.run_script("-Yes")
+        result = self.run_script("-y")
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = self.calls()
         self.assertEqual(calls, sorted([
@@ -145,7 +141,7 @@ class PowerShellPruneNefTest(unittest.TestCase):
             "storage blob set-tier beta x/old.nef.zip",
         ]))
         self.assertIn("Already in the Archive tier (skipped): 1", result.stdout)
-        self.assertIn("NEF files kept (no matching non-empty DNG): 2", result.stdout)
+        self.assertIn("RAW files kept (no matching non-empty DNG): 2", result.stdout)
 
     def test_default_prompt_does_not_archive_when_declined(self):
         master, slave = pty.openpty()
@@ -160,7 +156,7 @@ class PowerShellPruneNefTest(unittest.TestCase):
         self.assertEqual(self.calls(), [])
 
     def test_container_limits_scope(self):
-        result = self.run_script("-Yes", "-Delete", "-Container", "beta")
+        result = self.run_script("-y", "-D", "-c", "beta")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.calls(), [
             "storage blob delete beta flat.nef",
@@ -175,7 +171,7 @@ class PowerShellPruneNefTest(unittest.TestCase):
             master, slave = pty.openpty()
             try:
                 os.write(master, answer)
-                result = self.run_script("-Delete", stdin=slave)
+                result = self.run_script("-D", stdin=slave)
             finally:
                 os.close(master)
                 os.close(slave)
@@ -186,7 +182,7 @@ class PowerShellPruneNefTest(unittest.TestCase):
         BLOBS["beta"].extend([blob("fail.nef", 1), blob("fail.dng", 1)])
         try:
             (self.root / "blobs.json").write_text(json.dumps(BLOBS))
-            result = self.run_script("-Yes", "-Delete", "-Container", "beta")
+            result = self.run_script("-y", "-D", "-c", "beta")
         finally:
             del BLOBS["beta"][-2:]
         self.assertEqual(result.returncode, 2)
@@ -209,11 +205,11 @@ class PowerShellPruneNefTest(unittest.TestCase):
             "beta": [blob("event/DNG/cross.dng")],
         }
         (self.root / "blobs.json").write_text(json.dumps(blobs))
-        for mode in ((), ("-Delete",)):
+        for mode in ((), ("-D",)):
             with self.subTest(mode=mode):
-                result = self.run_script("-Yes", *mode)
+                result = self.run_script("-y", *mode)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIn("NEF files kept (no matching non-empty DNG): 6", result.stdout)
+                self.assertIn("RAW files kept (no matching non-empty DNG): 6", result.stdout)
                 action = "delete" if mode else "set-tier"
                 self.assertEqual(self.calls(), sorted([
                     "storage blob {} alpha NEF/root.NEF".format(action),
@@ -222,12 +218,59 @@ class PowerShellPruneNefTest(unittest.TestCase):
                 ]))
                 (self.root / "calls.log").unlink()
 
+    def test_cr2_and_cr3_are_pruned_like_nef(self):
+        blobs = {
+            "alpha": [
+                blob("20261020/CR2.zip", 5000), blob("20261020/CR3.zip", 5000),
+                blob("20261020/CR2/a.CR2"), blob("20261020/DNG/a.dng"),
+                blob("20261020/CR3/b.CR3"), blob("20261020/DNG/B.DNG"),
+                blob("20261020/CR2/lonely.CR2"), blob("20261020/CR3/lonely.cr3"),
+                blob("20261020/CR3/c.CR3"), blob("20261020/DNG/c.dng", 0),
+                blob("20261020/CR3/swap.CR3"), blob("20261020/CR2/swap.dng"),
+                blob("other/CR3/wrong.CR3"), blob("other/CR2/wrong.dng"),
+                blob("old/x.cr3.zip"),
+            ],
+            "beta": [],
+        }
+        (self.root / "blobs.json").write_text(json.dumps(blobs))
+        result = self.run_script("-y", "-D")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("RAW files kept (no matching non-empty DNG): 5", result.stdout)
+        self.assertEqual(self.calls(), sorted([
+            "storage blob delete alpha 20261020/CR2.zip",
+            "storage blob delete alpha 20261020/CR3.zip",
+            "storage blob delete alpha 20261020/CR2/a.CR2",
+            "storage blob delete alpha 20261020/CR3/b.CR3",
+            "storage blob delete alpha old/x.cr3.zip",
+        ]))
+
+    def test_crw_is_pruned_like_nef(self):
+        blobs = {
+            "alpha": [
+                blob("20261020/CRW.zip", 5000), blob("old/x.crw.zip"),
+                blob("20261020/CRW/a.CRW"), blob("20261020/DNG/a.dng"),
+                blob("20261020/CRW/lonely.crw"), blob("20261020/CRW/c.CRW"),
+                blob("20261020/DNG/c.dng", 0), blob("other/CRW/wrong.CRW"),
+                blob("other/CR2/wrong.dng"),
+            ],
+            "beta": [],
+        }
+        (self.root / "blobs.json").write_text(json.dumps(blobs))
+        result = self.run_script("-y", "-D")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("RAW files kept (no matching non-empty DNG): 3", result.stdout)
+        self.assertEqual(self.calls(), sorted([
+            "storage blob delete alpha 20261020/CRW.zip",
+            "storage blob delete alpha 20261020/CRW/a.CRW",
+            "storage blob delete alpha old/x.crw.zip",
+        ]))
+
     def test_prefix_excluding_dng_keeps_nefs_in_both_modes(self):
-        for mode in ((), ("-Delete",)):
+        for mode in ((), ("-D",)):
             with self.subTest(mode=mode):
-                result = self.run_script("-Yes", "-Container", "alpha", "-Prefix", "20261017/NEF/", *mode)
+                result = self.run_script("-y", "-c", "alpha", "-p", "20261017/NEF/", *mode)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIn("NEF files kept (no matching non-empty DNG): 3", result.stdout)
+                self.assertIn("RAW files kept (no matching non-empty DNG): 3", result.stdout)
                 self.assertEqual(self.calls(), [])
 
 

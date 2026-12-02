@@ -63,7 +63,8 @@ Write-VLog "destination: $Destination; dry run: $([int][bool]$DryRun)"
 
 # Known scripts, even if they no longer exist in the source.
 $scriptsToRemove = New-Object System.Collections.Generic.List[string]
-foreach ($name in 'import_photos', 'rename_crw', 'rename_cr2', 'rename_cr3', 'rename_nef', 'rename_dng', 'upload_azure', 'report_azure', 'prune_nef',
+foreach ($name in 'import_photos', 'rename_raw', 'rename_nef', 'rename_dng', 'upload_azure',
+                  'report_azure', 'prune_raw', 'prune_nef',
                   'archive_container', 'unarchive_container', 'prereqs', 'update') {
     $scriptsToRemove.Add("phototools_$name.ps1")
 }
