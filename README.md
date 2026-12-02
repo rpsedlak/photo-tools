@@ -10,6 +10,52 @@ Every tool also has a PowerShell version for Windows 11; see [Windows 11 (PowerS
 
 ---
 
+## Table of contents
+
+- [Note from the author](#note-from-the-author)
+- [Supported platforms](#supported-platforms)
+- [Supported cameras](#supported-cameras)
+- [Repository layout](#repository-layout)
+  - [Adding new tools](#adding-new-tools)
+- [Workflow](#workflow)
+  - [Procedure](#procedure)
+- [Tools](#tools)
+  - [Import and organize photos](#workflowphototools_import_photossh--import-and-organize-photos-from-an-sd-card)
+    - [Copyright](#copyright)
+  - [Rename raw photos](#workflowphototools_rename_rawsh--rename-raw-photos-by-capture-time)
+  - [Rename DNG files](#workflowphototools_rename_dngsh--rename-dng-files-by-date-event-and-serial)
+  - [Report Azure storage usage](#cloudphototools_report_azuresh--report-azure-blob-storage-usage)
+  - [Prune raw files in Azure](#cloudphototools_prune_rawsh--archive-or-delete-unneeded-raw-files-in-azure-blob-storage)
+  - [Archive an Azure container](#cloudphototools_archive_containersh--archive-a-whole-azure-blob-container)
+  - [Unarchive an Azure container](#cloudphototools_unarchive_containersh--unarchive-a-whole-azure-blob-container)
+  - [Upload photos to Azure](#cloudphototools_upload_azuresh--upload-photo-folders-to-azure-blob-storage)
+    - [Access requirements](#access-requirements-rbac)
+    - [Service principal setup](#service-principal-setup)
+- [Graphical interface (macOS)](#graphical-interface-macos)
+- [Installation (macOS)](#installation-macos)
+  - [Prerequisites](#prerequisites)
+  - [Install to `/usr/local/bin`](#install-to-usrlocalbin)
+  - [Installing to another path](#installing-to-another-path)
+  - [Uninstalling](#uninstalling)
+  - [Running from the repository](#running-from-the-repository-development)
+- [Windows 11 (PowerShell)](#windows-11-powershell)
+  - [Prerequisites](#prerequisites-windows)
+  - [Install](#install-windows)
+  - [Uninstall](#uninstall-windows)
+  - [Settings](#settings-windows)
+  - [Import and organize photos](#phototools_import_photosps1--import-and-organize-photos-from-an-sd-card)
+  - [Rename raw photos](#phototools_rename_rawps1--rename-raw-photos-by-capture-time)
+  - [Rename DNG files](#phototools_rename_dngps1--rename-dng-files-by-date-event-and-serial)
+  - [Azure sign-in options](#azure-scripts-sign-in-options-windows)
+  - [Report Azure storage usage](#phototools_report_azureps1--report-azure-blob-storage-usage)
+  - [Prune raw files in Azure](#phototools_prune_rawps1--archive-or-delete-unneeded-raw-files-in-azure-blob-storage)
+  - [Archive an Azure container](#phototools_archive_containerps1--archive-a-whole-azure-blob-container)
+  - [Unarchive an Azure container](#phototools_unarchive_containerps1--unarchive-a-whole-azure-blob-container)
+  - [Upload photos to Azure](#phototools_upload_azureps1--upload-photo-folders-to-azure-blob-storage)
+  - [Windows tips](#windows-tips)
+
+---
+
 ## Note from the author
 
 I created this repository of tools to assist in my personal photography workflow. I primarily use Mac computers, Nikon cameras, Lightroom, and Azure so those are well tested. I have tested the Windows 11 versions of these tools as well but no other cameras or photo processing software. Please use the software as you wish while maintaining my copyright. There are no warranties implied with this release. I will review pull requests from those that wish to contribute features. Please submit issues if you run into trouble or have a question. Most of this code was generated with the assistance of AI but thoroughly tested by me, a human, personally.
@@ -770,6 +816,8 @@ If both a certificate and a secret are set, the certificate is used.
 ## Graphical interface (macOS)
 
 `gui/phototools_gui.py` is a window that follows the [Workflow](#workflow) above, one tab per step. It builds the same commands you would type in Terminal and shows their output as they run, so the scripts remain the single source of truth.
+
+![Mac OS X GUI](images/mac_os_x_gui.png)
 
 ```bash
 gui/phototools_gui.command           # from the repository (or double-click it in Finder)
