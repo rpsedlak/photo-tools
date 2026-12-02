@@ -256,6 +256,29 @@ class ImportCr2ConversionTest(unittest.TestCase):
         self.assertEqual((day / ".RAF.tmp.zip").read_bytes(), b"user data")
         self.assertFalse(self.archive("RAF").exists())
 
+    def test_cr3_converts_to_dng_and_is_archived_like_cr2(self):
+        (self.dcim / "IMG_0002.CR3").write_bytes(b"cr3 image")
+        self.run_import()
+        day = self.destination / "20261017"
+        self.assertEqual(list(self.contents("CR3").values()), [b"cr3 image"])
+        self.assertFalse((day / "CR3").exists())
+        self.assertEqual(len(list((day / "DNG").glob("*.dng"))), 2)
+        self.assertEqual(
+            sorted(p.read_bytes() for p in (day / "DNG").glob("*.dng")),
+            [b"cr2 image", b"cr3 image"],
+        )
+        self.run_import("-F")
+        self.assertEqual(list(self.contents("CR3").values()), [b"cr3 image"])
+        self.assertEqual(len(list((day / "DNG").glob("*.dng"))), 2)
+
+    def test_cr3_failed_conversion_remains_uncompressed(self):
+        (self.dcim / "IMG_0002.CR3").write_bytes(b"cr3 image")
+        Path(self.env["DNG_CONVERTER"]).write_text("#!/bin/sh\nexit 1\n")
+        self.run_import(expected=2)
+        pending = self.destination / "20261017" / "CR3" / ".incoming"
+        self.assertEqual(len(list(pending.glob("*.CR3"))), 1)
+        self.assertFalse(self.archive("CR3").exists())
+
     def test_k_restores_archive_but_does_not_compress(self):
         self.run_import()
         self.run_import("-k", "-F")

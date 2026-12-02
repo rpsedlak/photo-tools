@@ -49,7 +49,7 @@ photo-tools/
 │   ├── phototools_upload_azure.ps1      # Windows version
 │   ├── phototools_report_azure.sh       # read-only Azure Blob account statistics and Excel reports
 │   ├── phototools_report_azure.ps1      # Windows version
-│   ├── phototools_prune_raw.sh          # archive (or delete) NEF raw files in Azure Blob Storage
+│   ├── phototools_prune_raw.sh          # archive (or delete) NEF, CR2 and CR3 raw files in Azure Blob Storage
 │   ├── phototools_prune_raw.ps1         # Windows version
 │   ├── phototools_archive_container.sh  # move a whole named Azure Blob container to the Archive tier
 │   ├── phototools_archive_container.ps1 # Windows version
@@ -87,7 +87,7 @@ photo-tools/
 Use this procedure for each event: import all of its SD cards, rename the DNGs
 once importing is complete, process the photos in Lightroom or a similar
 application, then upload the complete event or date directory to Azure. The
-import script automatically calls `phototools_rename_raw.sh` to name NEFs, CR2s, and JPGs; run
+import script automatically calls `phototools_rename_raw.sh` to name NEFs, CR2s, CR3s, and JPGs; run
 `phototools_rename_dng.sh` after all cards have been imported to give the DNGs their final
 date-event-serial names.
 
@@ -95,8 +95,8 @@ date-event-serial names.
 flowchart TD
     A[SD card 1] --> B["phototools_import_photos.sh (ZSH)<br/>phototools_import_photos.ps1 (PowerShell)"]
     C[Additional SD cards] --> B
-    B --> D[Copy and organize files; rename NEFs/CR2s/JPGs automatically]
-    D --> E[Convert NEFs and CR2s to DNG]
+    B --> D[Copy and organize files; rename NEFs/CR2s/CR3s/JPGs automatically]
+    D --> E[Convert NEFs, CR2s, and CR3s to DNG]
     E --> F[Repeat import for every card for this event]
     F --> G[All cards imported?]
     G -- No --> B
@@ -190,18 +190,18 @@ prerequisites, and Azure authentication details.
 ### `workflow/phototools_import_photos.sh` — Import and organize photos from an SD card
 
 **Workflow:**
-1. **Copy** — Every file in the card's DCIM folder is copied (never moved; the card is left untouched) into folders by capture date and file type (`20261017/NEF/`, `20261017/CR2/`, `20261017/JPG/`, …), and each copy is verified. Each date folder also gets an empty `prod/` folder next to the raw and DNG folders; if `prod/` already exists it is left exactly as it is.
-2. **Rename** — Newly imported NEFs, CR2s, and JPGs are renamed to their capture time with `phototools_rename_raw.sh`, so they sort chronologically. Timestamp filenames always include subseconds: missing EXIF values become `00`, and one-digit values are right-padded to two digits. Their EXIF camera Make and Model are included by default; other types (MOV, …) keep their camera names.
-3. **Convert** — NEF and CR2 files are converted with Adobe DNG Converter into the date folder's `DNG/`, using each raw file's date-time-camera filename stem. JPG files are not converted.
+1. **Copy** — Every file in the card's DCIM folder is copied (never moved; the card is left untouched) into folders by capture date and file type (`20261017/NEF/`, `20261017/CR2/`, `20261017/CR3/`, `20261017/JPG/`, …), and each copy is verified. Each date folder also gets an empty `prod/` folder next to the raw and DNG folders; if `prod/` already exists it is left exactly as it is.
+2. **Rename** — Newly imported NEFs, CR2s, CR3s, and JPGs are renamed to their capture time with `phototools_rename_raw.sh`, so they sort chronologically. Timestamp filenames always include subseconds: missing EXIF values become `00`, and one-digit values are right-padded to two digits. Their EXIF camera Make and Model are included by default; other types (MOV, …) keep their camera names.
+3. **Convert** — NEF, CR2, and CR3 files are converted with Adobe DNG Converter into the date folder's `DNG/`, using each raw file's date-time-camera filename stem. JPG files are not converted.
 4. **Copyright** — If a copyright owner is set (see [Copyright](#copyright)), each new DNG is stamped `© <year> <owner>`, with the year taken from that photo's capture date. Original raw files are never modified.
-5. **Compress** — Camera raw folders are zipped separately by extension (for example, `NEF.zip` and `CR2.zip`), tested, and removed only after the archive succeeds. DNG files are not archived. NEF and CR2 folders wait until conversion succeeds; other recognized raw formats are archived as copied, not converted. Turn compression off with `-z` or `PHOTO_COMPRESS_RAW=0`; it is also skipped with `-k`. Existing archives are unpacked before adding files and re-archived when compression is enabled.
+5. **Compress** — Camera raw folders are zipped separately by extension (for example, `NEF.zip`, `CR2.zip`, and `CR3.zip`), tested, and removed only after the archive succeeds. DNG files are not archived. NEF, CR2, and CR3 folders wait until conversion succeeds; other recognized raw formats are archived as copied, not converted. Turn compression off with `-z` or `PHOTO_COMPRESS_RAW=0`; it is also skipped with `-k`. Existing archives are unpacked before adding files and re-archived when compression is enabled.
 6. **Deduplicate** — A manifest prevents re-importing the same file (e.g. re-inserting a card or importing the camera's backup slot), and byte-identical files of the same type are dropped before filing, so they are not converted twice.
 
 Recognized camera raw extensions for archiving are `3FR`, `ARW`, `BAY`, `CAP`, `CR2`, `CR3`, `CRW`, `DCR`, `DCS`, `DRF`, `EIP`, `ERF`, `FFF`, `IIQ`, `K25`, `KDC`, `MEF`, `MOS`, `MRW`, `NEF`, `NRW`, `ORF`, `PEF`, `RAF`, `RAW`, `RWL`, `RW2`, `RWZ`, `SR2`, `SRF`, `SRW`, and `X3F`, regardless of case. Other extensions are copied without this archival step; DNG is always excluded.
 
 Do not modify raw files or folders while an import is archiving them.
 
-**RAW+JPEG shots:** when the camera records both `DSC_0001.NEF` and `DSC_0001.JPG` for the same picture, both are copied, to `NEF/` and `JPG/`, and renamed to matching camera-aware stems by default (e.g. `2026101710000050-Nikon-Z-8.NEF` and `.JPG`). The NEF is converted to DNG; the JPG is kept as-is, and JPEG-only shots get no DNG. CR2 files are likewise converted to DNG. The NEF and CR2 originals are archived by default.
+**RAW+JPEG shots:** when the camera records both `DSC_0001.NEF` and `DSC_0001.JPG` for the same picture, both are copied, to `NEF/` and `JPG/`, and renamed to matching camera-aware stems by default (e.g. `2026101710000050-Nikon-Z-8.NEF` and `.JPG`). The NEF is converted to DNG; the JPG is kept as-is, and JPEG-only shots get no DNG. CR2 and CR3 files are likewise converted to DNG. The NEF, CR2, and CR3 originals are archived by default.
 
 **Usage** (installed in `/usr/local/bin`):
 ```bash
@@ -272,6 +272,7 @@ phototools_import_photos.sh -e "My Event" -d /Volumes/alternate-archive -n
 ├── 20261017/
 │   ├── NEF.zip                    # Nikon raw files (or NEF/ when uncompressed)
 │   ├── CR2.zip                    # Canon raw files (or CR2/ when uncompressed)
+│   ├── CR3.zip                    # Canon raw files (or CR3/ when uncompressed)
 │   ├── JPG/                       # JPEGs, renamed the same way (a RAW+JPEG pair shares a name)
 │   │   └── 2026101720184537-Nikon-Z-8.JPG
 │   ├── MOV/                       # other types keep their camera names
@@ -300,7 +301,7 @@ export PHOTO_COPYRIGHT_OWNER="Photographer or Studio Name"
 
 These are the fields Lightroom shows as Copyright, Creator and Copyright Status. IPTC copyright and by-line are updated as well if the file already has IPTC data. The year comes from each photo's capture date, so a New Year's Eve shoot is split between the two years correctly.
 
-- Only DNGs are stamped. The NEF and CR2 originals stay byte-for-byte as they came off the card, and with `-k` (no DNGs) nothing is stamped.
+- Only DNGs are stamped. The NEF, CR2, and CR3 originals stay byte-for-byte as they came off the card, and with `-k` (no DNGs) nothing is stamped.
 - Only DNGs created by this import are stamped. DNGs imported earlier are left as they are.
 - Any copyright the camera wrote (Nikon's *Copyright information* setting) is replaced in the DNG by the `-c` owner.
 - If stamping fails, those raw files are not filed and a re-run retries them, just like a failed conversion.
@@ -317,13 +318,14 @@ These are the fields Lightroom shows as Copyright, Creator and Copyright Status.
 
 ### `workflow/phototools_rename_raw.sh` — Rename raw photos by capture time
 
-Renames NEF, JPG, and CR2 files (and matching `.xmp` sidecars) using the EXIF `DateTimeOriginal` and `SubSecTimeOriginal` tags. Timestamp names always contain at least two subsecond digits: missing values become `00`, and one-digit values are right-padded (for example, `3` becomes `30`). The EXIF `Make` and `Model` are appended by default, producing names such as `2026101720184537-Nikon-Z-8.NEF`; `-m` explicitly keeps camera naming enabled. Missing camera tags produce a warning and a timestamp-only name. Use `-e jpg` to rename JPGs for RAW+JPEG pairs, or `-e cr2` to rename Canon CR2 files.
+Renames NEF, JPG, CR2, and CR3 files (and matching `.xmp` sidecars) using the EXIF `DateTimeOriginal` and `SubSecTimeOriginal` tags. Timestamp names always contain at least two subsecond digits: missing values become `00`, and one-digit values are right-padded (for example, `3` becomes `30`). The EXIF `Make` and `Model` are appended by default, producing names such as `2026101720184537-Nikon-Z-8.NEF`; `-m` explicitly keeps camera naming enabled. Missing camera tags produce a warning and a timestamp-only name. Use `-e jpg` to rename JPGs for RAW+JPEG pairs, `-e cr2` to rename Canon CR2 files, or `-e cr3` to rename Canon CR3 files.
 
 ```
 DSC_0142.NEF -> 2026101720184500-Nikon-Z-8.NEF      (no subseconds; 00 is used)
 DSC_0143.NEF -> 2026101720184537-Nikon-Z-8.NEF      (camera naming is default)
 DSC_0143.JPG -> 2026101720184537-Nikon-Z-8.JPG      (with -e jpg)
 IMG_0143.CR2 -> 2026101720184537-Canon-EOS-5D.CR2 (with -e cr2)
+IMG_0143.CR3 -> 2026101720184537-Canon-EOS-R5.CR3 (with -e cr3)
 ```
 
 **Usage** (installed in `/usr/local/bin`):
@@ -336,7 +338,7 @@ phototools_rename_raw.sh [-n] [-r] [-m] [-v] [-e EXT] DIRECTORY
   -m       explicitly include the camera Make and Model (default: on)
   -v       verbose: show the metadata each file is named from and why files are
            skipped (default: off)
-  -e EXT   rename files with this extension instead of NEF, e.g. -e jpg or -e cr2
+  -e EXT   rename files with this extension instead of NEF, e.g. -e jpg, -e cr2 or -e cr3
            (matches upper and lower case; the extension's case is kept)
 ```
 
@@ -402,16 +404,16 @@ The tool requires Azure CLI and Python 3. Set `PHOTO_AZ_ACCOUNT` once in your sh
 
 ### `cloud/phototools_prune_raw.sh` — Archive or delete unneeded RAW files in Azure Blob Storage
 
-Saves storage cost by pruning raw files that are no longer needed. Its current matching rules are NEF-specific:
+Saves storage cost by pruning raw files that are no longer needed. Its matching rules apply to each of NEF, CR2, and CR3:
 
-1. Every `NEF.zip` blob is pruned.
-2. A `.nef` blob is pruned only if a non-empty `.dng` in the same container has the same name apart from the extension, ignoring case. The DNG must be in the same folder or in the `DNG/` folder beside `NEF/`. Unmatched NEFs are kept and counted.
+1. Every `NEF.zip`, `CR2.zip`, and `CR3.zip` blob is pruned.
+2. A `.nef`, `.cr2`, or `.cr3` blob is pruned only if a non-empty `.dng` in the same container has the same name apart from the extension, ignoring case. The DNG must be in the same folder or in the `DNG/` folder beside its `NEF/`, `CR2/`, or `CR3/` folder. Unmatched raw files are kept and counted.
 
-Matching is by name, so run this tool before renaming DNGs with `phototools_rename_dng.sh`. When using `-p`, choose a prefix that includes both the NEF and DNG folders; DNGs outside the prefix are not considered.
+Matching is by name, so run this tool before renaming DNGs with `phototools_rename_dng.sh`. When using `-p`, choose a prefix that includes both the raw (NEF, CR2, CR3) and DNG folders; DNGs outside the prefix are not considered.
 
 **Nothing is changed by default.** The tool lists what it found, then asks once whether to go ahead (it needs a terminal to ask on; without one it stops and changes nothing). Use `-y` to skip the question, or `-n` for a dry run that only reports. By default pruned blobs are moved to the **Archive** access tier (the cheapest tier, but reading a blob again takes hours and has a 180-day minimum charge); blobs already in the Archive tier are skipped. With `-D` they are deleted permanently instead.
 
-The report shows, for each container, each folder with the number of `NEF.zip` and `NEF` blobs to prune and their size, plus totals and the number of unmatched NEFs kept. Add `-l` to list planned and kept blob names.
+The report shows, for each container, each folder with the number of raw `.zip` archives and raw files (`RAW.zip` and `RAW` columns) to prune and their size, plus totals and the number of unmatched raw files kept. Add `-l` to list planned and kept blob names.
 
 **Access:** The same sign-in as `phototools_upload_azure.sh`: your `az login` identity, or a service principal with `-I sp` using the same options, environment variables and secret sources (see [Service principal setup](#service-principal-setup)). The identity needs the **Storage Blob Data Contributor** role, and listing all containers needs it at storage-account scope (use `-c` for container-scoped assignments).
 
@@ -945,7 +947,7 @@ To set a variable only for the current PowerShell window, use `$env:NAME = 'valu
 
 ### `phototools_import_photos.ps1` — Import and organize photos from an SD card
 
-Works like [`phototools_import_photos.sh`](#workflowimport_photossh--import-and-organize-photos-from-an-sd-card): copy and verify, rename NEFs/CR2s/JPGs to capture time, convert NEF and CR2 files to DNG, stamp the copyright, and archive raw folders by extension. The archive layout includes `NEF.zip`, `CR2.zip`, `JPG\`, `DNG\`, `prod\`, and other file-type folders.
+Works like [`phototools_import_photos.sh`](#workflowimport_photossh--import-and-organize-photos-from-an-sd-card): copy and verify, rename NEFs/CR2s/CR3s/JPGs to capture time, convert NEF, CR2 and CR3 files to DNG, stamp the copyright, and archive raw folders by extension. The archive layout includes `NEF.zip`, `CR2.zip`, `CR3.zip`, `JPG\`, `DNG\`, `prod\`, and other file-type folders.
 
 ```powershell
 phototools_import_photos.ps1 -EventName EVENT [options]
@@ -999,10 +1001,10 @@ phototools_rename_raw.ps1 [-DryRun] [-Recurse] [-Extension EXT] DIRECTORY
   -DryRun      show what would be renamed, change nothing        (bash: -n)
   -Recurse     recurse into subdirectories                       (bash: -r)
   -Extension   rename files with this extension instead of NEF,  (bash: -e)
-               e.g. -Extension jpg or cr2 (case-insensitive; original case is kept)
+               e.g. -Extension jpg, cr2 or cr3 (case-insensitive; original case is kept)
 ```
 
-Same naming rules as `phototools_rename_raw.sh`: `DSC_0143.NEF` becomes `2026101720184537.NEF`, `_1`, `_2`, … are added on clashes, `.xmp` sidecars are renamed with their photo, and files without a capture time are skipped. For Canon CR2 files, use `-Extension cr2`.
+Same naming rules as `phototools_rename_raw.sh`: `DSC_0143.NEF` becomes `2026101720184537.NEF`, `_1`, `_2`, … are added on clashes, `.xmp` sidecars are renamed with their photo, and files without a capture time are skipped. For Canon CR2 or CR3 files, use `-Extension cr2` or `-Extension cr3`.
 
 ### `phototools_rename_dng.ps1` — Rename DNG files by date, event, and serial
 
@@ -1058,7 +1060,7 @@ phototools_report_azure.ps1 -Account storageaccount -Detail $HOME\Desktop\storag
 
 ### `phototools_prune_raw.ps1` — Archive or delete unneeded RAW files in Azure Blob Storage
 
-Same rules and report as [`phototools_prune_raw.sh`](#cloudphototools_prune_rawsh--archive-or-delete-unneeded-raw-files-in-azure-blob-storage). The current matching rules prune NEF files with corresponding non-empty DNGs, plus NEF.zip archives. Nothing is changed by default: it lists what it found and asks once (it needs a console to ask on; without one use `-Yes`). Pruned blobs are moved to the Archive tier, or deleted permanently with `-Delete`. The identity needs the **Storage Blob Data Contributor** role.
+Same rules and report as [`phototools_prune_raw.sh`](#cloudphototools_prune_rawsh--archive-or-delete-unneeded-raw-files-in-azure-blob-storage). The matching rules prune NEF, CR2, and CR3 files with corresponding non-empty DNGs, plus NEF.zip, CR2.zip, and CR3.zip archives. Nothing is changed by default: it lists what it found and asks once (it needs a console to ask on; without one use `-Yes`). Pruned blobs are moved to the Archive tier, or deleted permanently with `-Delete`. The identity needs the **Storage Blob Data Contributor** role.
 
 ```powershell
 phototools_prune_raw.ps1 [-Account ACCOUNT] [-Container C[,C2 ...]] [-Prefix PREFIX] [-Delete] [-DryRun | -Yes] [-List]
