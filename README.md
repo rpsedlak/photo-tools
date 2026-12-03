@@ -78,9 +78,13 @@ The following table indicates which cameras are supported by these tools. Camera
 |---|---|---|---|
 |Nikon DSLR|NEF|Yes|Tools were specifically developed for this camera and is well tested.|
 |Nikon Z|NEF|Yes|Tools were specifically developed for this camera and is well tested.|
-|Cannon DSLR|CR2|Yes|Tested with sample CR2 files.|
-|Cannon DSLR|CR3|Yes|Tested with sample CR3 files.|
-|Cannon|CRW|Yes|Tested with sample CRW files.|
+|Canon DSLR|CR2|Yes|Tested with sample CR2 files.|
+|Canon DSLR|CR3|Yes|Tested with sample CR3 files.|
+|Canon|CRW|Yes|Tested with sample CRW files.|
+|Pentax 645z|DNG|Yes|Tested with personal files.|
+|Apple iPhone 12 Pro|DNG|Yes|Tested with sample DNG files.|
+|Ricoh GR III|DNG|Yes|Tested with sample DNG files.|
+|DJI Mavic 3 Pro|DNG|Yes|Tested with sample DNG files.|
 |Fujifilm|RAF|No|Will implement someday|
 |Nikon Coolpix|NRW|No|Will implement someday|
 |Olympus|ORF|No|Will implement someday|
@@ -257,9 +261,9 @@ prerequisites, and Azure authentication details.
 
 **Workflow:**
 1. **Copy** — Every file in the card's DCIM folder is copied (never moved; the card is left untouched) into folders by capture date and file type (`20261017/NEF/`, `20261017/CRW/`, `20261017/CR2/`, `20261017/CR3/`, `20261017/JPG/`, …), and each copy is verified. Each date folder also gets an empty `prod/` folder next to the raw and DNG folders; if `prod/` already exists it is left exactly as it is.
-2. **Rename** — Newly imported NEFs, CRWs, CR2s, CR3s, and JPGs are renamed to their capture time with `phototools_rename_raw.sh`, so they sort chronologically. Timestamp filenames always include subseconds: missing EXIF values become `00`, and one-digit values are right-padded to two digits. Their EXIF camera Make and Model are included by default; other types (MOV, …) keep their camera names.
-3. **Convert** — NEF, CRW, CR2, and CR3 files are converted with Adobe DNG Converter into the date folder's `DNG/`, using each raw file's date-time-camera filename stem. JPG files are not converted.
-4. **Copyright and photographer** — If a copyright owner is set (see [Copyright](#copyright)), each new DNG is stamped `© <year> <owner>`, with the year taken from that photo's capture date. If a photographer is set (see [Photographer](#photographer)), each new DNG gets the keyword `photographer=<name>`. Original raw files are never modified.
+2. **Rename** — Newly imported NEFs, CRWs, CR2s, CR3s, DNGs, and JPGs are renamed to their capture time with `phototools_rename_raw.sh`, so they sort chronologically. Timestamp filenames always include subseconds: missing EXIF values become `00`, and one-digit values are right-padded to two digits. Their EXIF camera Make and Model are included by default; other types (MOV, …) keep their camera names.
+3. **Convert** — NEF, CRW, CR2, and CR3 files are converted with Adobe DNG Converter into the date folder's `DNG/`, using each raw file's date-time-camera filename stem. JPG files are not converted. DNG files imported from the card need no conversion: they are renamed like the other raws (e.g. `20261017/DNG/2026101720184537-Nikon-Z-8.DNG`), tagged, and filed in `DNG/`.
+4. **Copyright and photographer** — If a copyright owner is set (see [Copyright](#copyright)), each new DNG (converted or imported) is stamped `© <year> <owner>`, with the year taken from that photo's capture date. If a photographer is set (see [Photographer](#photographer)), each new DNG gets the keyword `photographer=<name>`. Original raw files are never modified.
 5. **Compress** — Camera raw folders are zipped separately by extension (for example, `NEF.zip`, `CRW.zip`, `CR2.zip`, and `CR3.zip`), tested, and removed only after the archive succeeds. DNG files are not archived. NEF, CRW, CR2, and CR3 folders wait until conversion succeeds; other recognized raw formats are archived as copied, not converted. Turn compression off with `-z` or `PHOTO_COMPRESS_RAW=0`; it is also skipped with `-k`. Existing archives are unpacked before adding files and re-archived when compression is enabled.
 6. **Deduplicate** — A manifest prevents re-importing the same file (e.g. re-inserting a card or importing the camera's backup slot), and byte-identical files of the same type are dropped before filing, so they are not converted twice.
 
@@ -371,8 +375,8 @@ export PHOTO_COPYRIGHT_OWNER="Photographer or Studio Name"
 
 These are the fields Lightroom shows as Copyright, Creator and Copyright Status. IPTC copyright and by-line are updated as well if the file already has IPTC data. The year comes from each photo's capture date, so a New Year's Eve shoot is split between the two years correctly.
 
-- Only DNGs are stamped. The NEF, CRW, CR2, and CR3 originals stay byte-for-byte as they came off the card, and with `-k` (no DNGs) nothing is stamped.
-- Only DNGs created by this import are stamped. DNGs imported earlier are left as they are.
+- Only DNGs are stamped, including DNG files imported directly from the card. The NEF, CRW, CR2, and CR3 originals stay byte-for-byte as they came off the card, and with `-k` (no conversion) nothing is stamped.
+- Only DNGs created or imported by this import are stamped. DNGs imported earlier are left as they are.
 - Any copyright the camera wrote (Nikon's *Copyright information* setting) is replaced in the DNG by the `-c` owner.
 - If stamping fails, those raw files are not filed and a re-run retries them, just like a failed conversion.
 
@@ -1030,7 +1034,7 @@ To set a variable only for the current PowerShell window, use `$env:NAME = 'valu
 
 ### `phototools_import_photos.ps1` — Import and organize photos from an SD card
 
-Works like [`phototools_import_photos.sh`](#workflowimport_photossh--import-and-organize-photos-from-an-sd-card): copy and verify, rename NEFs/CRWs/CR2s/CR3s/JPGs to capture time, convert NEF, CRW, CR2 and CR3 files to DNG, stamp the copyright, and archive raw folders by extension. The archive layout includes `NEF.zip`, `CRW.zip`, `CR2.zip`, `CR3.zip`, `JPG\`, `DNG\`, `prod\`, and other file-type folders.
+Works like [`phototools_import_photos.sh`](#workflowimport_photossh--import-and-organize-photos-from-an-sd-card): copy and verify, rename NEFs/CRWs/CR2s/CR3s/DNGs/JPGs to capture time, convert NEF, CRW, CR2 and CR3 files to DNG (imported DNGs are renamed and stamped, not converted), stamp the copyright, and archive raw folders by extension. The archive layout includes `NEF.zip`, `CRW.zip`, `CR2.zip`, `CR3.zip`, `JPG\`, `DNG\`, `prod\`, and other file-type folders.
 
 ```powershell
 phototools_import_photos.ps1 -EventName EVENT [options]

@@ -127,7 +127,9 @@ class ImportCr2ConversionTest(unittest.TestCase):
         self.assertEqual(list(self.contents("ARW").values()), [b"sony one"])
         self.assertEqual((day / "ARW" / "keep.DnG").read_bytes(), b"sony one")
         self.assertTrue((day / "ARW" / "link.ARW").is_symlink())
-        self.assertEqual((day / "DNG" / "image.dNg").read_bytes(), b"original dng")
+        self.assertEqual(
+            (day / "DNG" / "2026101710184512-Canon-EOS-5D.dNg").read_bytes(), b"original dng")
+        self.assertFalse((day / "DNG" / "image.dNg").exists())
         self.assertEqual(len(list((day / "DNG").glob("*.dng"))), 1)
         # -z restores previous ZIPs for duplicate checks, while leaving them intact.
         (day / "ARW" / "link.ARW").unlink()
@@ -354,6 +356,42 @@ class ImportCr2ConversionTest(unittest.TestCase):
         self.env.pop("PHOTO_PHOTOGRAPHER", None)
         self.env.pop("PHOTO_COPYRIGHT_OWNER", None)
         self.assertEqual(self.stamp_log(), "")
+
+    def test_imported_dng_is_renamed_like_other_raws_and_tagged(self):
+        (self.dcim / "IMG_0001.CR2").unlink()
+        (self.dcim / "image.DNG").write_bytes(b"original dng")
+        text = self.stamp_log("-c", "Studio", "-p", "Jane Doe")
+        dng = self.destination / "20261017" / "DNG"
+        self.assertEqual(
+            [p.name for p in dng.iterdir()], ["2026101710184512-Canon-EOS-5D.DNG"])
+        self.assertFalse((dng / ".incoming").exists())
+        self.assertIn("-MWG:Keywords+=photographer=Jane Doe", text)
+        self.assertIn("-MWG:Creator=Studio", text)
+        self.assertIn("-MWG:Copyright=\u00a9 2026 Studio", text)
+        self.assertIn(str(dng / ".incoming" / "2026101710184512-Canon-EOS-5D.DNG"), text)
+
+    def test_imported_dng_is_not_tagged_or_converted_with_k(self):
+        (self.dcim / "IMG_0001.CR2").unlink()
+        (self.dcim / "image.dng").write_bytes(b"original dng")
+        text = self.stamp_log("-k", "-c", "Studio", "-p", "Jane Doe")
+        self.assertEqual(text, "")
+        self.assertTrue(
+            (self.destination / "20261017" / "DNG" / "2026101710184512-Canon-EOS-5D.dng").exists())
+
+    def test_imported_dng_duplicate_is_dropped_and_resume_files_it(self):
+        (self.dcim / "IMG_0001.CR2").unlink()
+        (self.dcim / "image.dng").write_bytes(b"original dng")
+        self.run_import()
+        (self.dcim / "copy.dng").write_bytes(b"original dng")
+        self.run_import("-F")
+        dng = self.destination / "20261017" / "DNG"
+        self.assertEqual(len(list(dng.glob("*.dng"))), 1)
+        pending = dng / ".incoming"
+        pending.mkdir()
+        (pending / "left.dng").write_bytes(b"left over")
+        self.run_import()
+        self.assertEqual(len(list(dng.glob("*.dng"))), 2)
+        self.assertFalse(pending.exists())
 
     def test_k_restores_archive_but_does_not_compress(self):
         self.run_import()

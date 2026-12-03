@@ -12,6 +12,7 @@ phototools_import_photos.ps1 imports photos from one SD card in five steps:
                                        \CR2\
                                        \CR3\
                                        \CRW\
+                                       \DNG\
                                        \JPG\
                                        \MOV\
                  <destination>\20261018\NEF\ ...
@@ -21,20 +22,24 @@ phototools_import_photos.ps1 imports photos from one SD card in five steps:
              (left as-is if it already exists).
              RAW+JPEG shots (DSC_0001.NEF + DSC_0001.JPG) are both copied,
              each to its own extension folder.
-  2. RENAME  The newly imported NEFs, CR2s, CR3s, CRWs, and JPGs are renamed to their capture
+  2. RENAME  The newly imported NEFs, CR2s, CR3s, CRWs, DNGs, and JPGs are renamed to their capture
              time, YYYYMMDDHHMMSS<subsec>.NEF / .JPG, by phototools_rename_raw.ps1 (same
              folder as this script), so they sort by time and the two files
              of a RAW+JPEG shot share a name:
                  20261017\NEF\2026101720184537.NEF
+                 20261017\DNG\2026101720184537.DNG   (imported DNGs)
                  20261017\JPG\2026101720184537.JPG
              Other types (MOV, ...) keep their camera names.
   3. DNG     NEF, CR2, CR3 and CRW files are converted with Adobe DNG Converter into the
              date folder's DNG\, named <YYYYMMDD>-<event>-<nnnnn>.dng in
-             capture order. JPG files are not converted.
+             capture order. JPG files are not converted. DNG files imported
+             from the card need no conversion: they are renamed, tagged and
+             filed in DNG\.
   4. COPYRIGHT AND PHOTOGRAPHER
              With an owner set (-CopyrightOwner, or PHOTO_COPYRIGHT_OWNER),
-             each new DNG gets "(c) <year> <owner>" (with the (c) sign) as its
-             copyright, with <year> taken from that photo's capture date.
+             each new DNG (converted or imported) gets "(c) <year> <owner>"
+             (with the (c) sign) as its copyright, with <year> taken from that
+             photo's capture date.
              With a photographer set (-Photographer, or PHOTO_PHOTOGRAPHER),
              each new DNG gets the keyword "photographer=<photographer>" (XMP
              subject, and IPTC keywords if present); existing keywords are kept.
@@ -946,13 +951,92 @@ function Invoke-JpgStep {   # rename new JPGs to capture time and file them in J
     Remove-EmptyDir $inc
 }
 
+# Write copyright/photographer to the DNGs listed in $RightsArgs (exiftool -@ argument-file lines).
+function Write-DngRights {   # returns $true when exiftool succeeded (or had nothing to do)
+    param([string]$Day, $RightsArgs, [int]$Count)
+    if ($Count -le 0) { return $true }
+    $who = if ($CopyrightOwner) { $CopyrightOwner } else { "photographer=$Photographer" }
+    Write-Line "${Day}: writing copyright/photographer ($who)..."
+    $common = @('-q', '-q', '-m', '-overwrite_original')
+    if ($CopyrightOwner) { $common += @("-MWG:Creator=$CopyrightOwner", '-XMP-xmpRights:Marked=True') }
+    if ($Photographer) { $common += "-MWG:Keywords+=photographer=$Photographer" }
+    # -echo3 prints one line as each file is finished, for the status line.
+    $common += @('-echo3', '.')
+    $state = @{ N = 0 }
+    Invoke-ExifTool $RightsArgs.ToArray() $common | ForEach-Object {
+        $state.N++
+        Show-Status (Get-IntDiv ($state.N * 100) $Count) "          writing copyright... $($state.N)/$Count"
+    }
+    $ok = ($script:ExifExit -eq 0)
+    Clear-Status
+    if (-not $ok) { Write-Err "FAIL  could not write copyright/photographer to $Day's DNGs (re-run to retry)" }
+    return $ok
+}
+
+function Invoke-DngStep {   # rename imported DNGs to capture time, tag them, and file them in DNG\
+    param([string]$Day)
+    $dd = [IO.Path]::Combine($script:DestRoot, $Day, 'DNG')
+    $inc = Join-Path $dd '.incoming'
+    try { Assert-SafeRawPath $script:DestRoot $inc }
+    catch {
+        Write-Err "FAIL  unsafe incoming directory $inc"
+        $script:Failed++
+        return
+    }
+    $dngs = @(Get-IncomingFiles $inc 'dng')
+    if ($dngs.Count -eq 0) { Remove-EmptyDir $inc; return }
+
+    Write-Line ''
+    Write-Line "${Day}: renaming $($dngs.Count) DNG file(s) to capture time..."
+    Invoke-Rename $inc $dngs.Count 'dng'
+    $dngs = @(Get-IncomingFiles $inc 'dng')        # sorted = capture order after renaming
+
+    # Copyright and photographer keyword go in before filing, so a failure leaves the DNGs to retry.
+    if (-not $SkipDng -and ($CopyrightOwner -or $Photographer)) {
+        $dates = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::Ordinal)
+        $dateArgs = @('-q', '-q', '-m', '-f', '-ext', 'dng', '-d', '%Y%m%d', '-p', ('$FileName' + "`t" + '$DateTimeOriginal'), $inc)
+        foreach ($line in @(Invoke-ExifTool $dateArgs)) {
+            $p = ([string]$line).Split("`t")
+            if ($p.Count -ge 2 -and $p[0]) { $dates[$p[0]] = $p[1] }
+        }
+        $rightsArgs = New-Object 'System.Collections.Generic.List[string]'
+        foreach ($f in $dngs) {
+            $dt = ''
+            $base = [IO.Path]::GetFileName($f)
+            if ($dates.ContainsKey($base)) { $dt = $dates[$base] }
+            if (-not (Test-Ymd $dt)) { $dt = $Day }
+            if ($rightsArgs.Count -gt 0) { $rightsArgs.Add('-execute') }
+            if ($CopyrightOwner) {
+                $rightsArgs.Add('-MWG:Copyright=' + $copySign + ' ' + $dt.Substring(0, 4) + ' ' + $CopyrightOwner)
+            }
+            $rightsArgs.Add($f)
+        }
+        if (-not (Write-DngRights $Day $rightsArgs $dngs.Count)) {
+            $script:ConvFailed += $dngs.Count
+            return
+        }
+    }
+
+    $names = Get-FolderNames $dd
+    foreach ($f in $dngs) {
+        if (Test-Duplicate $f $dd $names) {
+            Write-Line "          duplicate of an existing photo, skipped: $([IO.Path]::GetFileName($f))"
+            [IO.File]::Delete($f)
+            $script:Dupes++
+        } else {
+            $null = Move-ToFinal $f $dd $names
+        }
+    }
+    Remove-EmptyDir $inc
+}
+
 function Invoke-DateStep {  # rename, drop duplicates, convert, write copyright, file
     param([string]$Day, [string]$RawType = 'NEF')
     $rawExt = $RawType.ToLowerInvariant()
     $nd = [IO.Path]::Combine($script:DestRoot, $Day, $RawType)
     $inc = Join-Path $nd '.incoming'
     $dd = [IO.Path]::Combine($script:DestRoot, $Day, 'DNG')
-    $din = Join-Path $dd '.incoming'
+    $din = Join-Path $dd '.converting'
     $eventFile = Join-Path $inc '.event'
     try {
         Assert-SafeRawPath $script:DestRoot $inc
@@ -1066,23 +1150,7 @@ function Invoke-DateStep {  # rename, drop duplicates, convert, write copyright,
                     break   # on a case-insensitive disk .dng and .DNG are the same file
                 }
             }
-            if ($rightsCount -gt 0) {
-                $who = if ($CopyrightOwner) { $CopyrightOwner } else { "photographer=$Photographer" }
-                Write-Line "${Day}: writing copyright/photographer ($who)..."
-                $common = @('-q', '-q', '-m', '-overwrite_original')
-                if ($CopyrightOwner) { $common += @("-MWG:Creator=$CopyrightOwner", '-XMP-xmpRights:Marked=True') }
-                if ($Photographer) { $common += "-MWG:Keywords+=photographer=$Photographer" }
-                # -echo3 prints one line as each file is finished, for the status line.
-                $common += @('-echo3', '.')
-                $state = @{ N = 0 }
-                Invoke-ExifTool $rightsArgs.ToArray() $common | ForEach-Object {
-                    $state.N++
-                    Show-Status (Get-IntDiv ($state.N * 100) $rightsCount) "          writing copyright... $($state.N)/$rightsCount"
-                }
-                if ($script:ExifExit -ne 0) { $rightsOk = $false }
-                Clear-Status
-            }
-            if (-not $rightsOk) { Write-Err "FAIL  could not write copyright/photographer to $Day's DNGs (re-run to retry)" }
+            if (-not (Write-DngRights $Day $rightsArgs $rightsCount)) { $rightsOk = $false }
         }
 
         $curPrefix = ''
@@ -1294,11 +1362,11 @@ try {
     }
     Clear-Status
 
-    # NEFs, CR2s, CR3s, CRWs, and JPGs left in .incoming by an interrupted run are finished too.
+    # NEFs, CR2s, CR3s, CRWs, DNGs, and JPGs left in .incoming by an interrupted run are finished too.
     $leftover = 0
     $dateDirs = @([IO.Directory]::GetDirectories($DestRoot) | Where-Object { Test-Ymd ([IO.Path]::GetFileName($_)) })
     [Array]::Sort($dateDirs, [StringComparer]::Ordinal)
-    foreach ($t in @('NEF', 'CR2', 'CR3', 'CRW', 'JPG')) {
+    foreach ($t in @('NEF', 'CR2', 'CR3', 'CRW', 'DNG', 'JPG')) {
         foreach ($dayDir in $dateDirs) {
             $incDir = [IO.Path]::Combine($dayDir, $t, '.incoming')
             try { Assert-SafeRawPath $script:DestRoot $incDir }
@@ -1356,7 +1424,7 @@ try {
             if (-not [IO.Directory]::Exists([IO.Path]::Combine($DestRoot, $day, 'prod'))) { Write-Line "WOULD CREATE  $day/prod/" }
         }
         Write-Line ''
-        Write-Line 'Dry run complete - nothing was changed. NEFs, CR2s, CR3s, CRWs, and JPGs would then be renamed to capture time'
+        Write-Line 'Dry run complete - nothing was changed. NEFs, CR2s, CR3s, CRWs, DNGs, and JPGs would then be renamed to capture time'
         if (-not $SkipDng) { Write-Line "and the NEFs, CR2s, CR3s and CRWs converted to <date>/DNG/<YYYYMMDD>-$EventSlug-<nnnnn>.dng" }
         if (-not $SkipDng -and $CompressNef) { Write-Line "and recognized raw folders zipped by type (except DNG)" }
         $script:Finished = $true
@@ -1411,12 +1479,12 @@ try {
         Show-Status $p "Copying $i/$($todo.Count) ($p%)  $(Format-SizeH $doneBytes) of $(Format-SizeH $totalBytes)  $(Get-Timing $t0 $doneBytes $totalBytes)  $name"
         $doneBytes += $item.Size
         $dayDir = Join-Path $DestRoot $d
-        if ($ext -in @('NEF', 'CR2', 'CR3', 'CRW', 'JPG')) {
-            $dir = [IO.Path]::Combine($dayDir, $ext, '.incoming')   # new raw files/JPGs wait until renamed (+ converted)
+        if ($ext -in @('NEF', 'CR2', 'CR3', 'CRW', 'DNG', 'JPG')) {
+            $dir = [IO.Path]::Combine($dayDir, $ext, '.incoming')   # new raw files/DNGs/JPGs wait until renamed (+ converted)
         } else {
             $dir = Join-Path $dayDir $ext
         }
-        if ($ext -in $RawExtensions -or $ext -eq 'JPG') {
+        if ($ext -in $RawExtensions -or $ext -in @('DNG', 'JPG')) {
             try { Assert-SafeRawPath $script:DestRoot $dir }
             catch {
                 Write-Err "FAIL  unsafe raw directory $dir"
@@ -1536,6 +1604,7 @@ try {
     # ---------- 3 + 4 + 5. per date folder: rename, drop duplicates, convert, file, compress ----------
     foreach ($day in $dates) {
         Invoke-JpgStep $day
+        Invoke-DngStep $day
         Invoke-DateStep $day 'NEF'
         Invoke-DateStep $day 'CR2'
         Invoke-DateStep $day 'CR3'

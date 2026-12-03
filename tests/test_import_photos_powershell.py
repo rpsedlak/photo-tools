@@ -22,6 +22,8 @@ $errors = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseFile($env:IMPORT_SCRIPT, [ref]$tokens, [ref]$errors)
 $function = $ast.Find({{ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq '{function_name}' }}, $true)
 . ([scriptblock]::Create($function.Extent.Text))
+$rights = $ast.Find({{ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Write-DngRights' }}, $true)
+. ([scriptblock]::Create($rights.Extent.Text))
 {body}
 """
         env = os.environ.copy()
@@ -759,11 +761,89 @@ Invoke-DateStep '20261017' $env:RAW_TYPE
     def test_date_step_converts_crw_to_dng(self):
         self.assert_date_step_converts_to_dng("CRW")
 
+    def run_dng_step(self, owner, photographer, skip_dng="$false"):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            incoming = root / "20261017" / "DNG" / ".incoming"
+            incoming.mkdir(parents=True)
+            dng = incoming / "2026101710184512-Canon-EOS-5D.DNG"
+            dng.write_bytes(b"dng")
+            result = self.run_function(
+                "Invoke-DngStep",
+                r"""
+function Get-IncomingFiles {
+    param([string]$Dir, [string]$Ext)
+    @(Get-ChildItem -LiteralPath $Dir -File | Where-Object {
+        $_.Extension -ieq ".$Ext" -and -not $_.Name.StartsWith('.')
+    } | ForEach-Object FullName)
+}
+function Assert-SafeRawPath { param([string]$Root, [string]$Path) }
+function Remove-EmptyDir { param([string]$Path) }
+function Write-Line { param([string]$Text) }
+function Write-Err { param([string]$Text) }
+function Invoke-Rename { param([string]$Inc, [int]$Total, [string]$Ext) $script:RenameExt = $Ext }
+function Get-FolderNames { param([string]$Dir) New-Object 'System.Collections.Generic.List[string]' }
+function Test-Duplicate { param($File, $Dir, $Names, $AdditionalFiles) $false }
+function Get-IntDiv { param($A, $B) 0 }
+function Show-Status { param($Percent, $Text) }
+function Clear-Status {}
+function Test-Ymd { param([string]$Text) $Text -match '^[0-9]{8}$' }
+function Test-PathExists { param([string]$Path) [IO.File]::Exists($Path) -or [IO.Directory]::Exists($Path) }
+function Invoke-ExifTool {
+    param([string[]]$ToolArgs, [string[]]$CommonArgs)
+    $script:ExifExit = 0
+    if ($CommonArgs -contains '-overwrite_original') {
+        $script:Rights = ($ToolArgs | ForEach-Object { if ($_ -like '*.DNG') { '<dng>' } else { $_ } }) -join '|'
+        $script:Common = $CommonArgs -join '|'
+        return
+    }
+    "$([IO.Path]::GetFileName($env:RAW_PATH))`\t20261017"
+}
+function Move-ToFinal {
+    param([string]$Src, [string]$FinalDir, $Names)
+    [IO.File]::Move($Src, (Join-Path $FinalDir ([IO.Path]::GetFileName($Src))))
+    $true
+}
+$script:DestRoot = $env:DEST_ROOT
+$script:ExifExit = 0
+$script:ConvFailed = 0
+$script:Failed = 0
+$script:Dupes = 0
+$script:Rights = ''
+$script:Common = ''
+$copySign = [string][char]0xA9
+$SkipDng = SKIP_DNG
+$CopyrightOwner = $env:TEST_OWNER
+$Photographer = $env:TEST_PHOTOGRAPHER
+Invoke-DngStep '20261017'
+@($script:RenameExt, $script:Rights, $script:Common,
+  [IO.File]::Exists((Join-Path $env:DEST_ROOT '20261017/DNG/2026101710184512-Canon-EOS-5D.DNG'))) |
+  ConvertTo-Json -Compress
+""".replace("SKIP_DNG", skip_dng),
+                {"DEST_ROOT": str(root), "RAW_PATH": str(dng),
+                 "TEST_OWNER": owner, "TEST_PHOTOGRAPHER": photographer},
+            )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def test_dng_step_renames_tags_and_files_imported_dng(self):
+        ext, rights, common, filed = self.run_dng_step("Studio", "Jane Doe")
+        self.assertEqual(ext, "dng")
+        self.assertRegex(rights, "^-MWG:Copyright=. 2026 Studio\\|<dng>$")
+        self.assertIn("-MWG:Keywords+=photographer=Jane Doe", common)
+        self.assertIn("-MWG:Creator=Studio", common)
+        self.assertTrue(filed)
+
+    def test_dng_step_with_skip_dng_only_renames_and_files(self):
+        ext, rights, common, filed = self.run_dng_step("Studio", "Jane Doe", "$true")
+        self.assertEqual((ext, rights, common, filed), ("dng", "", "", True))
+
     def test_crw_is_full_pipeline_and_still_generic_raw(self):
         script = (Path(__file__).resolve().parents[1] / "workflow/phototools_import_photos.ps1").read_text()
         self.assertIn("'CR3', 'CRW', 'DCR'", script)
         self.assertEqual(script.count("'CR2', 'CR3', 'CRW'"), 8)
         self.assertIn("Invoke-DateStep $day 'CRW'", script)
+        self.assertIn("Invoke-DngStep $day", script)
 
 
 if __name__ == "__main__":
