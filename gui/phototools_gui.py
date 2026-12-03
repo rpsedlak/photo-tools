@@ -84,14 +84,14 @@ def _require(value, what):
     return value
 
 
-def build_import_command(dest, event, *, owner="", photographer="", source="", date="", dry_run=False,
+def build_import_command(dest, event, *, owner="", photographer=None, source="", date="", dry_run=False,
                          eject=False, skip_dng=False, no_zip=False, verify=False,
                          force=False, verbose=False, script=None):
     cmd = ["bash", script or find_script("phototools_import_photos.sh"),
            "-e", _require(event, "Event name"), "-d", _require(dest, "Destination")]
     if owner.strip():
         cmd += ["-c", owner.strip()]
-    if photographer.strip():
+    if photographer is not None:
         cmd += ["-p", photographer.strip()]
     if source.strip():
         cmd += ["-s", source.strip()]
