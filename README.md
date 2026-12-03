@@ -81,6 +81,10 @@ The following table indicates which cameras are supported by these tools. Camera
 |Cannon DSLR|CR2|Yes|Tested with sample CR2 files.|
 |Cannon DSLR|CR3|Yes|Tested with sample CR3 files.|
 |Cannon|CRW|Yes|Tested with sample CRW files.|
+|Pentax 645z|DNG|Yes|Tested with personal files.|
+|Apple iPhone 12 Pro|DNG|Yes|Tested with sample DNG files.|
+|Ricoh GR III|DNG|Yes|Tested with sample DNG files.|
+|DJI Mavic 3 Pro|DNG|Yes|Tested with sample DNG files.|
 |Fujifilm|RAF|No|Will implement someday|
 |Nikon Coolpix|NRW|No|Will implement someday|
 |Olympus|ORF|No|Will implement someday|
