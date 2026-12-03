@@ -78,9 +78,9 @@ The following table indicates which cameras are supported by these tools. Camera
 |---|---|---|---|
 |Nikon DSLR|NEF|Yes|Tools were specifically developed for this camera and is well tested.|
 |Nikon Z|NEF|Yes|Tools were specifically developed for this camera and is well tested.|
-|Cannon DSLR|CR2|Yes|Tested with sample CR2 files.|
-|Cannon DSLR|CR3|Yes|Tested with sample CR3 files.|
-|Cannon|CRW|Yes|Tested with sample CRW files.|
+|Canon DSLR|CR2|Yes|Tested with sample CR2 files.|
+|Canon DSLR|CR3|Yes|Tested with sample CR3 files.|
+|Canon|CRW|Yes|Tested with sample CRW files.|
 |Pentax 645z|DNG|Yes|Tested with personal files.|
 |Apple iPhone 12 Pro|DNG|Yes|Tested with sample DNG files.|
 |Ricoh GR III|DNG|Yes|Tested with sample DNG files.|
