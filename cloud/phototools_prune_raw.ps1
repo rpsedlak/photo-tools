@@ -1,16 +1,16 @@
 <#
 .SYNOPSIS
-Archive (or remove) NEF, CRW, CR2 and CR3 files in an Azure Blob account that are no longer needed, to save storage costs.
+Archive (or remove) NEF, CRW, CR2, CR3 and RAF files in an Azure Blob account that are no longer needed, to save storage costs.
 
 .DESCRIPTION
 phototools_prune_raw.ps1 - the Windows PowerShell version of phototools_prune_raw.sh.
 Runs on Windows PowerShell 5.1 and PowerShell 7+.
 
-  RULES    Applied to each of NEF, CRW, CR2 and CR3:
-           1. Every NEF.zip, CRW.zip, CR2.zip or CR3.zip blob (a name ending in that) is pruned.
-           2. A .nef, .crw, .cr2 or .cr3 blob is pruned only when a non-empty matching
-              .dng is in the same folder or the DNG/ folder beside its NEF/, CRW/, CR2/
-              or CR3/ folder, ignoring case.
+  RULES    Applied to each of NEF, CRW, CR2, CR3 and RAF:
+           1. Every NEF.zip, CRW.zip, CR2.zip, CR3.zip or RAF.zip blob (a name ending in that) is pruned.
+           2. A .nef, .crw, .cr2, .cr3 or .raf blob is pruned only when a non-empty matching
+              .dng is in the same folder or the DNG/ folder beside its NEF/, CRW/, CR2/,
+              CR3/ or RAF/ folder, ignoring case.
   SAFETY   Nothing is changed by default. The tool shows what it found, then
            asks once before acting (it needs a console to ask on). Use -Yes to
            skip the question, or -DryRun to only report.
@@ -38,7 +38,7 @@ Name of the Azure storage account (default: $env:PHOTO_AZ_ACCOUNT).
 Only this container; give several separated by commas (default: all containers).
 
 .PARAMETER Prefix
-Only blobs whose name starts with this prefix; include the raw (NEF, CRW, CR2, CR3) and DNG folders.
+Only blobs whose name starts with this prefix; include the raw (NEF, CRW, CR2, CR3, RAF) and DNG folders.
 
 .PARAMETER Delete
 Delete permanently instead of archiving (archiving is the default).
@@ -269,7 +269,7 @@ function Invoke-AzParallel {
 }
 
 # ---------- prune rules -------------------------------------------------------
-$RawTypes = @('nef', 'crw', 'cr2', 'cr3')
+$RawTypes = @('nef', 'crw', 'cr2', 'cr3', 'raf')
 function Get-Classification {   # returns the pruned blobs, the already archived count and the unmatched raw file names
     param($Blobs, [bool]$ArchiveMode)
     $dngs = New-Object 'System.Collections.Generic.HashSet[string]'

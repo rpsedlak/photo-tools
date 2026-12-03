@@ -56,6 +56,10 @@ class ImportCr2ConversionTest(unittest.TestCase):
             "#!/usr/bin/env python3\n"
             "import os, pathlib, sys\n"
             "args = sys.argv[1:]\n"
+            "log = os.environ.get('EXIFTOOL_LOG')\n"
+            "if log and '-common_args' in args:\n"
+            " open(log, 'a').write(' '.join(args) + '\\n' + "
+            "pathlib.Path(args[args.index('-@') + 1]).read_text() + '--\\n')\n"
             "ext = next((args[i + 1].lower().lstrip('.') for i, a in enumerate(args[:-1]) "
             "if a == '-ext'), None)\n"
             "if '-@' in args:\n"
@@ -123,7 +127,9 @@ class ImportCr2ConversionTest(unittest.TestCase):
         self.assertEqual(list(self.contents("ARW").values()), [b"sony one"])
         self.assertEqual((day / "ARW" / "keep.DnG").read_bytes(), b"sony one")
         self.assertTrue((day / "ARW" / "link.ARW").is_symlink())
-        self.assertEqual((day / "DNG" / "image.dNg").read_bytes(), b"original dng")
+        self.assertEqual(
+            (day / "DNG" / "2026101710184512-Canon-EOS-5D.dNg").read_bytes(), b"original dng")
+        self.assertFalse((day / "DNG" / "image.dNg").exists())
         self.assertEqual(len(list((day / "DNG").glob("*.dng"))), 1)
         # -z restores previous ZIPs for duplicate checks, while leaving them intact.
         (day / "ARW" / "link.ARW").unlink()
@@ -158,37 +164,37 @@ class ImportCr2ConversionTest(unittest.TestCase):
         self.run_import()
         self.assertFalse(self.archive("CR2").exists())
         self.env["PHOTO_COMPRESS_RAW"] = "1"
-        (self.dcim / "extra.RAF").write_bytes(b"raf")
+        (self.dcim / "extra.ORF").write_bytes(b"orf")
         self.run_import()
         self.assertTrue(self.archive("CR2").exists())
-        self.assertTrue(self.archive("RAF").exists())
+        self.assertTrue(self.archive("ORF").exists())
 
     def test_existing_archive_collision_is_merged_without_overwrite(self):
-        (self.dcim / "old.raf").write_bytes(b"archived")
+        (self.dcim / "old.orf").write_bytes(b"archived")
         (self.dcim / "photo.nef").write_bytes(b"nef")
         self.run_import()
         self.assertEqual(list(self.contents("NEF").values()), [b"nef"])
-        raw = self.archive("RAF").parent / "RAF"
+        raw = self.archive("ORF").parent / "ORF"
         raw.mkdir()
-        (raw / "old.raf").write_bytes(b"local")
-        (self.dcim / "new.raf").write_bytes(b"new")
+        (raw / "old.orf").write_bytes(b"local")
+        (self.dcim / "new.orf").write_bytes(b"new")
         self.run_import()
-        self.assertEqual(set(self.contents("RAF").values()), {b"archived", b"local", b"new"})
+        self.assertEqual(set(self.contents("ORF").values()), {b"archived", b"local", b"new"})
 
     def test_zip_failure_keeps_files_and_previous_archive(self):
-        (self.dcim / "old.raf").write_bytes(b"original")
+        (self.dcim / "old.orf").write_bytes(b"original")
         self.run_import()
-        archive = self.archive("RAF")
+        archive = self.archive("ORF")
         before = archive.read_bytes()
-        (self.dcim / "new.raf").write_bytes(b"new")
+        (self.dcim / "new.orf").write_bytes(b"new")
         fake_zip = Path(self.env["DNG_CONVERTER"]).parent / "zip"
         fake_zip.write_text("#!/bin/sh\nexit 1\n")
         fake_zip.chmod(0o755)
         self.run_import(expected=2)
         self.assertEqual(archive.read_bytes(), before)
-        raw = archive.parent / "RAF"
-        self.assertEqual((raw / "old.raf").read_bytes(), b"original")
-        self.assertEqual((raw / "new.raf").read_bytes(), b"new")
+        raw = archive.parent / "ORF"
+        self.assertEqual((raw / "old.orf").read_bytes(), b"original")
+        self.assertEqual((raw / "new.orf").read_bytes(), b"new")
 
     def test_archive_symlink_is_not_followed(self):
         archive = self.archive("CR2")
@@ -202,15 +208,15 @@ class ImportCr2ConversionTest(unittest.TestCase):
 
     def test_date_symlink_does_not_modify_external_directory(self):
         external = self.card.parent / "outside"
-        (external / "RAF").mkdir(parents=True)
-        original = external / "RAF" / "existing.raf"
+        (external / "ORF").mkdir(parents=True)
+        original = external / "ORF" / "existing.orf"
         original.write_bytes(b"outside")
         (self.destination / "20261017").symlink_to(external, target_is_directory=True)
-        (self.dcim / "new.raf").write_bytes(b"new")
+        (self.dcim / "new.orf").write_bytes(b"new")
         self.run_import(expected=2)
         self.assertEqual(original.read_bytes(), b"outside")
-        self.assertEqual(sorted(p.name for p in external.iterdir()), ["RAF"])
-        self.assertEqual(sorted(p.name for p in (external / "RAF").iterdir()), ["existing.raf"])
+        self.assertEqual(sorted(p.name for p in external.iterdir()), ["ORF"])
+        self.assertEqual(sorted(p.name for p in (external / "ORF").iterdir()), ["existing.orf"])
 
     def test_raw_incoming_symlinks_are_never_followed_without_archives(self):
         day = self.destination / "20261017"
@@ -218,14 +224,14 @@ class ImportCr2ConversionTest(unittest.TestCase):
         external.mkdir()
         sentinel = external / "keep"
         sentinel.write_bytes(b"outside")
-        for ext in ("NEF", "CR2", "CR3", "CRW"):
+        for ext in ("NEF", "CR2", "CR3", "CRW", "RAF"):
             (day / ext).mkdir(parents=True)
             (day / ext / ".incoming").symlink_to(external, target_is_directory=True)
         (self.dcim / "new.nef").write_bytes(b"nef")
         self.run_import(expected=2)
         self.assertEqual(sentinel.read_bytes(), b"outside")
         self.assertEqual([p.name for p in external.iterdir()], ["keep"])
-        for ext in ("NEF", "CR2", "CR3", "CRW"):
+        for ext in ("NEF", "CR2", "CR3", "CRW", "RAF"):
             self.assertTrue((day / ext / ".incoming").is_symlink())
             self.assertFalse(self.archive(ext).exists())
 
@@ -245,16 +251,16 @@ class ImportCr2ConversionTest(unittest.TestCase):
 
     def test_newline_and_stale_temp_files_are_not_deleted(self):
         day = self.destination / "20261017"
-        raw = day / "RAF"
+        raw = day / "ORF"
         raw.mkdir(parents=True)
-        (raw / "bad\nname.RAF").write_bytes(b"bad")
-        (day / ".RAF.tmp.zip").write_bytes(b"user data")
-        (self.dcim / "new.raf").write_bytes(b"new")
+        (raw / "bad\nname.ORF").write_bytes(b"bad")
+        (day / ".ORF.tmp.zip").write_bytes(b"user data")
+        (self.dcim / "new.orf").write_bytes(b"new")
         self.run_import(expected=2)
-        self.assertEqual((raw / "bad\nname.RAF").read_bytes(), b"bad")
-        self.assertEqual((raw / "new.raf").read_bytes(), b"new")
-        self.assertEqual((day / ".RAF.tmp.zip").read_bytes(), b"user data")
-        self.assertFalse(self.archive("RAF").exists())
+        self.assertEqual((raw / "bad\nname.ORF").read_bytes(), b"bad")
+        self.assertEqual((raw / "new.orf").read_bytes(), b"new")
+        self.assertEqual((day / ".ORF.tmp.zip").read_bytes(), b"user data")
+        self.assertFalse(self.archive("ORF").exists())
 
     def test_cr3_converts_to_dng_and_is_archived_like_cr2(self):
         (self.dcim / "IMG_0002.CR3").write_bytes(b"cr3 image")
@@ -307,11 +313,119 @@ class ImportCr2ConversionTest(unittest.TestCase):
         self.assertEqual(list(self.contents("CRW").values()), [b"crw image"])
         self.assertFalse(pending.exists())
 
+    def test_raf_converts_to_dng_and_is_archived_like_cr2(self):
+        (self.dcim / "DSCF0004.RAF").write_bytes(b"raf image")
+        self.run_import()
+        day = self.destination / "20261017"
+        self.assertEqual(list(self.contents("RAF").values()), [b"raf image"])
+        self.assertFalse((day / "RAF").exists())
+        self.assertEqual(
+            sorted(p.read_bytes() for p in (day / "DNG").glob("*.dng")),
+            [b"cr2 image", b"raf image"],
+        )
+        self.run_import("-F")
+        self.assertEqual(list(self.contents("RAF").values()), [b"raf image"])
+        self.assertEqual(len(list((day / "DNG").glob("*.dng"))), 2)
+
+    def test_raf_failed_conversion_remains_uncompressed_and_resumes(self):
+        (self.dcim / "DSCF0004.RAF").write_bytes(b"raf image")
+        converter = Path(self.env["DNG_CONVERTER"])
+        working = converter.read_text()
+        converter.write_text("#!/bin/sh\nexit 1\n")
+        self.run_import(expected=2)
+        pending = self.destination / "20261017" / "RAF" / ".incoming"
+        self.assertEqual(len(list(pending.glob("*.RAF"))), 1)
+        self.assertFalse(self.archive("RAF").exists())
+        converter.write_text(working)
+        self.run_import()
+        self.assertEqual(list(self.contents("RAF").values()), [b"raf image"])
+        self.assertFalse(pending.exists())
+
+    def test_raf_dry_run_mentions_raf(self):
+        (self.dcim / "DSCF0004.RAF").write_bytes(b"raf image")
+        result = self.run_import("-n")
+        self.assertIn("RAFs", result.stdout + result.stderr)
+        self.assertFalse((self.destination / "20261017" / "RAF").exists())
+
     def test_crw_dry_run_mentions_crw(self):
         (self.dcim / "IMG_0003.CRW").write_bytes(b"crw image")
         result = self.run_import("-n")
         self.assertIn("CRWs", result.stdout + result.stderr)
         self.assertFalse((self.destination / "20261017" / "CRW").exists())
+
+    def stamp_log(self, *args, **env):
+        log = Path(self.tmp.name) / "exiftool.log"
+        log.unlink(missing_ok=True)
+        self.env.pop("PHOTO_COPYRIGHT_OWNER", None)
+        self.env.pop("PHOTO_PHOTOGRAPHER", None)
+        self.env.update({"EXIFTOOL_LOG": str(log), **env})
+        self.run_import(*args)
+        return log.read_text() if log.exists() else ""
+
+    def test_photographer_option_is_written_as_keyword(self):
+        text = self.stamp_log("-c", "Studio", "-p", "Jane Doe")
+        self.assertIn("-MWG:Keywords+=photographer=Jane Doe", text)
+        self.assertIn("-MWG:Creator=Studio", text)
+        self.assertNotIn("Creator=Jane Doe", text)
+        self.assertIn("-MWG:Copyright=\u00a9 2026 Studio", text)
+
+    def test_photographer_environment_default_and_option_override(self):
+        text = self.stamp_log(PHOTO_PHOTOGRAPHER="Env Person")
+        self.assertIn("-MWG:Keywords+=photographer=Env Person", text)
+        self.assertNotIn("-MWG:Creator", text)
+        self.assertNotIn("-MWG:Copyright=", text)
+        self.assertNotIn("xmpRights:Marked", text)
+        self.destination.joinpath(".photo-import-manifest.tsv").unlink()
+        shutil.rmtree(self.destination / "20261017")
+        text = self.stamp_log("-p", "Option Person", PHOTO_PHOTOGRAPHER="Env Person")
+        self.assertIn("-MWG:Keywords+=photographer=Option Person", text)
+        self.assertNotIn("Env Person", text)
+
+    def test_copyright_owner_without_photographer_adds_no_keyword(self):
+        text = self.stamp_log("-c", "Studio")
+        self.assertIn("-MWG:Creator=Studio", text)
+        self.assertNotIn("Keywords", text)
+
+    def test_no_rights_written_without_owner_or_photographer(self):
+        self.env.pop("PHOTO_PHOTOGRAPHER", None)
+        self.env.pop("PHOTO_COPYRIGHT_OWNER", None)
+        self.assertEqual(self.stamp_log(), "")
+
+    def test_imported_dng_is_renamed_like_other_raws_and_tagged(self):
+        (self.dcim / "IMG_0001.CR2").unlink()
+        (self.dcim / "image.DNG").write_bytes(b"original dng")
+        text = self.stamp_log("-c", "Studio", "-p", "Jane Doe")
+        dng = self.destination / "20261017" / "DNG"
+        self.assertEqual(
+            [p.name for p in dng.iterdir()], ["2026101710184512-Canon-EOS-5D.DNG"])
+        self.assertFalse((dng / ".incoming").exists())
+        self.assertIn("-MWG:Keywords+=photographer=Jane Doe", text)
+        self.assertIn("-MWG:Creator=Studio", text)
+        self.assertIn("-MWG:Copyright=\u00a9 2026 Studio", text)
+        self.assertIn(str(dng / ".incoming" / "2026101710184512-Canon-EOS-5D.DNG"), text)
+
+    def test_imported_dng_is_not_tagged_or_converted_with_k(self):
+        (self.dcim / "IMG_0001.CR2").unlink()
+        (self.dcim / "image.dng").write_bytes(b"original dng")
+        text = self.stamp_log("-k", "-c", "Studio", "-p", "Jane Doe")
+        self.assertEqual(text, "")
+        self.assertTrue(
+            (self.destination / "20261017" / "DNG" / "2026101710184512-Canon-EOS-5D.dng").exists())
+
+    def test_imported_dng_duplicate_is_dropped_and_resume_files_it(self):
+        (self.dcim / "IMG_0001.CR2").unlink()
+        (self.dcim / "image.dng").write_bytes(b"original dng")
+        self.run_import()
+        (self.dcim / "copy.dng").write_bytes(b"original dng")
+        self.run_import("-F")
+        dng = self.destination / "20261017" / "DNG"
+        self.assertEqual(len(list(dng.glob("*.dng"))), 1)
+        pending = dng / ".incoming"
+        pending.mkdir()
+        (pending / "left.dng").write_bytes(b"left over")
+        self.run_import()
+        self.assertEqual(len(list(dng.glob("*.dng"))), 2)
+        self.assertFalse(pending.exists())
 
     def test_k_restores_archive_but_does_not_compress(self):
         self.run_import()

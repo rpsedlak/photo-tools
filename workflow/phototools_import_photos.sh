@@ -9,6 +9,7 @@
 #                                             /CR2/
 #                                             /CR3/
 #                                             /CRW/
+#                                             /RAF/
 #                                             /JPG/
 #                                             /MOV/
 #                  <destination>/20261018/NEF/ ...
@@ -18,27 +19,32 @@
 #              (left as-is if it already exists).
 #              RAW+JPEG shots (DSC_0001.NEF + DSC_0001.JPG) are both copied,
 #              each to its own extension folder.
-#   2. RENAME  The newly imported NEFs, CR2s, CR3s, CRWs and JPGs are renamed to their capture
+#   2. RENAME  The newly imported NEFs, CR2s, CR3s, CRWs, RAFs, DNGs and JPGs are renamed to their capture
 #              time by phototools_rename_raw.sh (same folder as this script), so they sort
 #              by time and RAW+JPEG pairs share a name. The camera's Make and
 #              Model are included by default:
 #                  20261017/NEF/2026101720184537_Nikon-Z-8.NEF
+#                  20261017/DNG/2026101720184537_Nikon-Z-8.DNG   (imported DNGs)
 #                  20261017/JPG/2026101720184537_Nikon-Z-8.JPG
 #              Timestamp names always include at least two subsecond digits;
 #              missing values use 00.
 #              Other types (MOV, ...) keep their camera names.
-#   3. DNG     NEF, CR2, CR3 and CRW files are converted with Adobe DNG Converter into
+#   3. DNG     NEF, CR2, CR3, CRW and RAF files are converted with Adobe DNG Converter into
 #              the date folder's DNG/, using each raw file's timestamp and camera name.
-#              JPG files are not converted.
-#   4. COPYRIGHT
+#              JPG files are not converted. DNG files imported from the card
+#              need no conversion: they are renamed, tagged and filed in DNG/.
+#   4. COPYRIGHT AND PHOTOGRAPHER
 #              With an owner set (-c, or PHOTO_COPYRIGHT_OWNER), each new DNG
-#              gets "© <year> <owner>" as its copyright and <owner> as its
-#              creator (EXIF, XMP, and IPTC if present), with <year> taken
-#              from that photo's capture date. NEFs are never modified.
+#              (converted or imported) gets "© <year> <owner>" as its
+#              copyright, with <year> taken from that photo's capture date.
+#              With a photographer set (-p, or PHOTO_PHOTOGRAPHER), each new
+#              DNG gets the keyword "photographer=<photographer>" (XMP
+#              subject, and IPTC keywords if present); existing keywords are
+#              kept. NEFs and the other camera RAWs are never modified.
 #   5. COMPRESS
 #              Recognized camera RAW folders except DNG are zipped separately
-#              (e.g. NEF.zip, CR2.zip, CR3.zip, CRW.zip, ARW.zip), tested, then removed. NEF,
-#              CR2, CR3 and CRW are not zipped while a conversion is pending. Other RAW
+#              (e.g. NEF.zip, CR2.zip, CR3.zip, CRW.zip, RAF.zip, ARW.zip), tested, then removed. NEF,
+#              CR2, CR3, CRW and RAF are not zipped while a conversion is pending. Other RAW
 #              types are copied without conversion. Existing archives are
 #              restored and merged before importing, even with -z or -k.
 #              Turn compression off with -z or PHOTO_COMPRESS_RAW=0; -k also
@@ -64,6 +70,8 @@
 #   -e EVENT     event name (required). "Detroit Riverwalk" -> detroit-riverwalk
 #   -c OWNER     copyright owner written into each new DNG, e.g. "Photographer or Studio Name"
 #                (default: $PHOTO_COPYRIGHT_OWNER; no copyright if neither is set)
+#   -p NAME      photographer written into each new DNG as the keyword "photographer=NAME"
+#                (default: $PHOTO_PHOTOGRAPHER; no photographer keyword if neither is set)
 #   -s SOURCE    card mount point (default: the volume in /Volumes that has a
 #                DCIM folder)
 #   -d DEST      destination root (required unless PHOTO_IMPORT_DEST is set)
@@ -89,6 +97,8 @@
 #   PHOTO_IMPORT_DEST  destination root (same as -d; -d overrides it)
 #   PHOTO_COPYRIGHT_OWNER  default for -c; set it once in ~/.zshrc, e.g.
 #                  export PHOTO_COPYRIGHT_OWNER="Photographer or Studio Name"
+#   PHOTO_PHOTOGRAPHER  default for -p; set it once in ~/.zshrc, e.g.
+#                  export PHOTO_PHOTOGRAPHER="Photographer Name"
 #   PHOTO_COMPRESS_RAW  set to 0 (or no/false/off) to stop compressing RAW
 #                  folders after import (same as -z); default is to compress.
 #   PHOTO_COMPRESS_NEF  legacy fallback when PHOTO_COMPRESS_RAW is unset or
@@ -112,6 +122,7 @@ DNG_CONVERTER="${DNG_CONVERTER:-/Applications/Adobe DNG Converter.app/Contents/M
 DNG_OPTS="${DNG_OPTS:--c -p1}"
 DNG_BATCH=100                   # raw files per converter launch
 COPYRIGHT_OWNER="${PHOTO_COPYRIGHT_OWNER:-}"
+PHOTOGRAPHER="${PHOTO_PHOTOGRAPHER:-}"
 COMPRESS_NEF=1
 case "$(printf '%s' "${PHOTO_COMPRESS_RAW:-${PHOTO_COMPRESS_NEF:-1}}" | tr '[:upper:]' '[:lower:]')" in
     0|no|false|off|n) COMPRESS_NEF=0 ;;
@@ -136,7 +147,7 @@ vlog()  {   # -v only: to stderr, keeping any status line on the screen tidy
 args=()
 while [ $# -gt 0 ]; do
     case "$1" in
-        -e|-c|-s|-d|-D)
+        -e|-c|-p|-s|-d|-D)
             args+=("$1"); shift
             [ $# -gt 0 ] && { args+=("$1"); shift; }
             ;;
@@ -147,10 +158,11 @@ while [ $# -gt 0 ]; do
 done
 set -- ${args[@]+"${args[@]}"}
 
-while getopts ":e:c:s:d:D:VkzFmxnvh" opt; do
+while getopts ":e:c:p:s:d:D:VkzFmxnvh" opt; do
     case "$opt" in
         e) EVENT_RAW="$OPTARG" ;;
         c) COPYRIGHT_OWNER="$OPTARG" ;;
+        p) PHOTOGRAPHER="$OPTARG" ;;
         s) SOURCE="${OPTARG%/}" ;;
         d) DEST_ROOT="${OPTARG%/}" ;;
         D) FORCE_DATE="$OPTARG" ;;
@@ -287,6 +299,9 @@ if [ "$SKIP_DNG" -eq 0 ]; then
     else
         log "Rights:  none (set -c OWNER or PHOTO_COPYRIGHT_OWNER to add a copyright)"
     fi
+    if [ -n "$PHOTOGRAPHER" ]; then
+        log "Keyword: photographer=$PHOTOGRAPHER"
+    fi
 fi
 log ""
 vlog "settings: verify = $([ "$VERIFY_BYTES" -eq 1 ] && echo byte-for-byte || echo size); camera name = $([ "$CAMERA_NAME" -eq 1 ] && echo yes || echo no); skip DNG = $SKIP_DNG; compress RAW = $COMPRESS_NEF; force = $FORCE; today only = $TODAY_ONLY; forced date = ${FORCE_DATE:-<none>}; eject = $EJECT; dry run = $DRY_RUN"
@@ -356,16 +371,18 @@ while IFS=$'\t' read -r f dto sub; do
     total_bytes=$((total_bytes + size))
     ext=$(ext_of "$name")
     is_raw "$ext" && archive_bytes=$((archive_bytes + size))
-    case "$ext" in NEF|CR2|CR3|CRW) raw_bytes=$((raw_bytes + size)) ;; esac
+    case "$ext" in NEF|CR2|CR3|CRW|RAF) raw_bytes=$((raw_bytes + size)) ;; esac
 done < "$WORK/plan"
 progress_end
 
-# NEFs, CR2s, CR3s, CRWs, and JPGs left in .incoming by an interrupted run are finished too.
+# NEFs, CR2s, CR3s, CRWs, RAFs, DNGs, and JPGs left in .incoming by an interrupted run are finished too.
 leftover=0; unsafe_paths=0
 for inc in "$DEST_ROOT"/[12][0-9][0-9][0-9][01][0-9][0-3][0-9]/NEF/.incoming \
            "$DEST_ROOT"/[12][0-9][0-9][0-9][01][0-9][0-3][0-9]/CR2/.incoming \
            "$DEST_ROOT"/[12][0-9][0-9][0-9][01][0-9][0-3][0-9]/CR3/.incoming \
            "$DEST_ROOT"/[12][0-9][0-9][0-9][01][0-9][0-3][0-9]/CRW/.incoming \
+           "$DEST_ROOT"/[12][0-9][0-9][0-9][01][0-9][0-3][0-9]/RAF/.incoming \
+           "$DEST_ROOT"/[12][0-9][0-9][0-9][01][0-9][0-3][0-9]/DNG/.incoming \
            "$DEST_ROOT"/[12][0-9][0-9][0-9][01][0-9][0-3][0-9]/JPG/.incoming; do
     type_dir=$(dirname "$inc"); date_dir=$(dirname "$type_dir")
     if [ -L "$date_dir" ] || [ -L "$type_dir" ] || [ -L "$inc" ]; then
@@ -396,7 +413,7 @@ for day in $DATES; do
         unsafe_paths=$((unsafe_paths + 1))
         continue
     fi
-    for type in NEF CR2 CR3 CRW JPG DNG; do
+    for type in NEF CR2 CR3 CRW RAF JPG DNG; do
         type_dir="$date_dir/$type"
         if [ -L "$type_dir" ] || [ -L "$type_dir/.incoming" ]; then
             echo "FAIL  refusing symlink in import path: $type_dir" >&2
@@ -430,8 +447,8 @@ if [ "$DRY_RUN" -eq 1 ]; then
         [ -d "$DEST_ROOT/$day/prod" ] || log "WOULD CREATE  $day/prod/"
     done
     log ""
-    log "Dry run complete — nothing was changed. NEFs, CR2s, CR3s, CRWs, and JPGs would then be renamed to capture time"
-    [ "$SKIP_DNG" -eq 0 ] && log "and the NEFs, CR2s, CR3s and CRWs converted to <date>/DNG/<YYYYMMDD>-$EVENT-<nnnnn>.dng"
+    log "Dry run complete — nothing was changed. NEFs, CR2s, CR3s, CRWs, RAFs, DNGs, and JPGs would then be renamed to capture time"
+    [ "$SKIP_DNG" -eq 0 ] && log "and the NEFs, CR2s, CR3s, CRWs and RAFs converted to <date>/DNG/<YYYYMMDD>-$EVENT-<nnnnn>.dng"
     [ "$SKIP_DNG" -eq 0 ] && [ "$COMPRESS_NEF" -eq 1 ] && log "and recognized RAW folders (except DNG) zipped to <date>/<extension>.zip"
     exit 0
 fi
@@ -529,13 +546,13 @@ while [ $i -lt ${#TODO[@]} ]; do
     progress "$p" "Copying $i/${#TODO[@]} ($p%)  $(size_h $done_bytes) of $(size_h $total_bytes)  $(timing $t0 $done_bytes $total_bytes)  $name"
     done_bytes=$((done_bytes + ${TODO_SIZE[$((i - 1))]}))
     case "$ext" in
-        NEF|CR2|CR3|CRW|JPG) dir="$DEST_ROOT/$d/$ext/.incoming" ;;  # raw files/JPGs wait until renamed (+ converted)
+        NEF|CR2|CR3|CRW|RAF|DNG|JPG) dir="$DEST_ROOT/$d/$ext/.incoming" ;;  # raw files/DNGs/JPGs wait until renamed (+ converted)
         *)       dir="$DEST_ROOT/$d/$ext" ;;
     esac
     mkdir -p "$dir" || die "cannot create $dir"
     # Remember the event for raw files, in case the run is interrupted and resumed.
     case "$ext" in
-        NEF|CR2|CR3|CRW)
+        NEF|CR2|CR3|CRW|RAF)
             if [ -e "$dir/.event" ]; then
                 pending_event=$(head -n 1 "$dir/.event")
                 [ -z "$pending_event" ] || [ "$pending_event" = "$EVENT" ] || \
@@ -551,7 +568,7 @@ while [ $i -lt ${#TODO[@]} ]; do
     target="$dir/$name"; n=0; ok=0
     # Generic RAWs retain camera filenames, but may be duplicate backup files
     # with a different name. Compare against all previously filed files.
-    if is_raw "$ext" && [ "$ext" != NEF ] && [ "$ext" != CR2 ] && [ "$ext" != CR3 ] && [ "$ext" != CRW ]; then
+    if is_raw "$ext" && [ "$ext" != NEF ] && [ "$ext" != CR2 ] && [ "$ext" != CR3 ] && [ "$ext" != CRW ] && [ "$ext" != RAF ]; then
         for existing in "$dir"/*; do
             [ -f "$existing" ] && [ ! -L "$existing" ] || continue
             [ "$(ext_of "$existing")" = "$ext" ] || continue
@@ -580,7 +597,7 @@ while [ $i -lt ${#TODO[@]} ]; do
         vlog "verified $target; added to the manifest"
         printf '%s\n' "$key" >> "$MANIFEST"
         copied=$((copied + 1))
-        case "$ext" in NEF|CR2|CR3|CRW) raw_new=$((raw_new + 1)) ;; esac
+        case "$ext" in NEF|CR2|CR3|CRW|RAF) raw_new=$((raw_new + 1)) ;; esac
     else
         rm -f "$target"
         progress_end; echo "FAIL  copy $f" >&2
@@ -765,20 +782,94 @@ process_jpgs() {  # $1 = YYYYMMDD; rename new JPGs to capture time and file them
     return 0
 }
 
-list_raw() {      # $1 = .incoming dir, $2 = NEF, CR2, CR3 or CRW; sets nefs to its files, sorted
+write_rights() {  # $1 = YYYYMMDD, $2 = file count; applies $WORK/rights.args; fails if exiftool does
+    local day="$1" total="$2" common n ok=1
+    [ -s "$WORK/rights.args" ] || return 0
+    log "$day: writing copyright/photographer (${COPYRIGHT_OWNER:-photographer=$PHOTOGRAPHER})..."
+    common=( -q -q -m -overwrite_original )
+    [ -z "$COPYRIGHT_OWNER" ] || common+=( -MWG:Creator="$COPYRIGHT_OWNER" -XMP-xmpRights:Marked=True )
+    [ -z "$PHOTOGRAPHER" ] || common+=( "-MWG:Keywords-=photographer=$PHOTOGRAPHER" "-MWG:Keywords+=photographer=$PHOTOGRAPHER" )
+    # -echo3 prints one line as each file is finished, for the status line.
+    exiftool -@ "$WORK/rights.args" -common_args "${common[@]}" -echo3 . \
+             2>/dev/null | {
+        n=0
+        while IFS= read -r _; do
+            n=$((n + 1)); progress $(( n * 100 / total )) "          writing copyright... $n/$total"
+        done
+    }
+    [ "${PIPESTATUS[0]}" -eq 0 ] || ok=0
+    progress_end
+    [ "$ok" -eq 1 ] || echo "FAIL  could not write copyright/photographer to $day's DNGs (re-run to retry)" >&2
+    [ "$ok" -eq 1 ]
+}
+
+process_dng() {   # $1 = YYYYMMDD; rename imported DNGs to capture time, tag them, and file them in DNG/
+    local day="$1" dd inc dngs f base dt total=0 rights_ok=1
+    dd="$DEST_ROOT/$day/DNG"; inc="$dd/.incoming"
+    dngs=( "$inc"/*.[Dd][Nn][Gg] )
+    [ ${#dngs[@]} -gt 0 ] || { rmdir "$inc" 2>/dev/null; return 0; }
+
+    log ""
+    log "$day: renaming ${#dngs[@]} DNG file(s) to capture time..."
+    if [ "$CAMERA_NAME" -eq 1 ]; then
+        run_rename "$inc" "${#dngs[@]}" -m -e dng
+    else
+        run_rename "$inc" "${#dngs[@]}" -e dng
+    fi
+
+    dngs=( "$inc"/*.[Dd][Nn][Gg] )          # sorted = capture order after renaming
+    # Copyright and photographer keyword go in before filing, so a failure leaves the DNGs to retry.
+    if [ "$SKIP_DNG" -eq 0 ] && { [ -n "$COPYRIGHT_OWNER" ] || [ -n "$PHOTOGRAPHER" ]; }; then
+        exiftool -q -q -m -f -ext dng -d '%Y%m%d' -p '$FileName	$DateTimeOriginal' "$inc" \
+            > "$WORK/dates" 2>/dev/null
+        : > "$WORK/rights.args"
+        for f in "${dngs[@]}"; do
+            base=$(basename "$f")
+            dt=$(awk -F'\t' -v n="$base" '$1 == n {print $2; exit}' "$WORK/dates")
+            is_ymd "$dt" || dt="$day"
+            [ -s "$WORK/rights.args" ] && echo "-execute" >> "$WORK/rights.args"
+            if [ -n "$COPYRIGHT_OWNER" ]; then
+                vlog "copyright for $base: © ${dt:0:4} $COPYRIGHT_OWNER"
+                printf '%s\n' "-MWG:Copyright=© ${dt:0:4} $COPYRIGHT_OWNER" >> "$WORK/rights.args"
+            fi
+            [ -z "$PHOTOGRAPHER" ] || vlog "keyword for $base: photographer=$PHOTOGRAPHER"
+            printf '%s\n' "$f" >> "$WORK/rights.args"
+            total=$((total + 1))
+        done
+        write_rights "$day" "$total" || rights_ok=0
+    fi
+    if [ "$rights_ok" -eq 0 ]; then
+        conv_failed=$((conv_failed + ${#dngs[@]}))
+        return 0
+    fi
+
+    for f in "${dngs[@]}"; do
+        if is_duplicate "$f" "$dd"; then
+            log "          duplicate of an existing photo, skipped: $(basename "$f")"
+            rm -f "$f"; dupes=$((dupes + 1))
+        else
+            file_photo "$f" "$dd"
+        fi
+    done
+    rmdir "$inc" 2>/dev/null
+    return 0
+}
+
+list_raw() {      # $1 = .incoming dir, $2 = NEF, CR2, CR3, CRW or RAF; sets nefs to its files, sorted
     case "$2" in
         NEF) nefs=( "$1"/*.[Nn][Ee][Ff] ) ;;
         CR2) nefs=( "$1"/*.[Cc][Rr][2] ) ;;
         CR3) nefs=( "$1"/*.[Cc][Rr][3] ) ;;
         CRW) nefs=( "$1"/*.[Cc][Rr][Ww] ) ;;
+        RAF) nefs=( "$1"/*.[Rr][Aa][Ff] ) ;;
     esac
 }
 
-process_date() {  # $1 = YYYYMMDD; $2 = raw extension (NEF, CR2, CR3 or CRW)
+process_date() {  # $1 = YYYYMMDD; $2 = raw extension (NEF, CR2, CR3, CRW or RAF)
     local day="$1" raw_type="$2" raw_ext nd dd inc din ev nefs f j base stem dng c dt prefix cur_prefix serial camera_stem out rights_ok t0 made total
     raw_ext=$(printf '%s' "$raw_type" | tr '[:upper:]' '[:lower:]')
     nd="$DEST_ROOT/$day/$raw_type"; inc="$nd/.incoming"
-    dd="$DEST_ROOT/$day/DNG"; din="$dd/.incoming"
+    dd="$DEST_ROOT/$day/DNG"; din="$dd/.converting"
     list_raw "$inc" "$raw_type"
     [ ${#nefs[@]} -gt 0 ] || { rm -f "$inc/.event"; rmdir "$inc" 2>/dev/null; return 0; }
 
@@ -841,39 +932,29 @@ process_date() {  # $1 = YYYYMMDD; $2 = raw extension (NEF, CR2, CR3 or CRW)
         exiftool -q -q -m -f -ext "$raw_ext" -d '%Y%m%d' -p '$FileName	$DateTimeOriginal' "$inc" \
             > "$WORK/dates" 2>/dev/null
 
-        # Copyright goes in before filing, so a failure leaves the raw files to retry.
+        # Copyright and photographer keyword go in before filing, so a failure leaves the raw files to retry.
         rights_ok=1
-        if [ -n "$COPYRIGHT_OWNER" ]; then
+        if [ -n "$COPYRIGHT_OWNER" ] || [ -n "$PHOTOGRAPHER" ]; then
             : > "$WORK/rights.args"
+            total=0
             for f in "${nefs[@]}"; do
                 base=$(basename "$f"); stem="${base%.*}"
                 for c in "$din/$stem.dng" "$din/$stem.DNG"; do
                     [ -e "$c" ] || continue
                     dt=$(awk -F'\t' -v n="$base" '$1 == n {print $2; exit}' "$WORK/dates")
                     is_ymd "$dt" || dt="$day"
-                    vlog "copyright for $(basename "$c"): © ${dt:0:4} $COPYRIGHT_OWNER"
                     [ -s "$WORK/rights.args" ] && echo "-execute" >> "$WORK/rights.args"
-                    printf '%s\n' "-MWG:Copyright=© ${dt:0:4} $COPYRIGHT_OWNER" "$c" \
-                        >> "$WORK/rights.args"
+                    if [ -n "$COPYRIGHT_OWNER" ]; then
+                        vlog "copyright for $(basename "$c"): © ${dt:0:4} $COPYRIGHT_OWNER"
+                        printf '%s\n' "-MWG:Copyright=© ${dt:0:4} $COPYRIGHT_OWNER" >> "$WORK/rights.args"
+                    fi
+                    [ -z "$PHOTOGRAPHER" ] || vlog "keyword for $(basename "$c"): photographer=$PHOTOGRAPHER"
+                    printf '%s\n' "$c" >> "$WORK/rights.args"
+                    total=$((total + 1))
                     break   # on a case-insensitive disk .dng and .DNG are the same file
                 done
             done
-            if [ -s "$WORK/rights.args" ]; then
-                log "$day: writing copyright ($COPYRIGHT_OWNER)..."
-                # -echo3 prints one line as each file is finished, for the status line.
-                total=$(grep -c '^-MWG:Copyright=' "$WORK/rights.args")
-                exiftool -@ "$WORK/rights.args" -common_args -q -q -m -overwrite_original \
-                         -MWG:Creator="$COPYRIGHT_OWNER" -XMP-xmpRights:Marked=True -echo3 . \
-                         2>/dev/null | {
-                    n=0
-                    while IFS= read -r _; do
-                        n=$((n + 1)); progress $(( n * 100 / total )) "          writing copyright... $n/$total"
-                    done
-                }
-                [ "${PIPESTATUS[0]}" -eq 0 ] || rights_ok=0
-                progress_end
-            fi
-            [ "$rights_ok" -eq 1 ] || echo "FAIL  could not write copyright to $day's DNGs (re-run to retry)" >&2
+            write_rights "$day" "$total" || rights_ok=0
         fi
 
         cur_prefix=""; serial=0
@@ -925,14 +1006,14 @@ process_date() {  # $1 = YYYYMMDD; $2 = raw extension (NEF, CR2, CR3 or CRW)
 for day in $DATES; do
     unsafe_day=0
     if [ -L "$DEST_ROOT/$day" ]; then unsafe_day=1; fi
-    for type in NEF CR2 CR3 CRW JPG DNG; do
+    for type in NEF CR2 CR3 CRW RAF JPG DNG; do
         if [ -L "$DEST_ROOT/$day/$type" ] || [ -L "$DEST_ROOT/$day/$type/.incoming" ]; then unsafe_day=1; fi
     done
     if [ "$unsafe_day" -ne 0 ]; then
         echo "FAIL  refusing symlink in import paths for $day" >&2
         failed=$((failed + 1)); continue
     fi
-    process_jpgs "$day"; process_date "$day" NEF; process_date "$day" CR2; process_date "$day" CR3; process_date "$day" CRW
+    process_jpgs "$day"; process_dng "$day"; process_date "$day" NEF; process_date "$day" CR2; process_date "$day" CR3; process_date "$day" CRW; process_date "$day" RAF
     if [ "$COMPRESS_NEF" -eq 1 ] && [ "$SKIP_DNG" -eq 0 ]; then
         for raw_dir in "$DEST_ROOT/$day"/*; do
             [ -d "$raw_dir" ] && [ ! -L "$raw_dir" ] || continue
