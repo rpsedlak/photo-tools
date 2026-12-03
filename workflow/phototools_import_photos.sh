@@ -30,11 +30,14 @@
 #   3. DNG     NEF, CR2, CR3 and CRW files are converted with Adobe DNG Converter into
 #              the date folder's DNG/, using each raw file's timestamp and camera name.
 #              JPG files are not converted.
-#   4. COPYRIGHT
+#   4. COPYRIGHT AND PHOTOGRAPHER
 #              With an owner set (-c, or PHOTO_COPYRIGHT_OWNER), each new DNG
-#              gets "© <year> <owner>" as its copyright and <owner> as its
-#              creator (EXIF, XMP, and IPTC if present), with <year> taken
-#              from that photo's capture date. NEFs are never modified.
+#              gets "© <year> <owner>" as its copyright, with <year> taken
+#              from that photo's capture date. With a photographer set (-p,
+#              or PHOTO_PHOTOGRAPHER), each new DNG gets <photographer> as its
+#              creator (EXIF Artist, XMP, and IPTC if present). When no
+#              photographer is set, the copyright owner is the creator.
+#              NEFs are never modified.
 #   5. COMPRESS
 #              Recognized camera RAW folders except DNG are zipped separately
 #              (e.g. NEF.zip, CR2.zip, CR3.zip, CRW.zip, ARW.zip), tested, then removed. NEF,
@@ -64,6 +67,8 @@
 #   -e EVENT     event name (required). "Detroit Riverwalk" -> detroit-riverwalk
 #   -c OWNER     copyright owner written into each new DNG, e.g. "Photographer or Studio Name"
 #                (default: $PHOTO_COPYRIGHT_OWNER; no copyright if neither is set)
+#   -p NAME      photographer written into each new DNG as its creator
+#                (default: $PHOTO_PHOTOGRAPHER; the copyright owner if not set)
 #   -s SOURCE    card mount point (default: the volume in /Volumes that has a
 #                DCIM folder)
 #   -d DEST      destination root (required unless PHOTO_IMPORT_DEST is set)
@@ -89,6 +94,8 @@
 #   PHOTO_IMPORT_DEST  destination root (same as -d; -d overrides it)
 #   PHOTO_COPYRIGHT_OWNER  default for -c; set it once in ~/.zshrc, e.g.
 #                  export PHOTO_COPYRIGHT_OWNER="Photographer or Studio Name"
+#   PHOTO_PHOTOGRAPHER  default for -p; set it once in ~/.zshrc, e.g.
+#                  export PHOTO_PHOTOGRAPHER="Photographer Name"
 #   PHOTO_COMPRESS_RAW  set to 0 (or no/false/off) to stop compressing RAW
 #                  folders after import (same as -z); default is to compress.
 #   PHOTO_COMPRESS_NEF  legacy fallback when PHOTO_COMPRESS_RAW is unset or
@@ -112,6 +119,7 @@ DNG_CONVERTER="${DNG_CONVERTER:-/Applications/Adobe DNG Converter.app/Contents/M
 DNG_OPTS="${DNG_OPTS:--c -p1}"
 DNG_BATCH=100                   # raw files per converter launch
 COPYRIGHT_OWNER="${PHOTO_COPYRIGHT_OWNER:-}"
+PHOTOGRAPHER="${PHOTO_PHOTOGRAPHER:-}"
 COMPRESS_NEF=1
 case "$(printf '%s' "${PHOTO_COMPRESS_RAW:-${PHOTO_COMPRESS_NEF:-1}}" | tr '[:upper:]' '[:lower:]')" in
     0|no|false|off|n) COMPRESS_NEF=0 ;;
@@ -136,7 +144,7 @@ vlog()  {   # -v only: to stderr, keeping any status line on the screen tidy
 args=()
 while [ $# -gt 0 ]; do
     case "$1" in
-        -e|-c|-s|-d|-D)
+        -e|-c|-p|-s|-d|-D)
             args+=("$1"); shift
             [ $# -gt 0 ] && { args+=("$1"); shift; }
             ;;
@@ -147,10 +155,11 @@ while [ $# -gt 0 ]; do
 done
 set -- ${args[@]+"${args[@]}"}
 
-while getopts ":e:c:s:d:D:VkzFmxnvh" opt; do
+while getopts ":e:c:p:s:d:D:VkzFmxnvh" opt; do
     case "$opt" in
         e) EVENT_RAW="$OPTARG" ;;
         c) COPYRIGHT_OWNER="$OPTARG" ;;
+        p) PHOTOGRAPHER="$OPTARG" ;;
         s) SOURCE="${OPTARG%/}" ;;
         d) DEST_ROOT="${OPTARG%/}" ;;
         D) FORCE_DATE="$OPTARG" ;;
@@ -277,6 +286,9 @@ CONV_PID=""       # DNG converter running in the background (it ignores Ctrl-C i
 trap 'echo ""; [ -n "$CONV_PID" ] && kill "$CONV_PID" 2>/dev/null
       echo "Interrupted — re-run the same command to finish." >&2; exit 130' INT TERM
 
+# The creator tag is the photographer, or the copyright owner when none is named.
+CREATOR="${PHOTOGRAPHER:-$COPYRIGHT_OWNER}"
+
 log "Event:   $EVENT"
 log "Card:    $SOURCE"
 log "Dest:    $DEST_ROOT"
@@ -286,6 +298,9 @@ if [ "$SKIP_DNG" -eq 0 ]; then
         log "Rights:  © <capture year> $COPYRIGHT_OWNER"
     else
         log "Rights:  none (set -c OWNER or PHOTO_COPYRIGHT_OWNER to add a copyright)"
+    fi
+    if [ -n "$PHOTOGRAPHER" ]; then
+        log "Creator: $PHOTOGRAPHER"
     fi
 fi
 log ""
@@ -841,29 +856,34 @@ process_date() {  # $1 = YYYYMMDD; $2 = raw extension (NEF, CR2, CR3 or CRW)
         exiftool -q -q -m -f -ext "$raw_ext" -d '%Y%m%d' -p '$FileName	$DateTimeOriginal' "$inc" \
             > "$WORK/dates" 2>/dev/null
 
-        # Copyright goes in before filing, so a failure leaves the raw files to retry.
+        # Copyright and creator go in before filing, so a failure leaves the raw files to retry.
         rights_ok=1
-        if [ -n "$COPYRIGHT_OWNER" ]; then
+        if [ -n "$CREATOR" ]; then
             : > "$WORK/rights.args"
+            total=0
             for f in "${nefs[@]}"; do
                 base=$(basename "$f"); stem="${base%.*}"
                 for c in "$din/$stem.dng" "$din/$stem.DNG"; do
                     [ -e "$c" ] || continue
                     dt=$(awk -F'\t' -v n="$base" '$1 == n {print $2; exit}' "$WORK/dates")
                     is_ymd "$dt" || dt="$day"
-                    vlog "copyright for $(basename "$c"): © ${dt:0:4} $COPYRIGHT_OWNER"
                     [ -s "$WORK/rights.args" ] && echo "-execute" >> "$WORK/rights.args"
-                    printf '%s\n' "-MWG:Copyright=© ${dt:0:4} $COPYRIGHT_OWNER" "$c" \
-                        >> "$WORK/rights.args"
+                    if [ -n "$COPYRIGHT_OWNER" ]; then
+                        vlog "copyright for $(basename "$c"): © ${dt:0:4} $COPYRIGHT_OWNER"
+                        printf '%s\n' "-MWG:Copyright=© ${dt:0:4} $COPYRIGHT_OWNER" >> "$WORK/rights.args"
+                    fi
+                    [ -z "$PHOTOGRAPHER" ] || vlog "photographer for $(basename "$c"): $PHOTOGRAPHER"
+                    printf '%s\n' "$c" >> "$WORK/rights.args"
+                    total=$((total + 1))
                     break   # on a case-insensitive disk .dng and .DNG are the same file
                 done
             done
             if [ -s "$WORK/rights.args" ]; then
-                log "$day: writing copyright ($COPYRIGHT_OWNER)..."
+                log "$day: writing copyright/photographer ($CREATOR)..."
+                common=( -q -q -m -overwrite_original -MWG:Creator="$CREATOR" )
+                [ -z "$COPYRIGHT_OWNER" ] || common+=( -XMP-xmpRights:Marked=True )
                 # -echo3 prints one line as each file is finished, for the status line.
-                total=$(grep -c '^-MWG:Copyright=' "$WORK/rights.args")
-                exiftool -@ "$WORK/rights.args" -common_args -q -q -m -overwrite_original \
-                         -MWG:Creator="$COPYRIGHT_OWNER" -XMP-xmpRights:Marked=True -echo3 . \
+                exiftool -@ "$WORK/rights.args" -common_args "${common[@]}" -echo3 . \
                          2>/dev/null | {
                     n=0
                     while IFS= read -r _; do
@@ -873,7 +893,7 @@ process_date() {  # $1 = YYYYMMDD; $2 = raw extension (NEF, CR2, CR3 or CRW)
                 [ "${PIPESTATUS[0]}" -eq 0 ] || rights_ok=0
                 progress_end
             fi
-            [ "$rights_ok" -eq 1 ] || echo "FAIL  could not write copyright to $day's DNGs (re-run to retry)" >&2
+            [ "$rights_ok" -eq 1 ] || echo "FAIL  could not write copyright/photographer to $day's DNGs (re-run to retry)" >&2
         fi
 
         cur_prefix=""; serial=0
