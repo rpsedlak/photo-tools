@@ -320,6 +320,8 @@ class ImportCr2ConversionTest(unittest.TestCase):
     def stamp_log(self, *args, **env):
         log = Path(self.tmp.name) / "exiftool.log"
         log.unlink(missing_ok=True)
+        self.env.pop("PHOTO_COPYRIGHT_OWNER", None)
+        self.env.pop("PHOTO_PHOTOGRAPHER", None)
         self.env.update({"EXIFTOOL_LOG": str(log), **env})
         self.run_import(*args)
         return log.read_text() if log.exists() else ""
