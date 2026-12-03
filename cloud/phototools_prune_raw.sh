@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 #
-# phototools_prune_raw.sh — archive (or remove) NEF, CRW, CR2 and CR3 files in an Azure Blob account
+# phototools_prune_raw.sh — archive (or remove) NEF, CRW, CR2, CR3 and RAF files in an Azure Blob account
 #                that are no longer needed, to save storage costs.
 #
-#   RULES    Applied to each of NEF, CRW, CR2 and CR3:
-#            1. Every NEF.zip, CRW.zip, CR2.zip or CR3.zip blob (a name ending in that) is pruned.
-#            2. A .nef, .crw, .cr2 or .cr3 blob is pruned only when a non-empty matching
-#               .dng is in the same folder or the DNG/ folder beside its NEF/, CRW/, CR2/
-#               or CR3/ folder, ignoring case.
+#   RULES    Applied to each of NEF, CRW, CR2, CR3 and RAF:
+#            1. Every NEF.zip, CRW.zip, CR2.zip, CR3.zip or RAF.zip blob (a name ending in that) is pruned.
+#            2. A .nef, .crw, .cr2, .cr3 or .raf blob is pruned only when a non-empty matching
+#               .dng is in the same folder or the DNG/ folder beside its NEF/, CRW/, CR2/,
+#               CR3/ or RAF/ folder, ignoring case.
 #   SAFETY   Nothing is changed by default. The tool shows what it found, then
 #            asks once before acting (it needs a terminal to ask on). Use -y to
 #            skip the question, or -n to only report.
@@ -22,7 +22,7 @@
 #
 #   -a ACCOUNT    storage account name (default: $PHOTO_AZ_ACCOUNT)
 #   -c CONTAINER  only this container; repeat for several (default: all)
-#   -p PREFIX     only blobs whose name starts with PREFIX; include the raw (NEF, CRW, CR2, CR3) and DNG folders
+#   -p PREFIX     only blobs whose name starts with PREFIX; include the raw (NEF, CRW, CR2, CR3, RAF) and DNG folders
 #   -D            delete permanently instead of archiving (the default)
 #   -n            dry run: report containers, folders and counts, change nothing
 #   -y            do not ask; archive (or with -D, delete) right away
@@ -204,7 +204,7 @@ def split_name(name):
     return folder, base
 
 
-RAW_TYPES = ("nef", "crw", "cr2", "cr3")
+RAW_TYPES = ("nef", "crw", "cr2", "cr3", "raf")
 
 
 def classify(blobs):

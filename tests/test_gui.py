@@ -114,6 +114,9 @@ class CommandBuilderTest(unittest.TestCase):
             "Rename RAW/JPG/CR2", directory="/photos", extension="crw", script=script),
             ["bash", script, "-e", "crw", "/photos"])
         self.assertEqual(gui.build_other_command(
+            "Rename RAW/JPG/CR2", directory="/photos", extension="raf", script=script),
+            ["bash", script, "-e", "raf", "/photos"])
+        self.assertEqual(gui.build_other_command(
             "Azure report", account="acct", report_file="/tmp/report.xlsx", script=script),
             ["bash", script, "-a", "acct", "-d", "/tmp/report.xlsx"])
         self.assertEqual(gui.build_other_command(

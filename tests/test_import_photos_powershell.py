@@ -102,12 +102,12 @@ $assignment = $ast.Find({ param($node) $node -is [System.Management.Automation.L
             root = Path(tmp)
             self.make_import_root(root)
             card = root / "card/DCIM"
-            for name in ("one.arw", "two.OrF", "three.RaF", "four.dNg", "five.JPG2"):
+            for name in ("one.arw", "two.OrF", "three.Rw2", "four.dNg", "five.JPG2"):
                 (card / name).write_bytes(name.encode())
             first = self.run_import(root)
             self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
             day = root / "dest/20261017"
-            for ext, name in (("ARW", "one.arw"), ("ORF", "two.OrF"), ("RAF", "three.RaF")):
+            for ext, name in (("ARW", "one.arw"), ("ORF", "two.OrF"), ("RW2", "three.Rw2")):
                 with zipfile.ZipFile(day / f"{ext}.zip") as archive:
                     self.assertEqual(archive.read(f"{ext}/{name}"), name.encode())
             self.assertTrue((day / "DNG/four.dNg").exists())
@@ -199,7 +199,7 @@ $assignment = $ast.Find({ param($node) $node -is [System.Management.Automation.L
 
     @unittest.skipIf(os.name == "nt", "uses executable shell stubs")
     def test_resume_scan_rejects_linked_incoming_directories(self):
-        for raw_type in ("NEF", "CR2", "CRW", "JPG"):
+        for raw_type in ("NEF", "CR2", "CRW", "RAF", "JPG"):
             with self.subTest(raw_type=raw_type), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 self.make_import_root(root)
@@ -216,7 +216,7 @@ $assignment = $ast.Find({ param($node) $node -is [System.Management.Automation.L
                 self.assertEqual([p.name for p in outside.iterdir()], [photo.name])
 
     def test_processing_rechecks_linked_incoming_directories(self):
-        for raw_type in ("NEF", "CR2", "CRW", "JPG"):
+        for raw_type in ("NEF", "CR2", "CRW", "RAF", "JPG"):
             with self.subTest(raw_type=raw_type), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 outside = root / "outside"
@@ -348,7 +348,7 @@ $script:Failed | ConvertTo-Json -Compress
                 self.assertEqual(archive.read("ARW/photo.ARW"), b"original")
 
     def test_converted_types_check_archived_duplicates_even_with_skip_dng(self):
-        for raw_type in ("NEF", "CR2", "CRW"):
+        for raw_type in ("NEF", "CR2", "CRW", "RAF"):
             with self.subTest(raw_type=raw_type), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 day = root / "20261017"
@@ -391,7 +391,7 @@ Invoke-DateStep '20261017' $env:RAW_TYPE
                 self.assertTrue((day / f"{raw_type}.zip").exists())
 
     def test_archive_merge_preserves_dng_and_pending_files(self):
-        for raw_type in ("CR2", "CRW"):
+        for raw_type in ("CR2", "CRW", "RAF"):
             with self.subTest(raw_type=raw_type):
                 self.check_archive_merge(raw_type)
 
@@ -761,6 +761,9 @@ Invoke-DateStep '20261017' $env:RAW_TYPE
     def test_date_step_converts_crw_to_dng(self):
         self.assert_date_step_converts_to_dng("CRW")
 
+    def test_date_step_converts_raf_to_dng(self):
+        self.assert_date_step_converts_to_dng("RAF")
+
     def run_dng_step(self, owner, photographer, skip_dng="$false"):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -838,11 +841,12 @@ Invoke-DngStep '20261017'
         ext, rights, common, filed = self.run_dng_step("Studio", "Jane Doe", "$true")
         self.assertEqual((ext, rights, common, filed), ("dng", "", "", True))
 
-    def test_crw_is_full_pipeline_and_still_generic_raw(self):
+    def test_crw_and_raf_are_full_pipeline_and_still_generic_raw(self):
         script = (Path(__file__).resolve().parents[1] / "workflow/phototools_import_photos.ps1").read_text()
         self.assertIn("'CR3', 'CRW', 'DCR'", script)
         self.assertEqual(script.count("'CR2', 'CR3', 'CRW'"), 8)
         self.assertIn("Invoke-DateStep $day 'CRW'", script)
+        self.assertIn("Invoke-DateStep $day 'RAF'", script)
         self.assertIn("Invoke-DngStep $day", script)
 
 

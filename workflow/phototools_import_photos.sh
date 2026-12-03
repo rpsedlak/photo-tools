@@ -9,6 +9,7 @@
 #                                             /CR2/
 #                                             /CR3/
 #                                             /CRW/
+#                                             /RAF/
 #                                             /JPG/
 #                                             /MOV/
 #                  <destination>/20261018/NEF/ ...
@@ -18,7 +19,7 @@
 #              (left as-is if it already exists).
 #              RAW+JPEG shots (DSC_0001.NEF + DSC_0001.JPG) are both copied,
 #              each to its own extension folder.
-#   2. RENAME  The newly imported NEFs, CR2s, CR3s, CRWs, DNGs and JPGs are renamed to their capture
+#   2. RENAME  The newly imported NEFs, CR2s, CR3s, CRWs, RAFs, DNGs and JPGs are renamed to their capture
 #              time by phototools_rename_raw.sh (same folder as this script), so they sort
 #              by time and RAW+JPEG pairs share a name. The camera's Make and
 #              Model are included by default:
@@ -28,7 +29,7 @@
 #              Timestamp names always include at least two subsecond digits;
 #              missing values use 00.
 #              Other types (MOV, ...) keep their camera names.
-#   3. DNG     NEF, CR2, CR3 and CRW files are converted with Adobe DNG Converter into
+#   3. DNG     NEF, CR2, CR3, CRW and RAF files are converted with Adobe DNG Converter into
 #              the date folder's DNG/, using each raw file's timestamp and camera name.
 #              JPG files are not converted. DNG files imported from the card
 #              need no conversion: they are renamed, tagged and filed in DNG/.
@@ -42,8 +43,8 @@
 #              kept. NEFs and the other camera RAWs are never modified.
 #   5. COMPRESS
 #              Recognized camera RAW folders except DNG are zipped separately
-#              (e.g. NEF.zip, CR2.zip, CR3.zip, CRW.zip, ARW.zip), tested, then removed. NEF,
-#              CR2, CR3 and CRW are not zipped while a conversion is pending. Other RAW
+#              (e.g. NEF.zip, CR2.zip, CR3.zip, CRW.zip, RAF.zip, ARW.zip), tested, then removed. NEF,
+#              CR2, CR3, CRW and RAF are not zipped while a conversion is pending. Other RAW
 #              types are copied without conversion. Existing archives are
 #              restored and merged before importing, even with -z or -k.
 #              Turn compression off with -z or PHOTO_COMPRESS_RAW=0; -k also
@@ -370,16 +371,17 @@ while IFS=$'\t' read -r f dto sub; do
     total_bytes=$((total_bytes + size))
     ext=$(ext_of "$name")
     is_raw "$ext" && archive_bytes=$((archive_bytes + size))
-    case "$ext" in NEF|CR2|CR3|CRW) raw_bytes=$((raw_bytes + size)) ;; esac
+    case "$ext" in NEF|CR2|CR3|CRW|RAF) raw_bytes=$((raw_bytes + size)) ;; esac
 done < "$WORK/plan"
 progress_end
 
-# NEFs, CR2s, CR3s, CRWs, DNGs, and JPGs left in .incoming by an interrupted run are finished too.
+# NEFs, CR2s, CR3s, CRWs, RAFs, DNGs, and JPGs left in .incoming by an interrupted run are finished too.
 leftover=0; unsafe_paths=0
 for inc in "$DEST_ROOT"/[12][0-9][0-9][0-9][01][0-9][0-3][0-9]/NEF/.incoming \
            "$DEST_ROOT"/[12][0-9][0-9][0-9][01][0-9][0-3][0-9]/CR2/.incoming \
            "$DEST_ROOT"/[12][0-9][0-9][0-9][01][0-9][0-3][0-9]/CR3/.incoming \
            "$DEST_ROOT"/[12][0-9][0-9][0-9][01][0-9][0-3][0-9]/CRW/.incoming \
+           "$DEST_ROOT"/[12][0-9][0-9][0-9][01][0-9][0-3][0-9]/RAF/.incoming \
            "$DEST_ROOT"/[12][0-9][0-9][0-9][01][0-9][0-3][0-9]/DNG/.incoming \
            "$DEST_ROOT"/[12][0-9][0-9][0-9][01][0-9][0-3][0-9]/JPG/.incoming; do
     type_dir=$(dirname "$inc"); date_dir=$(dirname "$type_dir")
@@ -411,7 +413,7 @@ for day in $DATES; do
         unsafe_paths=$((unsafe_paths + 1))
         continue
     fi
-    for type in NEF CR2 CR3 CRW JPG DNG; do
+    for type in NEF CR2 CR3 CRW RAF JPG DNG; do
         type_dir="$date_dir/$type"
         if [ -L "$type_dir" ] || [ -L "$type_dir/.incoming" ]; then
             echo "FAIL  refusing symlink in import path: $type_dir" >&2
@@ -445,8 +447,8 @@ if [ "$DRY_RUN" -eq 1 ]; then
         [ -d "$DEST_ROOT/$day/prod" ] || log "WOULD CREATE  $day/prod/"
     done
     log ""
-    log "Dry run complete — nothing was changed. NEFs, CR2s, CR3s, CRWs, DNGs, and JPGs would then be renamed to capture time"
-    [ "$SKIP_DNG" -eq 0 ] && log "and the NEFs, CR2s, CR3s and CRWs converted to <date>/DNG/<YYYYMMDD>-$EVENT-<nnnnn>.dng"
+    log "Dry run complete — nothing was changed. NEFs, CR2s, CR3s, CRWs, RAFs, DNGs, and JPGs would then be renamed to capture time"
+    [ "$SKIP_DNG" -eq 0 ] && log "and the NEFs, CR2s, CR3s, CRWs and RAFs converted to <date>/DNG/<YYYYMMDD>-$EVENT-<nnnnn>.dng"
     [ "$SKIP_DNG" -eq 0 ] && [ "$COMPRESS_NEF" -eq 1 ] && log "and recognized RAW folders (except DNG) zipped to <date>/<extension>.zip"
     exit 0
 fi
@@ -544,13 +546,13 @@ while [ $i -lt ${#TODO[@]} ]; do
     progress "$p" "Copying $i/${#TODO[@]} ($p%)  $(size_h $done_bytes) of $(size_h $total_bytes)  $(timing $t0 $done_bytes $total_bytes)  $name"
     done_bytes=$((done_bytes + ${TODO_SIZE[$((i - 1))]}))
     case "$ext" in
-        NEF|CR2|CR3|CRW|DNG|JPG) dir="$DEST_ROOT/$d/$ext/.incoming" ;;  # raw files/DNGs/JPGs wait until renamed (+ converted)
+        NEF|CR2|CR3|CRW|RAF|DNG|JPG) dir="$DEST_ROOT/$d/$ext/.incoming" ;;  # raw files/DNGs/JPGs wait until renamed (+ converted)
         *)       dir="$DEST_ROOT/$d/$ext" ;;
     esac
     mkdir -p "$dir" || die "cannot create $dir"
     # Remember the event for raw files, in case the run is interrupted and resumed.
     case "$ext" in
-        NEF|CR2|CR3|CRW)
+        NEF|CR2|CR3|CRW|RAF)
             if [ -e "$dir/.event" ]; then
                 pending_event=$(head -n 1 "$dir/.event")
                 [ -z "$pending_event" ] || [ "$pending_event" = "$EVENT" ] || \
@@ -566,7 +568,7 @@ while [ $i -lt ${#TODO[@]} ]; do
     target="$dir/$name"; n=0; ok=0
     # Generic RAWs retain camera filenames, but may be duplicate backup files
     # with a different name. Compare against all previously filed files.
-    if is_raw "$ext" && [ "$ext" != NEF ] && [ "$ext" != CR2 ] && [ "$ext" != CR3 ] && [ "$ext" != CRW ]; then
+    if is_raw "$ext" && [ "$ext" != NEF ] && [ "$ext" != CR2 ] && [ "$ext" != CR3 ] && [ "$ext" != CRW ] && [ "$ext" != RAF ]; then
         for existing in "$dir"/*; do
             [ -f "$existing" ] && [ ! -L "$existing" ] || continue
             [ "$(ext_of "$existing")" = "$ext" ] || continue
@@ -595,7 +597,7 @@ while [ $i -lt ${#TODO[@]} ]; do
         vlog "verified $target; added to the manifest"
         printf '%s\n' "$key" >> "$MANIFEST"
         copied=$((copied + 1))
-        case "$ext" in NEF|CR2|CR3|CRW) raw_new=$((raw_new + 1)) ;; esac
+        case "$ext" in NEF|CR2|CR3|CRW|RAF) raw_new=$((raw_new + 1)) ;; esac
     else
         rm -f "$target"
         progress_end; echo "FAIL  copy $f" >&2
@@ -853,16 +855,17 @@ process_dng() {   # $1 = YYYYMMDD; rename imported DNGs to capture time, tag the
     return 0
 }
 
-list_raw() {      # $1 = .incoming dir, $2 = NEF, CR2, CR3 or CRW; sets nefs to its files, sorted
+list_raw() {      # $1 = .incoming dir, $2 = NEF, CR2, CR3, CRW or RAF; sets nefs to its files, sorted
     case "$2" in
         NEF) nefs=( "$1"/*.[Nn][Ee][Ff] ) ;;
         CR2) nefs=( "$1"/*.[Cc][Rr][2] ) ;;
         CR3) nefs=( "$1"/*.[Cc][Rr][3] ) ;;
         CRW) nefs=( "$1"/*.[Cc][Rr][Ww] ) ;;
+        RAF) nefs=( "$1"/*.[Rr][Aa][Ff] ) ;;
     esac
 }
 
-process_date() {  # $1 = YYYYMMDD; $2 = raw extension (NEF, CR2, CR3 or CRW)
+process_date() {  # $1 = YYYYMMDD; $2 = raw extension (NEF, CR2, CR3, CRW or RAF)
     local day="$1" raw_type="$2" raw_ext nd dd inc din ev nefs f j base stem dng c dt prefix cur_prefix serial camera_stem out rights_ok t0 made total
     raw_ext=$(printf '%s' "$raw_type" | tr '[:upper:]' '[:lower:]')
     nd="$DEST_ROOT/$day/$raw_type"; inc="$nd/.incoming"
@@ -1003,14 +1006,14 @@ process_date() {  # $1 = YYYYMMDD; $2 = raw extension (NEF, CR2, CR3 or CRW)
 for day in $DATES; do
     unsafe_day=0
     if [ -L "$DEST_ROOT/$day" ]; then unsafe_day=1; fi
-    for type in NEF CR2 CR3 CRW JPG DNG; do
+    for type in NEF CR2 CR3 CRW RAF JPG DNG; do
         if [ -L "$DEST_ROOT/$day/$type" ] || [ -L "$DEST_ROOT/$day/$type/.incoming" ]; then unsafe_day=1; fi
     done
     if [ "$unsafe_day" -ne 0 ]; then
         echo "FAIL  refusing symlink in import paths for $day" >&2
         failed=$((failed + 1)); continue
     fi
-    process_jpgs "$day"; process_dng "$day"; process_date "$day" NEF; process_date "$day" CR2; process_date "$day" CR3; process_date "$day" CRW
+    process_jpgs "$day"; process_dng "$day"; process_date "$day" NEF; process_date "$day" CR2; process_date "$day" CR3; process_date "$day" CRW; process_date "$day" RAF
     if [ "$COMPRESS_NEF" -eq 1 ] && [ "$SKIP_DNG" -eq 0 ]; then
         for raw_dir in "$DEST_ROOT/$day"/*; do
             [ -d "$raw_dir" ] && [ ! -L "$raw_dir" ] || continue
