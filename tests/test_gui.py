@@ -35,6 +35,11 @@ class CommandBuilderTest(unittest.TestCase):
             ["bash", IMPORT, "-e", "E", "-d", "/d", "-c", "Me", "-s", "/Volumes/BACKUP",
              "-D", "20261017", "-V", "-k", "-z", "-F", "-x", "-v"])
 
+    def test_import_command_photographer(self):
+        self.assertEqual(
+            gui.build_import_command("/d", "E", owner="Me", photographer=" Jane ", script=IMPORT),
+            ["bash", IMPORT, "-e", "E", "-d", "/d", "-c", "Me", "-p", "Jane"])
+
     def test_import_preview_never_ejects(self):
         cmd = gui.build_import_command("/d", "E", dry_run=True, eject=True, script=IMPORT)
         self.assertIn("-n", cmd)
@@ -156,6 +161,9 @@ class SettingsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "gui.json"
             self.assertEqual(gui.load_settings(path, env)["dest"], "/Volumes/photos")
+            self.assertEqual(gui.load_settings(path, env)["photographer"], "")
+            self.assertEqual(
+                gui.load_settings(path, {"PHOTO_PHOTOGRAPHER": "Jane"})["photographer"], "Jane")
             path.write_text("not json")
             self.assertEqual(gui.load_settings(path, env)["account"], "acct")
             settings = gui.default_settings(env)

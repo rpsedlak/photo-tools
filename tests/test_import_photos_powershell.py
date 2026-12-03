@@ -568,6 +568,111 @@ $warningResult = Test-DngOutput $env:DNG_PATH
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout), [False, False])
 
+    def run_date_step_rights(self, owner, photographer):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            incoming = root / "20261017" / "CR2" / ".incoming"
+            incoming.mkdir(parents=True)
+            raw = incoming / "2026101710184512-Canon-EOS-5D.CR2"
+            raw.write_bytes(b"cr2")
+            (incoming / ".event").write_text("my-event\n")
+            result = self.run_function(
+                "Invoke-DateStep",
+                r"""
+function Get-IncomingFiles {
+    param([string]$Dir, [string]$Ext)
+    @(Get-ChildItem -LiteralPath $Dir -File | Where-Object {
+        $_.Extension -ieq ".$Ext" -and -not $_.Name.StartsWith('.')
+    } | ForEach-Object FullName)
+}
+function Assert-SafeRawPath { param([string]$Root, [string]$Path) }
+function Restore-RawZip { param([string]$Day, [string]$RawType) $true }
+function Remove-FileQuiet { param([string]$Path) }
+function Remove-EmptyDir { param([string]$Path) }
+function Write-Line { param([string]$Text) }
+function Write-Err { param([string]$Text) }
+function Invoke-Rename { param([string]$Inc, [int]$Total, [string]$Ext) }
+function Get-FolderNames { param([string]$Dir) New-Object 'System.Collections.Generic.List[string]' }
+function Test-Duplicate { param($File, $Dir, $Names, $AdditionalFiles) $false }
+function Get-ElapsedSec { 0 }
+function Format-Hms { param($Seconds) '0s' }
+function Get-IntDiv { param($A, $B) 0 }
+function Show-Status { param($Percent, $Text) }
+function Clear-Status {}
+function Test-PathExists { param([string]$Path) [IO.File]::Exists($Path) -or [IO.Directory]::Exists($Path) }
+function Test-DngOutput { param([string]$Path) [IO.File]::Exists($Path) }
+function Get-NextSerial { param([string]$Dir, [string]$Prefix) 1 }
+function Invoke-DngConvert {
+    param([string[]]$Files, [string]$OutDir, [long]$Start)
+    foreach ($file in $Files) {
+        $stem = [IO.Path]::GetFileNameWithoutExtension($file)
+        [IO.File]::WriteAllText((Join-Path $OutDir "$stem.dng"), 'converted')
+    }
+}
+function Invoke-ExifTool {
+    param([string[]]$ToolArgs, [string[]]$CommonArgs)
+    $script:ExifExit = 0
+    if ($CommonArgs -contains '-overwrite_original') {
+        $script:Rights = ($ToolArgs | ForEach-Object { if ($_ -like '*.dng') { '<dng>' } else { $_ } }) -join '|'
+        $script:Common = $CommonArgs -join '|'
+        return
+    }
+    "$([IO.Path]::GetFileName($env:RAW_PATH))`t20261017"
+}
+function Move-ToFinal {
+    param([string]$Src, [string]$FinalDir, $Names)
+    $target = Join-Path $FinalDir ([IO.Path]::GetFileName($Src))
+    [IO.File]::Move($Src, $target)
+    [void]$Names.Add([IO.Path]::GetFileName($target))
+    $script:LastFiledTarget = $target
+    $true
+}
+function Remove-Tree { param([string]$Path) if ([IO.Directory]::Exists($Path)) { [IO.Directory]::Delete($Path, $true) } }
+$script:DestRoot = $env:DEST_ROOT
+$script:EventSlug = 'my-event'
+$script:ExifExit = 0
+$script:Converted = 0
+$script:ConvFailed = 0
+$script:Failed = 0
+$script:Dupes = 0
+$script:LastFiledTarget = $null
+$script:Rights = ''
+$script:Common = ''
+$SkipDng = $false
+$CopyrightOwner = $env:TEST_OWNER
+$Photographer = $env:TEST_PHOTOGRAPHER
+Invoke-DateStep '20261017' 'CR2'
+@($script:Rights, $script:Common) | ConvertTo-Json -Compress
+""",
+                {"DEST_ROOT": str(root), "RAW_PATH": str(raw),
+                 "TEST_OWNER": owner, "TEST_PHOTOGRAPHER": photographer},
+            )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def test_date_step_writes_photographer_as_keyword(self):
+        rights, common = self.run_date_step_rights("Studio", "Jane Doe")
+        self.assertRegex(rights, r"^-MWG:Copyright=.* 2026 Studio\|<dng>$")
+        self.assertIn("-MWG:Keywords+=photographer=Jane Doe", common)
+        self.assertIn("-MWG:Creator=Studio", common)
+        self.assertIn("-XMP-xmpRights:Marked=True", common)
+
+    def test_date_step_photographer_without_copyright_owner(self):
+        rights, common = self.run_date_step_rights("", "Jane Doe")
+        self.assertEqual(rights, "<dng>")
+        self.assertIn("-MWG:Keywords+=photographer=Jane Doe", common)
+        self.assertNotIn("Creator", common)
+        self.assertNotIn("xmpRights", common)
+
+    def test_date_step_copyright_owner_without_photographer_adds_no_keyword(self):
+        _, common = self.run_date_step_rights("Studio", "")
+        self.assertIn("-MWG:Creator=Studio", common)
+        self.assertNotIn("Keywords", common)
+
+    def test_date_step_writes_no_rights_without_owner_or_photographer(self):
+        self.assertEqual(self.run_date_step_rights("", ""), ["", ""])
+
     def assert_date_step_converts_to_dng(self, raw_type):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

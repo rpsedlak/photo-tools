@@ -84,13 +84,15 @@ def _require(value, what):
     return value
 
 
-def build_import_command(dest, event, *, owner="", source="", date="", dry_run=False,
+def build_import_command(dest, event, *, owner="", photographer=None, source="", date="", dry_run=False,
                          eject=False, skip_dng=False, no_zip=False, verify=False,
                          force=False, verbose=False, script=None):
     cmd = ["bash", script or find_script("phototools_import_photos.sh"),
            "-e", _require(event, "Event name"), "-d", _require(dest, "Destination")]
     if owner.strip():
         cmd += ["-c", owner.strip()]
+    if photographer is not None:
+        cmd += ["-p", photographer.strip()]
     if source.strip():
         cmd += ["-s", source.strip()]
     if date.strip():
@@ -210,6 +212,7 @@ def default_settings(env=None):
         "dest": env.get("PHOTO_IMPORT_DEST", ""),
         "event": "",
         "owner": env.get("PHOTO_COPYRIGHT_OWNER", ""),
+        "photographer": env.get("PHOTO_PHOTOGRAPHER", ""),
         "account": env.get("PHOTO_AZ_ACCOUNT", ""),
         "container": "",
         "prefix": "",
@@ -314,6 +317,7 @@ class App:
         self.dest = tk.StringVar(value=s["dest"])
         self.event = tk.StringVar(value=s["event"])
         self.owner = tk.StringVar(value=s["owner"])
+        self.photographer = tk.StringVar(value=s["photographer"])
         self.account = tk.StringVar(value=s["account"])
         self.container = tk.StringVar(value=s["container"])
         self.prefix = tk.StringVar(value=s["prefix"])
@@ -395,13 +399,14 @@ class App:
         self._entry_row(tab, 1, "Card (optional)", self.source, browse=True,
                         hint="blank: the volume with a DCIM folder")
         self._entry_row(tab, 2, "Copyright owner", self.owner, hint="written into each DNG")
-        self._entry_row(tab, 3, "Date folder", self.date, hint="YYYYMMDD; blank: by capture date")
-        self._check(tab, 4, "Skip DNG conversion (-k)", self.flags["skip_dng"])
-        self._check(tab, 5, "Do not zip the raw folders (-z)", self.flags["no_zip"])
-        self._check(tab, 6, "Verify copies byte-for-byte (-V)", self.flags["verify"])
-        self._check(tab, 7, "Import again, ignoring the manifest (-F)", self.flags["force"])
-        self._check(tab, 8, "Eject the card when finished (-x)", self.flags["eject"])
-        self._buttons(tab, 9, lambda: self.import_photos(True),
+        self._entry_row(tab, 3, "Photographer", self.photographer, hint="written into each DNG as a keyword")
+        self._entry_row(tab, 4, "Date folder", self.date, hint="YYYYMMDD; blank: by capture date")
+        self._check(tab, 5, "Skip DNG conversion (-k)", self.flags["skip_dng"])
+        self._check(tab, 6, "Do not zip the raw folders (-z)", self.flags["no_zip"])
+        self._check(tab, 7, "Verify copies byte-for-byte (-V)", self.flags["verify"])
+        self._check(tab, 8, "Import again, ignoring the manifest (-F)", self.flags["force"])
+        self._check(tab, 9, "Eject the card when finished (-x)", self.flags["eject"])
+        self._buttons(tab, 10, lambda: self.import_photos(True),
                       lambda: self.import_photos(False), "Import")
 
     def _build_rename_tab(self):
@@ -537,7 +542,8 @@ class App:
     # -- actions
     def _save(self):
         self.settings.update(dest=self.dest.get(), event=self.event.get(),
-                             owner=self.owner.get(), account=self.account.get(),
+                             owner=self.owner.get(), photographer=self.photographer.get(),
+                             account=self.account.get(),
                              container=self.container.get(), prefix=self.prefix.get(),
                              tier=self.tier.get())
         save_settings(self.settings)
@@ -559,7 +565,7 @@ class App:
         f = {k: var.get() for k, var in self.flags.items()}
         self._start(lambda: [build_import_command(
             self.dest.get(), self.event.get(), owner=self.owner.get(),
-            source=self.source.get(), date=self.date.get(), dry_run=dry_run,
+            photographer=self.photographer.get(), source=self.source.get(), date=self.date.get(), dry_run=dry_run,
             eject=f["eject"], skip_dng=f["skip_dng"], no_zip=f["no_zip"],
             verify=f["verify"], force=f["force"], verbose=self.verbose.get())],
             "Import preview" if dry_run else "Import", refresh=not dry_run)

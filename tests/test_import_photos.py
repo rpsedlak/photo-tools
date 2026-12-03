@@ -56,6 +56,10 @@ class ImportCr2ConversionTest(unittest.TestCase):
             "#!/usr/bin/env python3\n"
             "import os, pathlib, sys\n"
             "args = sys.argv[1:]\n"
+            "log = os.environ.get('EXIFTOOL_LOG')\n"
+            "if log and '-common_args' in args:\n"
+            " open(log, 'a').write(' '.join(args) + '\\n' + "
+            "pathlib.Path(args[args.index('-@') + 1]).read_text() + '--\\n')\n"
             "ext = next((args[i + 1].lower().lstrip('.') for i, a in enumerate(args[:-1]) "
             "if a == '-ext'), None)\n"
             "if '-@' in args:\n"
@@ -312,6 +316,44 @@ class ImportCr2ConversionTest(unittest.TestCase):
         result = self.run_import("-n")
         self.assertIn("CRWs", result.stdout + result.stderr)
         self.assertFalse((self.destination / "20261017" / "CRW").exists())
+
+    def stamp_log(self, *args, **env):
+        log = Path(self.tmp.name) / "exiftool.log"
+        log.unlink(missing_ok=True)
+        self.env.pop("PHOTO_COPYRIGHT_OWNER", None)
+        self.env.pop("PHOTO_PHOTOGRAPHER", None)
+        self.env.update({"EXIFTOOL_LOG": str(log), **env})
+        self.run_import(*args)
+        return log.read_text() if log.exists() else ""
+
+    def test_photographer_option_is_written_as_keyword(self):
+        text = self.stamp_log("-c", "Studio", "-p", "Jane Doe")
+        self.assertIn("-MWG:Keywords+=photographer=Jane Doe", text)
+        self.assertIn("-MWG:Creator=Studio", text)
+        self.assertNotIn("Creator=Jane Doe", text)
+        self.assertIn("-MWG:Copyright=\u00a9 2026 Studio", text)
+
+    def test_photographer_environment_default_and_option_override(self):
+        text = self.stamp_log(PHOTO_PHOTOGRAPHER="Env Person")
+        self.assertIn("-MWG:Keywords+=photographer=Env Person", text)
+        self.assertNotIn("-MWG:Creator", text)
+        self.assertNotIn("-MWG:Copyright=", text)
+        self.assertNotIn("xmpRights:Marked", text)
+        self.destination.joinpath(".photo-import-manifest.tsv").unlink()
+        shutil.rmtree(self.destination / "20261017")
+        text = self.stamp_log("-p", "Option Person", PHOTO_PHOTOGRAPHER="Env Person")
+        self.assertIn("-MWG:Keywords+=photographer=Option Person", text)
+        self.assertNotIn("Env Person", text)
+
+    def test_copyright_owner_without_photographer_adds_no_keyword(self):
+        text = self.stamp_log("-c", "Studio")
+        self.assertIn("-MWG:Creator=Studio", text)
+        self.assertNotIn("Keywords", text)
+
+    def test_no_rights_written_without_owner_or_photographer(self):
+        self.env.pop("PHOTO_PHOTOGRAPHER", None)
+        self.env.pop("PHOTO_COPYRIGHT_OWNER", None)
+        self.assertEqual(self.stamp_log(), "")
 
     def test_k_restores_archive_but_does_not_compress(self):
         self.run_import()

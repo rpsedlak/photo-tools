@@ -31,11 +31,13 @@ phototools_import_photos.ps1 imports photos from one SD card in five steps:
   3. DNG     NEF, CR2, CR3 and CRW files are converted with Adobe DNG Converter into the
              date folder's DNG\, named <YYYYMMDD>-<event>-<nnnnn>.dng in
              capture order. JPG files are not converted.
-  4. COPYRIGHT
+  4. COPYRIGHT AND PHOTOGRAPHER
              With an owner set (-CopyrightOwner, or PHOTO_COPYRIGHT_OWNER),
              each new DNG gets "(c) <year> <owner>" (with the (c) sign) as its
-             copyright and <owner> as its creator (EXIF, XMP, and IPTC if
-             present), with <year> taken from that photo's capture date.
+             copyright, with <year> taken from that photo's capture date.
+             With a photographer set (-Photographer, or PHOTO_PHOTOGRAPHER),
+             each new DNG gets the keyword "photographer=<photographer>" (XMP
+             subject, and IPTC keywords if present); existing keywords are kept.
              NEF, CR2, CR3 and CRW originals are never modified.
   5. COMPRESS
              Recognized camera raw folders except DNG are zipped separately,
@@ -81,6 +83,8 @@ Environment overrides:
                          parameter overrides it)
   PHOTO_COPYRIGHT_OWNER  default for -CopyrightOwner; set it once, e.g.
                          setx PHOTO_COPYRIGHT_OWNER "Photographer or Studio Name"
+  PHOTO_PHOTOGRAPHER     default for -Photographer; set it once, e.g.
+                         setx PHOTO_PHOTOGRAPHER "Photographer Name"
   PHOTO_COMPRESS_RAW     set to 0 (or no/false/off/n) to stop compressing raw
                          folders after import (same as -NoCompress)
   PHOTO_COMPRESS_NEF     legacy fallback when PHOTO_COMPRESS_RAW is unset or
@@ -98,6 +102,10 @@ Event name (required). "Detroit Riverwalk" -> detroit-riverwalk
 .PARAMETER CopyrightOwner
 Copyright owner written into each new DNG, e.g. "Photographer or Studio Name"
 (default: $env:PHOTO_COPYRIGHT_OWNER; no copyright if neither is set).
+
+.PARAMETER Photographer
+Photographer written into each new DNG as the keyword "photographer=NAME"
+(default: $env:PHOTO_PHOTOGRAPHER; no photographer keyword if neither is set).
 
 .PARAMETER Source
 The card: a drive root such as E:\ or any folder (default: the drive that has
@@ -150,6 +158,7 @@ param(
     [AllowEmptyString()]
     [string]$EventName,
     [string]$CopyrightOwner = $env:PHOTO_COPYRIGHT_OWNER,
+    [string]$Photographer = $env:PHOTO_PHOTOGRAPHER,
     [string]$Source,
     [string]$Destination = $env:PHOTO_IMPORT_DEST,
     [string]$Date,
@@ -1035,9 +1044,9 @@ function Invoke-DateStep {  # rename, drop duplicates, convert, write copyright,
             if ($p.Count -ge 2 -and $p[0]) { $dates[$p[0]] = $p[1] }
         }
 
-        # Copyright goes in before filing, so a failure leaves the raw files to retry.
+        # Copyright and photographer keyword go in before filing, so a failure leaves the raw files to retry.
         $rightsOk = $true
-        if ($CopyrightOwner) {
+        if ($CopyrightOwner -or $Photographer) {
             $rightsArgs = New-Object 'System.Collections.Generic.List[string]'
             $rightsCount = 0
             foreach ($f in $rawFiles) {
@@ -1049,16 +1058,22 @@ function Invoke-DateStep {  # rename, drop duplicates, convert, write copyright,
                     if ($dates.ContainsKey($base)) { $dt = $dates[$base] }
                     if (-not (Test-Ymd $dt)) { $dt = $Day }
                     if ($rightsArgs.Count -gt 0) { $rightsArgs.Add('-execute') }
-                    $rightsArgs.Add('-MWG:Copyright=' + $copySign + ' ' + $dt.Substring(0, 4) + ' ' + $CopyrightOwner)
+                    if ($CopyrightOwner) {
+                        $rightsArgs.Add('-MWG:Copyright=' + $copySign + ' ' + $dt.Substring(0, 4) + ' ' + $CopyrightOwner)
+                    }
                     $rightsArgs.Add($c)
                     $rightsCount++
                     break   # on a case-insensitive disk .dng and .DNG are the same file
                 }
             }
             if ($rightsCount -gt 0) {
-                Write-Line "${Day}: writing copyright ($CopyrightOwner)..."
+                $who = if ($CopyrightOwner) { $CopyrightOwner } else { "photographer=$Photographer" }
+                Write-Line "${Day}: writing copyright/photographer ($who)..."
+                $common = @('-q', '-q', '-m', '-overwrite_original')
+                if ($CopyrightOwner) { $common += @("-MWG:Creator=$CopyrightOwner", '-XMP-xmpRights:Marked=True') }
+                if ($Photographer) { $common += "-MWG:Keywords+=photographer=$Photographer" }
                 # -echo3 prints one line as each file is finished, for the status line.
-                $common = @('-q', '-q', '-m', '-overwrite_original', "-MWG:Creator=$CopyrightOwner", '-XMP-xmpRights:Marked=True', '-echo3', '.')
+                $common += @('-echo3', '.')
                 $state = @{ N = 0 }
                 Invoke-ExifTool $rightsArgs.ToArray() $common | ForEach-Object {
                     $state.N++
@@ -1067,7 +1082,7 @@ function Invoke-DateStep {  # rename, drop duplicates, convert, write copyright,
                 if ($script:ExifExit -ne 0) { $rightsOk = $false }
                 Clear-Status
             }
-            if (-not $rightsOk) { Write-Err "FAIL  could not write copyright to $Day's DNGs (re-run to retry)" }
+            if (-not $rightsOk) { Write-Err "FAIL  could not write copyright/photographer to $Day's DNGs (re-run to retry)" }
         }
 
         $curPrefix = ''
@@ -1211,6 +1226,7 @@ try {
         } else {
             Write-Line 'Rights:  none (set -CopyrightOwner or PHOTO_COPYRIGHT_OWNER to add a copyright)'
         }
+        if ($Photographer) { Write-Line "Keyword: photographer=$Photographer" }
     }
     Write-Line ''
 
