@@ -324,25 +324,29 @@ class ImportCr2ConversionTest(unittest.TestCase):
         self.run_import(*args)
         return log.read_text() if log.exists() else ""
 
-    def test_photographer_option_is_written_as_creator(self):
+    def test_photographer_option_is_written_as_keyword(self):
         text = self.stamp_log("-c", "Studio", "-p", "Jane Doe")
-        self.assertIn("-MWG:Creator=Jane Doe", text)
+        self.assertIn("-MWG:Keywords+=photographer=Jane Doe", text)
+        self.assertIn("-MWG:Creator=Studio", text)
+        self.assertNotIn("Creator=Jane Doe", text)
         self.assertIn("-MWG:Copyright=\u00a9 2026 Studio", text)
 
     def test_photographer_environment_default_and_option_override(self):
         text = self.stamp_log(PHOTO_PHOTOGRAPHER="Env Person")
-        self.assertIn("-MWG:Creator=Env Person", text)
+        self.assertIn("-MWG:Keywords+=photographer=Env Person", text)
+        self.assertNotIn("-MWG:Creator", text)
         self.assertNotIn("-MWG:Copyright=", text)
         self.assertNotIn("xmpRights:Marked", text)
         self.destination.joinpath(".photo-import-manifest.tsv").unlink()
         shutil.rmtree(self.destination / "20261017")
         text = self.stamp_log("-p", "Option Person", PHOTO_PHOTOGRAPHER="Env Person")
-        self.assertIn("-MWG:Creator=Option Person", text)
+        self.assertIn("-MWG:Keywords+=photographer=Option Person", text)
         self.assertNotIn("Env Person", text)
 
-    def test_copyright_owner_is_creator_without_photographer(self):
+    def test_copyright_owner_without_photographer_adds_no_keyword(self):
         text = self.stamp_log("-c", "Studio")
         self.assertIn("-MWG:Creator=Studio", text)
+        self.assertNotIn("Keywords", text)
 
     def test_no_rights_written_without_owner_or_photographer(self):
         self.env.pop("PHOTO_PHOTOGRAPHER", None)

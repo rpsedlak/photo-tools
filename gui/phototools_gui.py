@@ -399,7 +399,7 @@ class App:
         self._entry_row(tab, 1, "Card (optional)", self.source, browse=True,
                         hint="blank: the volume with a DCIM folder")
         self._entry_row(tab, 2, "Copyright owner", self.owner, hint="written into each DNG")
-        self._entry_row(tab, 3, "Photographer", self.photographer, hint="written into each DNG as creator")
+        self._entry_row(tab, 3, "Photographer", self.photographer, hint="written into each DNG as a keyword")
         self._entry_row(tab, 4, "Date folder", self.date, hint="YYYYMMDD; blank: by capture date")
         self._check(tab, 5, "Skip DNG conversion (-k)", self.flags["skip_dng"])
         self._check(tab, 6, "Do not zip the raw folders (-z)", self.flags["no_zip"])

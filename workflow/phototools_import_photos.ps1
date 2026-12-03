@@ -36,9 +36,8 @@ phototools_import_photos.ps1 imports photos from one SD card in five steps:
              each new DNG gets "(c) <year> <owner>" (with the (c) sign) as its
              copyright, with <year> taken from that photo's capture date.
              With a photographer set (-Photographer, or PHOTO_PHOTOGRAPHER),
-             each new DNG gets <photographer> as its creator (EXIF Artist,
-             XMP, and IPTC if present). When no photographer is set, the
-             copyright owner is the creator.
+             each new DNG gets the keyword "photographer=<photographer>" (XMP
+             subject, and IPTC keywords if present); existing keywords are kept.
              NEF, CR2, CR3 and CRW originals are never modified.
   5. COMPRESS
              Recognized camera raw folders except DNG are zipped separately,
@@ -105,8 +104,8 @@ Copyright owner written into each new DNG, e.g. "Photographer or Studio Name"
 (default: $env:PHOTO_COPYRIGHT_OWNER; no copyright if neither is set).
 
 .PARAMETER Photographer
-Photographer written into each new DNG as its creator
-(default: $env:PHOTO_PHOTOGRAPHER; the copyright owner if not set).
+Photographer written into each new DNG as the keyword "photographer=NAME"
+(default: $env:PHOTO_PHOTOGRAPHER; no photographer keyword if neither is set).
 
 .PARAMETER Source
 The card: a drive root such as E:\ or any folder (default: the drive that has
@@ -1045,10 +1044,9 @@ function Invoke-DateStep {  # rename, drop duplicates, convert, write copyright,
             if ($p.Count -ge 2 -and $p[0]) { $dates[$p[0]] = $p[1] }
         }
 
-        # Copyright and creator go in before filing, so a failure leaves the raw files to retry.
+        # Copyright and photographer keyword go in before filing, so a failure leaves the raw files to retry.
         $rightsOk = $true
-        $creator = if ($Photographer) { $Photographer } else { $CopyrightOwner }
-        if ($creator) {
+        if ($CopyrightOwner -or $Photographer) {
             $rightsArgs = New-Object 'System.Collections.Generic.List[string]'
             $rightsCount = 0
             foreach ($f in $rawFiles) {
@@ -1069,9 +1067,11 @@ function Invoke-DateStep {  # rename, drop duplicates, convert, write copyright,
                 }
             }
             if ($rightsCount -gt 0) {
-                Write-Line "${Day}: writing copyright/photographer ($creator)..."
-                $common = @('-q', '-q', '-m', '-overwrite_original', "-MWG:Creator=$creator")
-                if ($CopyrightOwner) { $common += '-XMP-xmpRights:Marked=True' }
+                $who = if ($CopyrightOwner) { $CopyrightOwner } else { "photographer=$Photographer" }
+                Write-Line "${Day}: writing copyright/photographer ($who)..."
+                $common = @('-q', '-q', '-m', '-overwrite_original')
+                if ($CopyrightOwner) { $common += @("-MWG:Creator=$CopyrightOwner", '-XMP-xmpRights:Marked=True') }
+                if ($Photographer) { $common += "-MWG:Keywords+=photographer=$Photographer" }
                 # -echo3 prints one line as each file is finished, for the status line.
                 $common += @('-echo3', '.')
                 $state = @{ N = 0 }
@@ -1226,7 +1226,7 @@ try {
         } else {
             Write-Line 'Rights:  none (set -CopyrightOwner or PHOTO_COPYRIGHT_OWNER to add a copyright)'
         }
-        if ($Photographer) { Write-Line "Creator: $Photographer" }
+        if ($Photographer) { Write-Line "Keyword: photographer=$Photographer" }
     }
     Write-Line ''
 

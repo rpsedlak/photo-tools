@@ -259,7 +259,7 @@ prerequisites, and Azure authentication details.
 1. **Copy** — Every file in the card's DCIM folder is copied (never moved; the card is left untouched) into folders by capture date and file type (`20261017/NEF/`, `20261017/CRW/`, `20261017/CR2/`, `20261017/CR3/`, `20261017/JPG/`, …), and each copy is verified. Each date folder also gets an empty `prod/` folder next to the raw and DNG folders; if `prod/` already exists it is left exactly as it is.
 2. **Rename** — Newly imported NEFs, CRWs, CR2s, CR3s, and JPGs are renamed to their capture time with `phototools_rename_raw.sh`, so they sort chronologically. Timestamp filenames always include subseconds: missing EXIF values become `00`, and one-digit values are right-padded to two digits. Their EXIF camera Make and Model are included by default; other types (MOV, …) keep their camera names.
 3. **Convert** — NEF, CRW, CR2, and CR3 files are converted with Adobe DNG Converter into the date folder's `DNG/`, using each raw file's date-time-camera filename stem. JPG files are not converted.
-4. **Copyright and photographer** — If a copyright owner is set (see [Copyright](#copyright)), each new DNG is stamped `© <year> <owner>`, with the year taken from that photo's capture date. If a photographer is set (see [Photographer](#photographer)), each new DNG gets that name as its creator. Original raw files are never modified.
+4. **Copyright and photographer** — If a copyright owner is set (see [Copyright](#copyright)), each new DNG is stamped `© <year> <owner>`, with the year taken from that photo's capture date. If a photographer is set (see [Photographer](#photographer)), each new DNG gets the keyword `photographer=<name>`. Original raw files are never modified.
 5. **Compress** — Camera raw folders are zipped separately by extension (for example, `NEF.zip`, `CRW.zip`, `CR2.zip`, and `CR3.zip`), tested, and removed only after the archive succeeds. DNG files are not archived. NEF, CRW, CR2, and CR3 folders wait until conversion succeeds; other recognized raw formats are archived as copied, not converted. Turn compression off with `-z` or `PHOTO_COMPRESS_RAW=0`; it is also skipped with `-k`. Existing archives are unpacked before adding files and re-archived when compression is enabled.
 6. **Deduplicate** — A manifest prevents re-importing the same file (e.g. re-inserting a card or importing the camera's backup slot), and byte-identical files of the same type are dropped before filing, so they are not converted twice.
 
@@ -279,8 +279,8 @@ Required:
 Options:
   -c OWNER     copyright owner written into each new DNG, e.g. "Photographer or Studio Name"
                (default: $PHOTO_COPYRIGHT_OWNER; no copyright if neither is set)
-  -p NAME      photographer written into each new DNG as its creator
-               (default: $PHOTO_PHOTOGRAPHER; the copyright owner if not set)
+  -p NAME      photographer written into each new DNG as the keyword "photographer=NAME"
+               (default: $PHOTO_PHOTOGRAPHER; no photographer keyword if neither is set)
   -s SOURCE    card mount point (default: the volume in /Volumes that has a DCIM folder)
   -d DEST      destination root (required unless PHOTO_IMPORT_DEST is set)
   -m           explicitly include the EXIF camera Make and Model in filenames (default: on)
@@ -366,7 +366,7 @@ export PHOTO_COPYRIGHT_OWNER="Photographer or Studio Name"
 | Tag                                       | Value                    |
 |-------------------------------------------|--------------------------|
 | EXIF `Copyright`, XMP `dc:rights`         | `© 2026 Photographer or Studio Name` |
-| EXIF `Artist`, XMP `dc:creator`           | `Photographer or Studio Name` (or the [photographer](#photographer), if set) |
+| EXIF `Artist`, XMP `dc:creator`           | `Photographer or Studio Name` |
 | XMP `xmpRights:Marked`                    | `True` (copyrighted) |
 
 These are the fields Lightroom shows as Copyright, Creator and Copyright Status. IPTC copyright and by-line are updated as well if the file already has IPTC data. The year comes from each photo's capture date, so a New Year's Eve shoot is split between the two years correctly.
@@ -384,7 +384,7 @@ Set the photographer's name once in `~/.zshrc` so every import records it automa
 export PHOTO_PHOTOGRAPHER="Photographer Name"
 ```
 
-`-p "Name"` overrides it for a single import. Each new DNG gets the name as its creator (EXIF `Artist`, XMP `dc:creator`, and IPTC by-line if the file already has IPTC data), which Lightroom shows as Creator. When no photographer is set, the copyright owner is used as the creator, as before. The photographer can be set without a copyright owner; the copyright is then left alone. As with the copyright, only DNGs created by this import are stamped, and the raw originals are never modified.
+`-p "Name"` overrides it for a single import. Each new DNG gets the keyword `photographer=Photographer Name` (XMP `dc:subject`, and IPTC keywords if the file already has IPTC data), which Lightroom shows in the Keywords panel. Existing keywords are kept, and the keyword is not duplicated if it is already present. The creator tag is not affected by the photographer; it still comes from the copyright owner. The photographer can be set without a copyright owner. As with the copyright, only DNGs created by this import are stamped, and the raw originals are never modified.
 
 **Tips:**
 - Run with `-n` first to preview.
@@ -1038,8 +1038,8 @@ phototools_import_photos.ps1 -EventName EVENT [options]
   -EventName EVENT       event name (required). "My Event" -> my-event
   -CopyrightOwner OWNER  copyright owner written into each new DNG
                          (default: $env:PHOTO_COPYRIGHT_OWNER)
-  -Photographer NAME     photographer written into each new DNG as its creator
-                         (default: $env:PHOTO_PHOTOGRAPHER; the copyright owner if not set)
+  -Photographer NAME     photographer written into each new DNG as the keyword "photographer=NAME"
+                         (default: $env:PHOTO_PHOTOGRAPHER; no photographer keyword if neither is set)
   -Source SOURCE         the card: a drive such as E:\ (default: the drive that has a DCIM folder)
   -Destination DEST      destination root (required unless $env:PHOTO_IMPORT_DEST is set)
   -Date YYYYMMDD         put everything in this one date folder instead of sorting by capture date

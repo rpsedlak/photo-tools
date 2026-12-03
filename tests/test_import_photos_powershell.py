@@ -651,21 +651,24 @@ Invoke-DateStep '20261017' 'CR2'
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
-    def test_date_step_writes_photographer_as_creator(self):
+    def test_date_step_writes_photographer_as_keyword(self):
         rights, common = self.run_date_step_rights("Studio", "Jane Doe")
         self.assertRegex(rights, r"^-MWG:Copyright=.* 2026 Studio\|<dng>$")
-        self.assertIn("-MWG:Creator=Jane Doe", common)
+        self.assertIn("-MWG:Keywords+=photographer=Jane Doe", common)
+        self.assertIn("-MWG:Creator=Studio", common)
         self.assertIn("-XMP-xmpRights:Marked=True", common)
 
     def test_date_step_photographer_without_copyright_owner(self):
         rights, common = self.run_date_step_rights("", "Jane Doe")
         self.assertEqual(rights, "<dng>")
-        self.assertIn("-MWG:Creator=Jane Doe", common)
+        self.assertIn("-MWG:Keywords+=photographer=Jane Doe", common)
+        self.assertNotIn("Creator", common)
         self.assertNotIn("xmpRights", common)
 
-    def test_date_step_copyright_owner_is_creator_without_photographer(self):
+    def test_date_step_copyright_owner_without_photographer_adds_no_keyword(self):
         _, common = self.run_date_step_rights("Studio", "")
         self.assertIn("-MWG:Creator=Studio", common)
+        self.assertNotIn("Keywords", common)
 
     def test_date_step_writes_no_rights_without_owner_or_photographer(self):
         self.assertEqual(self.run_date_step_rights("", ""), ["", ""])

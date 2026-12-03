@@ -34,9 +34,9 @@
 #              With an owner set (-c, or PHOTO_COPYRIGHT_OWNER), each new DNG
 #              gets "© <year> <owner>" as its copyright, with <year> taken
 #              from that photo's capture date. With a photographer set (-p,
-#              or PHOTO_PHOTOGRAPHER), each new DNG gets <photographer> as its
-#              creator (EXIF Artist, XMP, and IPTC if present). When no
-#              photographer is set, the copyright owner is the creator.
+#              or PHOTO_PHOTOGRAPHER), each new DNG gets the keyword
+#              "photographer=<photographer>" (XMP subject, and IPTC keywords if
+#              present); existing keywords are kept.
 #              NEFs are never modified.
 #   5. COMPRESS
 #              Recognized camera RAW folders except DNG are zipped separately
@@ -67,8 +67,8 @@
 #   -e EVENT     event name (required). "Detroit Riverwalk" -> detroit-riverwalk
 #   -c OWNER     copyright owner written into each new DNG, e.g. "Photographer or Studio Name"
 #                (default: $PHOTO_COPYRIGHT_OWNER; no copyright if neither is set)
-#   -p NAME      photographer written into each new DNG as its creator
-#                (default: $PHOTO_PHOTOGRAPHER; the copyright owner if not set)
+#   -p NAME      photographer written into each new DNG as the keyword "photographer=NAME"
+#                (default: $PHOTO_PHOTOGRAPHER; no photographer keyword if neither is set)
 #   -s SOURCE    card mount point (default: the volume in /Volumes that has a
 #                DCIM folder)
 #   -d DEST      destination root (required unless PHOTO_IMPORT_DEST is set)
@@ -286,9 +286,6 @@ CONV_PID=""       # DNG converter running in the background (it ignores Ctrl-C i
 trap 'echo ""; [ -n "$CONV_PID" ] && kill "$CONV_PID" 2>/dev/null
       echo "Interrupted — re-run the same command to finish." >&2; exit 130' INT TERM
 
-# The creator tag is the photographer, or the copyright owner when none is named.
-CREATOR="${PHOTOGRAPHER:-$COPYRIGHT_OWNER}"
-
 log "Event:   $EVENT"
 log "Card:    $SOURCE"
 log "Dest:    $DEST_ROOT"
@@ -300,7 +297,7 @@ if [ "$SKIP_DNG" -eq 0 ]; then
         log "Rights:  none (set -c OWNER or PHOTO_COPYRIGHT_OWNER to add a copyright)"
     fi
     if [ -n "$PHOTOGRAPHER" ]; then
-        log "Creator: $PHOTOGRAPHER"
+        log "Keyword: photographer=$PHOTOGRAPHER"
     fi
 fi
 log ""
@@ -856,9 +853,9 @@ process_date() {  # $1 = YYYYMMDD; $2 = raw extension (NEF, CR2, CR3 or CRW)
         exiftool -q -q -m -f -ext "$raw_ext" -d '%Y%m%d' -p '$FileName	$DateTimeOriginal' "$inc" \
             > "$WORK/dates" 2>/dev/null
 
-        # Copyright and creator go in before filing, so a failure leaves the raw files to retry.
+        # Copyright and photographer keyword go in before filing, so a failure leaves the raw files to retry.
         rights_ok=1
-        if [ -n "$CREATOR" ]; then
+        if [ -n "$COPYRIGHT_OWNER" ] || [ -n "$PHOTOGRAPHER" ]; then
             : > "$WORK/rights.args"
             total=0
             for f in "${nefs[@]}"; do
@@ -872,16 +869,17 @@ process_date() {  # $1 = YYYYMMDD; $2 = raw extension (NEF, CR2, CR3 or CRW)
                         vlog "copyright for $(basename "$c"): © ${dt:0:4} $COPYRIGHT_OWNER"
                         printf '%s\n' "-MWG:Copyright=© ${dt:0:4} $COPYRIGHT_OWNER" >> "$WORK/rights.args"
                     fi
-                    [ -z "$PHOTOGRAPHER" ] || vlog "photographer for $(basename "$c"): $PHOTOGRAPHER"
+                    [ -z "$PHOTOGRAPHER" ] || vlog "keyword for $(basename "$c"): photographer=$PHOTOGRAPHER"
                     printf '%s\n' "$c" >> "$WORK/rights.args"
                     total=$((total + 1))
                     break   # on a case-insensitive disk .dng and .DNG are the same file
                 done
             done
             if [ -s "$WORK/rights.args" ]; then
-                log "$day: writing copyright/photographer ($CREATOR)..."
-                common=( -q -q -m -overwrite_original -MWG:Creator="$CREATOR" )
-                [ -z "$COPYRIGHT_OWNER" ] || common+=( -XMP-xmpRights:Marked=True )
+                log "$day: writing copyright/photographer (${COPYRIGHT_OWNER:-photographer=$PHOTOGRAPHER})..."
+                common=( -q -q -m -overwrite_original )
+                [ -z "$COPYRIGHT_OWNER" ] || common+=( -MWG:Creator="$COPYRIGHT_OWNER" -XMP-xmpRights:Marked=True )
+                [ -z "$PHOTOGRAPHER" ] || common+=( "-MWG:Keywords+=photographer=$PHOTOGRAPHER" )
                 # -echo3 prints one line as each file is finished, for the status line.
                 exiftool -@ "$WORK/rights.args" -common_args "${common[@]}" -echo3 . \
                          2>/dev/null | {
