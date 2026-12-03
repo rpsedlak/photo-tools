@@ -786,7 +786,7 @@ write_rights() {  # $1 = YYYYMMDD, $2 = file count; applies $WORK/rights.args; f
     log "$day: writing copyright/photographer (${COPYRIGHT_OWNER:-photographer=$PHOTOGRAPHER})..."
     common=( -q -q -m -overwrite_original )
     [ -z "$COPYRIGHT_OWNER" ] || common+=( -MWG:Creator="$COPYRIGHT_OWNER" -XMP-xmpRights:Marked=True )
-    [ -z "$PHOTOGRAPHER" ] || common+=( "-MWG:Keywords+=photographer=$PHOTOGRAPHER" )
+    [ -z "$PHOTOGRAPHER" ] || common+=( "-MWG:Keywords-=photographer=$PHOTOGRAPHER" "-MWG:Keywords+=photographer=$PHOTOGRAPHER" )
     # -echo3 prints one line as each file is finished, for the status line.
     exiftool -@ "$WORK/rights.args" -common_args "${common[@]}" -echo3 . \
              2>/dev/null | {
