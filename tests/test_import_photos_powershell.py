@@ -199,7 +199,7 @@ $assignment = $ast.Find({ param($node) $node -is [System.Management.Automation.L
 
     @unittest.skipIf(os.name == "nt", "uses executable shell stubs")
     def test_resume_scan_rejects_linked_incoming_directories(self):
-        for raw_type in ("NEF", "CR2", "CRW", "RAF", "RW2", "ORF", "NRW", "JPG"):
+        for raw_type in ("NEF", "CR2", "CRW", "RAF", "RW2", "ORF", "NRW", "SR2", "JPG"):
             with self.subTest(raw_type=raw_type), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 self.make_import_root(root)
@@ -216,7 +216,7 @@ $assignment = $ast.Find({ param($node) $node -is [System.Management.Automation.L
                 self.assertEqual([p.name for p in outside.iterdir()], [photo.name])
 
     def test_processing_rechecks_linked_incoming_directories(self):
-        for raw_type in ("NEF", "CR2", "CRW", "RAF", "RW2", "ORF", "NRW", "JPG"):
+        for raw_type in ("NEF", "CR2", "CRW", "RAF", "RW2", "ORF", "NRW", "SR2", "JPG"):
             with self.subTest(raw_type=raw_type), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 outside = root / "outside"
@@ -348,7 +348,7 @@ $script:Failed | ConvertTo-Json -Compress
                 self.assertEqual(archive.read("ARW/photo.ARW"), b"original")
 
     def test_converted_types_check_archived_duplicates_even_with_skip_dng(self):
-        for raw_type in ("NEF", "CR2", "CRW", "RAF", "RW2", "ORF", "NRW"):
+        for raw_type in ("NEF", "CR2", "CRW", "RAF", "RW2", "ORF", "NRW", "SR2"):
             with self.subTest(raw_type=raw_type), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 day = root / "20261017"
@@ -391,7 +391,7 @@ Invoke-DateStep '20261017' $env:RAW_TYPE
                 self.assertTrue((day / f"{raw_type}.zip").exists())
 
     def test_archive_merge_preserves_dng_and_pending_files(self):
-        for raw_type in ("CR2", "CRW", "RAF", "RW2", "ORF", "NRW"):
+        for raw_type in ("CR2", "CRW", "RAF", "RW2", "ORF", "NRW", "SR2"):
             with self.subTest(raw_type=raw_type):
                 self.check_archive_merge(raw_type)
 
@@ -773,6 +773,9 @@ Invoke-DateStep '20261017' $env:RAW_TYPE
     def test_date_step_converts_nrw_to_dng(self):
         self.assert_date_step_converts_to_dng("NRW")
 
+    def test_date_step_converts_sr2_to_dng(self):
+        self.assert_date_step_converts_to_dng("SR2")
+
     def run_dng_step(self, owner, photographer, skip_dng="$false"):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -859,6 +862,7 @@ Invoke-DngStep '20261017'
         self.assertIn("Invoke-DateStep $day 'RW2'", script)
         self.assertIn("Invoke-DateStep $day 'ORF'", script)
         self.assertIn("Invoke-DateStep $day 'NRW'", script)
+        self.assertIn("Invoke-DateStep $day 'SR2'", script)
         self.assertIn("Invoke-DngStep $day", script)
 
 
