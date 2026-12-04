@@ -49,6 +49,7 @@ try {
     Set-Content -LiteralPath (Join-Path $source 'sub\raw.CR2') -Value 'cr2'
     Set-Content -LiteralPath (Join-Path $source 'sub\raw.cr3') -Value 'cr3'
     Set-Content -LiteralPath (Join-Path $source 'sub\raw.RaF') -Value 'raf'
+    Set-Content -LiteralPath (Join-Path $source 'sub\raw.rW2') -Value 'rw2'
     Set-Content -LiteralPath (Join-Path $source 'sub\archive.ZIP') -Value 'zip'
     Set-Content -LiteralPath (Join-Path $source 'sub\image.dng') -Value 'dng'
     [IO.File]::WriteAllText((Join-Path $root 'az.cmd'), @'
@@ -86,7 +87,7 @@ class AzCopy {
 
     $result = Run-Upload '-DryRun'
     Assert-True ($result.Code -eq 0) "Missing-container dry run failed: $($result.Err)"
-    Assert-True ($result.Out -match 'WOULD be created \(private\)' -and $result.Out -match 'WOULD upload 2 file\(s\)') 'Dry run must report creation and exclude NEF/CRW/CR2/CR3/RAF/ZIP.'
+    Assert-True ($result.Out -match 'WOULD be created \(private\)' -and $result.Out -match 'WOULD upload 2 file\(s\)') 'Dry run must report creation and exclude NEF/CRW/CR2/CR3/RAF/RW2/ZIP.'
     Assert-True ($result.Out -match 'valid 48 h') 'Default SAS lifetime must be 48 hours.'
     Assert-True ((Calls 'az-calls.txt') -notmatch 'container create|blob list') 'Dry run must not create or access a missing container.'
 
@@ -115,7 +116,7 @@ class AzCopy {
     Assert-True ($calls -match 'storage container create.*--auth-mode login' -and $calls -match 'storage blob list') 'Creation must precede the blob access check.'
     $copyCalls = Calls 'copy-calls.txt'
     $passes = @($copyCalls -split "`r?`n" | Where-Object { $_ -match '^copy ' })
-    Assert-True ($passes.Count -eq 2 -and @($passes | Where-Object { $_ -match '\(\?i\)\\\.\(nef\|crw\|cr2\|cr3\|raf\|zip\)\$' }).Count -eq 2) 'Both azcopy passes must exclude ignored extensions.'
+    Assert-True ($passes.Count -eq 2 -and @($passes | Where-Object { $_ -match '\(\?i\)\\\.\(nef\|crw\|cr2\|cr3\|raf\|rw2\|zip\)\$' }).Count -eq 2) 'Both azcopy passes must exclude ignored extensions.'
     $report = Get-ChildItem -LiteralPath $env:PHOTO_UPLOAD_LOGS -Filter report.txt -Recurse | Select-Object -First 1
     Assert-True ($null -ne $report -and (Get-Content -Raw -LiteralPath $report.FullName) -match 'created\s+containers: photos') 'Report must list created containers.'
 
@@ -138,13 +139,14 @@ class AzCopy {
     Set-Content -LiteralPath (Join-Path $retry 'raw.cr2') -Value 'cr2'
     Set-Content -LiteralPath (Join-Path $retry 'raw.CR3') -Value 'cr3'
     Set-Content -LiteralPath (Join-Path $retry 'raw.RAF') -Value 'raf'
+    Set-Content -LiteralPath (Join-Path $retry 'raw.RW2') -Value 'rw2'
     Set-Content -LiteralPath (Join-Path $retry 'image.dng') -Value 'dng'
     [Environment]::SetEnvironmentVariable('PHOTO_UPLOAD_IGNORE_EXTENSIONS', $null)
     $result = Run-Upload "-DryRun -RetryMode -RetryFolder '$($retryRoot.Replace("'", "''"))'"
     Assert-True ($result.Code -eq 0 -and $result.Out -match 'WOULD upload 1 file\(s\)' -and $result.Out -notmatch 'raw\.') 'Retry must use the default raw format filter.'
     $env:PHOTO_UPLOAD_IGNORE_EXTENSIONS = 'nef'
     $result = Run-Upload "-DryRun -RetryMode -RetryFolder '$($retryRoot.Replace("'", "''"))'"
-    Assert-True ($result.Code -eq 0 -and $result.Out -match 'WOULD upload 5 file\(s\)' -and $result.Out -notmatch 'raw.NEF') 'Retry must use the same extension filter.'
+    Assert-True ($result.Code -eq 0 -and $result.Out -match 'WOULD upload 6 file\(s\)' -and $result.Out -notmatch 'raw.NEF') 'Retry must use the same extension filter.'
     $env:FAKE_EXISTS = 'unknown'
     Clear-Calls
     $result = Run-Upload '-CreateContainers yes'
