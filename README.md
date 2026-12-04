@@ -13,6 +13,7 @@ Every tool also has a PowerShell version for Windows 11; see [Windows 11 (PowerS
 ## Table of contents
 
 - [Note from the author](#note-from-the-author)
+- [Change history](#change-history)
 - [Supported platforms](#supported-platforms)
 - [Supported cameras](#supported-cameras)
 - [Repository layout](#repository-layout)
@@ -60,6 +61,30 @@ Every tool also has a PowerShell version for Windows 11; see [Windows 11 (PowerS
 ## Note from the author
 
 I created this repository of tools to assist in my personal photography workflow. I primarily use Mac computers, Nikon cameras, Lightroom, and Azure so those are well tested. I have tested the Windows 11 versions of these tools as well but no other cameras or photo processing software. Please use the software as you wish while maintaining my copyright. There are no warranties implied with this release. I will review pull requests from those that wish to contribute features. Please submit issues if you run into trouble or have a question. Most of this code was generated with the assistance of AI but thoroughly tested by me, a human, personally.
+
+---
+
+## Change history
+
+The entries below summarize the published releases. For individual changes and commits, see the linked release notes.
+
+### [1.2](https://github.com/rpsedlak/photo-tools/releases/tag/release_1_2) — 2026-12-04
+
+- Added support for Panasonic RW2, Olympus ORF, Nikon Coolpix NRW, Sony DSC-R1 SR2, Sony DSC-F828 SRF, and Sony a7III ARW files across the import, rename, Azure, and GUI workflows.
+- Expanded format-specific documentation and tests.
+
+### [1.1](https://github.com/rpsedlak/photo-tools/releases/tag/release_1_1) — 2026-12-03
+
+- Added a photographer setting to the import scripts and macOS GUI; the photographer is recorded as a `photographer=<name>` DNG keyword.
+- Added renaming, rights tagging, duplicate handling, and resume support for DNG files imported directly from a card.
+- Added Fujifilm RAF support across the tools, documentation, and tests.
+
+### [1.0](https://github.com/rpsedlak/photo-tools/releases/tag/release_1_0) — 2026-12-03
+
+- Established the SD card import workflow, including capture-time and camera-aware renaming, DNG conversion and rights metadata, raw archiving, date filtering, and a DNG renamer. Added Canon CR2, CR3, and CRW support alongside Nikon NEF.
+- Added Azure upload with retry handling, container creation, source-folder naming, and raw-file exclusions; added storage reports, raw pruning, and container archive and selective unarchive tools.
+- Added macOS installation, prerequisite and dependency-update tools, Stream Deck launchers, a graphical interface, and PowerShell equivalents for Windows 11.
+- Added verbose output, large dry-run warnings, explicit import destinations, a 48-hour default Azure SAS lifetime, workflow documentation, supported-camera information, and the MIT license.
 
 ---
 
