@@ -328,6 +328,27 @@ class PruneNefTest(unittest.TestCase):
             "storage blob delete alpha old/x.orf.zip",
         ]))
 
+    def test_nrw_is_pruned_like_nef(self):
+        blobs = {
+            "alpha": [
+                blob("20261020/NRW.zip", 5000), blob("old/x.nrw.zip"),
+                blob("20261020/NRW/a.NRW"), blob("20261020/DNG/a.dng"),
+                blob("20261020/NRW/lonely.nrw"), blob("20261020/NRW/c.NRW"),
+                blob("20261020/DNG/c.dng", 0), blob("other/NRW/wrong.NRW"),
+                blob("other/CR2/wrong.dng"),
+            ],
+            "beta": [],
+        }
+        (self.root / "blobs.json").write_text(json.dumps(blobs))
+        result = self.run_script("-y", "-D")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("RAW files kept (no matching non-empty DNG): 3", result.stdout)
+        self.assertEqual(self.calls(), sorted([
+            "storage blob delete alpha 20261020/NRW.zip",
+            "storage blob delete alpha 20261020/NRW/a.NRW",
+            "storage blob delete alpha old/x.nrw.zip",
+        ]))
+
     def test_prefix_excluding_dng_keeps_nefs_in_both_modes(self):
         for mode in ((), ("-D",)):
             with self.subTest(mode=mode):

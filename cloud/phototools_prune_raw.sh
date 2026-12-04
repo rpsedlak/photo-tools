@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 #
-# phototools_prune_raw.sh — archive (or remove) NEF, CRW, CR2, CR3, RAF, RW2 and ORF files in an Azure Blob account
+# phototools_prune_raw.sh — archive (or remove) NEF, CRW, CR2, CR3, RAF, RW2, ORF and NRW files in an Azure Blob account
 #                that are no longer needed, to save storage costs.
 #
-#   RULES    Applied to each of NEF, CRW, CR2, CR3, RAF, RW2 and ORF:
-#            1. Every NEF.zip, CRW.zip, CR2.zip, CR3.zip, RAF.zip, RW2.zip or ORF.zip blob (a name ending in that) is pruned.
-#            2. A .nef, .crw, .cr2, .cr3, .raf, .rw2 or .orf blob is pruned only when a non-empty matching
+#   RULES    Applied to each of NEF, CRW, CR2, CR3, RAF, RW2, ORF and NRW:
+#            1. Every NEF.zip, CRW.zip, CR2.zip, CR3.zip, RAF.zip, RW2.zip, ORF.zip or NRW.zip blob (a name ending in that) is pruned.
+#            2. A .nef, .crw, .cr2, .cr3, .raf, .rw2, .orf or .nrw blob is pruned only when a non-empty matching
 #               .dng is in the same folder or the DNG/ folder beside its NEF/, CRW/, CR2/,
-#               CR3/, RAF/, RW2/ or ORF/ folder, ignoring case.
+#               CR3/, RAF/, RW2/, ORF/ or NRW/ folder, ignoring case.
 #   SAFETY   Nothing is changed by default. The tool shows what it found, then
 #            asks once before acting (it needs a terminal to ask on). Use -y to
 #            skip the question, or -n to only report.
@@ -22,7 +22,7 @@
 #
 #   -a ACCOUNT    storage account name (default: $PHOTO_AZ_ACCOUNT)
 #   -c CONTAINER  only this container; repeat for several (default: all)
-#   -p PREFIX     only blobs whose name starts with PREFIX; include the raw (NEF, CRW, CR2, CR3, RAF, RW2, ORF) and DNG folders
+#   -p PREFIX     only blobs whose name starts with PREFIX; include the raw (NEF, CRW, CR2, CR3, RAF, RW2, ORF, NRW) and DNG folders
 #   -D            delete permanently instead of archiving (the default)
 #   -n            dry run: report containers, folders and counts, change nothing
 #   -y            do not ask; archive (or with -D, delete) right away
@@ -204,7 +204,7 @@ def split_name(name):
     return folder, base
 
 
-RAW_TYPES = ("nef", "crw", "cr2", "cr3", "raf", "rw2", "orf")
+RAW_TYPES = ("nef", "crw", "cr2", "cr3", "raf", "rw2", "orf", "nrw")
 
 
 def classify(blobs):
