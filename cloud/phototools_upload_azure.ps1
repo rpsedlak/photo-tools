@@ -13,7 +13,7 @@ Runs on Windows PowerShell 5.1 and PowerShell 7+.
            keys) and hands it to azcopy. With -Transfer oauth, azcopy signs in
            itself instead and renews its own tokens (best for very long runs).
   UPLOAD   Files under each folder are uploaded to its container, keeping the
-           folder structure (NEF, CRW, CR2, CR3, RAF, RW2 and ZIP are skipped by default):
+           folder structure (NEF, CRW, CR2, CR3, RAF, RW2, ORF and ZIP are skipped by default):
                DIR\20261017\DNG\a.dng -> <container>/<prefix>/20261017/DNG/a.dng
            Hidden files and folders (names starting with '.') are skipped.
            Blobs that are already in the container are skipped, so a re-run
@@ -67,7 +67,7 @@ Retry mode: upload only what is in the retry folders.
 
 .PARAMETER IgnoreExtensions
 Comma-separated filename extensions to ignore, without dots (default:
-PHOTO_UPLOAD_IGNORE_EXTENSIONS, else nef,crw,cr2,cr3,raf,rw2,zip). An empty value ignores none.
+PHOTO_UPLOAD_IGNORE_EXTENSIONS, else nef,crw,cr2,cr3,raf,rw2,orf,zip). An empty value ignores none.
 
 .PARAMETER Identity
 Which Azure identity signs in and uploads (default: $env:PHOTO_AZ_AUTH, else user):
@@ -152,7 +152,7 @@ Environment (options given on the command line win over these):
   PHOTO_AZ_TRANSFER       sas or oauth (same as -Transfer)
   PHOTO_AZ_CREATE_CONTAINERS  ask, yes or no (same as -CreateContainers)
   PHOTO_UPLOAD_RETRY      retry folder root (same as -RetryFolder)
-  PHOTO_UPLOAD_IGNORE_EXTENSIONS  extensions to ignore (default: nef,crw,cr2,cr3,raf,rw2,zip)
+  PHOTO_UPLOAD_IGNORE_EXTENSIONS  extensions to ignore (default: nef,crw,cr2,cr3,raf,rw2,orf,zip)
   PHOTO_UPLOAD_LOGS       where run reports and azcopy logs go
                           (default: ~\.photo-tools\upload-runs)
   PHOTO_UPLOAD_VERBOSE    1 = verbose (same as -VerboseLog)
@@ -232,7 +232,7 @@ $sTransfer = Get-Setting 'Transfer' $Transfer @('PHOTO_AZ_TRANSFER') 'sas'
 $sCreate = Get-Setting 'CreateContainers' $CreateContainers @('PHOTO_AZ_CREATE_CONTAINERS') 'ask'
 $sIgnoreExtensions = if ($script:Bound.ContainsKey('IgnoreExtensions')) { $IgnoreExtensions } else {
     $envIgnore = [Environment]::GetEnvironmentVariable('PHOTO_UPLOAD_IGNORE_EXTENSIONS')
-    if ($null -eq $envIgnore) { 'nef,crw,cr2,cr3,raf,rw2,zip' } else { $envIgnore }
+    if ($null -eq $envIgnore) { 'nef,crw,cr2,cr3,raf,rw2,orf,zip' } else { $envIgnore }
 }
 $sRetryRoot = Get-Setting 'RetryFolder' $RetryFolder @('PHOTO_UPLOAD_RETRY')
 $sRunsRoot = Get-Env 'PHOTO_UPLOAD_LOGS'
@@ -295,7 +295,7 @@ Usage:
   -NoSourceFolder    do not use the name of DIR as a folder in the container
   -RetryFolder DIR   retry folder root (default: DIR\.upload-retry)
   -RetryMode         upload only what is in the retry folders
-  -IgnoreExtensions EXTENSIONS  comma-separated extensions to skip (default: nef,crw,cr2,cr3,raf,rw2,zip; empty skips none)
+  -IgnoreExtensions EXTENSIONS  comma-separated extensions to skip (default: nef,crw,cr2,cr3,raf,rw2,orf,zip; empty skips none)
   -Identity user|sp  which Azure identity signs in (default: user)
   -ClientId, -TenantId, -CertificatePath   service principal settings (-Identity sp)
   -Transfer sas|oauth  how azcopy is authorized (default: sas)
