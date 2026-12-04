@@ -290,6 +290,27 @@ class PowerShellPruneNefTest(unittest.TestCase):
             "storage blob delete alpha old/x.raf.zip",
         ]))
 
+    def test_rw2_is_pruned_like_nef(self):
+        blobs = {
+            "alpha": [
+                blob("20261020/RW2.zip", 5000), blob("old/x.rw2.zip"),
+                blob("20261020/RW2/a.RW2"), blob("20261020/DNG/a.dng"),
+                blob("20261020/RW2/lonely.rw2"), blob("20261020/RW2/c.RW2"),
+                blob("20261020/DNG/c.dng", 0), blob("other/RW2/wrong.RW2"),
+                blob("other/CR2/wrong.dng"),
+            ],
+            "beta": [],
+        }
+        (self.root / "blobs.json").write_text(json.dumps(blobs))
+        result = self.run_script("-Yes", "-Delete")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("RAW files kept (no matching non-empty DNG): 3", result.stdout)
+        self.assertEqual(self.calls(), sorted([
+            "storage blob delete alpha 20261020/RW2.zip",
+            "storage blob delete alpha 20261020/RW2/a.RW2",
+            "storage blob delete alpha old/x.rw2.zip",
+        ]))
+
     def test_prefix_excluding_dng_keeps_nefs_in_both_modes(self):
         for mode in ((), ("-Delete",)):
             with self.subTest(mode=mode):
