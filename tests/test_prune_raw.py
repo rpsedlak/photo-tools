@@ -391,6 +391,31 @@ class PruneNefTest(unittest.TestCase):
             "storage blob delete alpha old/x.srf.zip",
         ]))
 
+    def test_additional_raw_formats_are_pruned_like_nef(self):
+        for ext in "3FR DCR DCS DRF ERF FFF IIQ KDC MEF MOS MRW PEF RAW RWL SRW".split():
+            with self.subTest(ext=ext):
+                low = ext.lower()
+                blobs = {
+                    "alpha": [
+                        blob(f"20261020/{ext}.zip", 5000), blob(f"old/x.{low}.zip"),
+                        blob(f"20261020/{ext}/a.{ext}"), blob("20261020/DNG/a.dng"),
+                        blob(f"20261020/{ext}/lonely.{low}"), blob(f"20261020/{ext}/c.{ext}"),
+                        blob("20261020/DNG/c.dng", 0), blob(f"other/{ext}/wrong.{ext}"),
+                        blob("other/CR2/wrong.dng"),
+                    ],
+                    "beta": [],
+                }
+                (self.root / "blobs.json").write_text(json.dumps(blobs))
+                (self.root / "calls.log").unlink(missing_ok=True)
+                result = self.run_script("-y", "-D")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("RAW files kept (no matching non-empty DNG): 3", result.stdout)
+                self.assertEqual(self.calls(), sorted([
+                    f"storage blob delete alpha 20261020/{ext}.zip",
+                    f"storage blob delete alpha 20261020/{ext}/a.{ext}",
+                    f"storage blob delete alpha old/x.{low}.zip",
+                ]))
+
     def test_arw_is_pruned_like_nef(self):
         blobs = {
             "alpha": [

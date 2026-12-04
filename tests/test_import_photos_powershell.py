@@ -11,6 +11,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PWSH = shutil.which("pwsh")
 IMPORT_SCRIPT = ROOT / "workflow/phototools_import_photos.ps1"
+CONVERTED_TYPES = (
+    "NEF CR2 CR3 CRW RAF RW2 ORF NRW SR2 SRF ARW "
+    "3FR DCR DCS DRF ERF FFF IIQ KDC MEF MOS MRW PEF RAW RWL SRW"
+).split()
 
 
 @unittest.skipUnless(PWSH, "PowerShell is not installed")
@@ -93,7 +97,7 @@ $assignment = $ast.Find({ param($node) $node -is [System.Management.Automation.L
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
             json.loads(result.stdout),
-            "3FR ARW BAY CAP CR2 CR3 CRW DCR DCS DRF EIP ERF FFF IIQ K25 KDC MEF MOS MRW NEF NRW ORF PEF RAF RAW RWL RW2 RWZ SR2 SRF SRW X3F".split(),
+            "3FR ARW BAY CAP CR2 CR3 CRW CS1 DC2 DCR DCS DRF EIP ERF FFF GPR IIQ J6I K25 KC2 KDC MDC MEF MFW MOS MRW NEF NRW ORF ORI PEF PTX PXN RAF RAW RWL RW2 RWZ SR2 SRF SRW STI X3F".split(),
         )
 
     @unittest.skipIf(os.name == "nt", "uses executable shell stubs")
@@ -102,31 +106,31 @@ $assignment = $ast.Find({ param($node) $node -is [System.Management.Automation.L
             root = Path(tmp)
             self.make_import_root(root)
             card = root / "card/DCIM"
-            for name in ("one.mef", "two.PeF", "three.RwL", "four.dNg", "five.JPG2"):
+            for name in ("one.x3f", "two.BaY", "three.PxN", "four.dNg", "five.JPG2"):
                 (card / name).write_bytes(name.encode())
             first = self.run_import(root)
             self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
             day = root / "dest/20261017"
-            for ext, name in (("MEF", "one.mef"), ("PEF", "two.PeF"), ("RWL", "three.RwL")):
+            for ext, name in (("X3F", "one.x3f"), ("BAY", "two.BaY"), ("PXN", "three.PxN")):
                 with zipfile.ZipFile(day / f"{ext}.zip") as archive:
                     self.assertEqual(archive.read(f"{ext}/{name}"), name.encode())
             self.assertTrue((day / "DNG/four.dNg").exists())
             self.assertFalse((day / "DNG.zip").exists())
             self.assertTrue((day / "JPG2/five.JPG2").exists())
 
-            (card / "one.mef").write_bytes(b"new")
+            (card / "one.x3f").write_bytes(b"new")
             second = self.run_import(root, ("-NoCompress", "-Force"))
             self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
-            self.assertEqual((day / "MEF/one.mef").read_bytes(), b"one.mef")
-            self.assertEqual((day / "MEF/one_1.mef").read_bytes(), b"new")
-            with zipfile.ZipFile(day / "MEF.zip") as archive:
-                self.assertEqual(archive.read("MEF/one.mef"), b"one.mef")
+            self.assertEqual((day / "X3F/one.x3f").read_bytes(), b"one.x3f")
+            self.assertEqual((day / "X3F/one_1.x3f").read_bytes(), b"new")
+            with zipfile.ZipFile(day / "X3F.zip") as archive:
+                self.assertEqual(archive.read("X3F/one.x3f"), b"one.x3f")
 
             third = self.run_import(root, ("-Force",))
             self.assertEqual(third.returncode, 0, third.stdout + third.stderr)
-            with zipfile.ZipFile(day / "MEF.zip") as archive:
-                self.assertEqual(archive.read("MEF/one.mef"), b"one.mef")
-                self.assertEqual(archive.read("MEF/one_1.mef"), b"new")
+            with zipfile.ZipFile(day / "X3F.zip") as archive:
+                self.assertEqual(archive.read("X3F/one.x3f"), b"one.x3f")
+                self.assertEqual(archive.read("X3F/one_1.x3f"), b"new")
 
     @unittest.skipIf(os.name == "nt", "uses executable shell stubs")
     def test_compression_controls_and_precedence(self):
@@ -142,27 +146,27 @@ $assignment = $ast.Find({ param($node) $node -is [System.Management.Automation.L
             with self.subTest(settings=settings, options=options), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 self.make_import_root(root)
-                (root / "card/DCIM/one.RWL").write_bytes(b"raw")
+                (root / "card/DCIM/one.X3F").write_bytes(b"raw")
                 result = self.run_import(root, options, settings)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 day = root / "dest/20261017"
-                self.assertEqual((day / "RWL.zip").exists(), compressed)
-                self.assertEqual((day / "RWL/one.RWL").exists(), not compressed)
+                self.assertEqual((day / "X3F.zip").exists(), compressed)
+                self.assertEqual((day / "X3F/one.X3F").exists(), not compressed)
 
     @unittest.skipIf(os.name == "nt", "uses executable shell stubs")
     def test_bad_archive_blocks_direct_copy_even_without_compression(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             self.make_import_root(root)
-            (root / "card/DCIM/photo.MEF").write_bytes(b"new")
+            (root / "card/DCIM/photo.X3F").write_bytes(b"new")
             day = root / "dest/20261017"
             day.mkdir()
-            archive = day / "MEF.zip"
+            archive = day / "X3F.zip"
             archive.write_bytes(b"corrupt")
             result = self.run_import(root, ("-NoCompress",))
             self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
             self.assertEqual(archive.read_bytes(), b"corrupt")
-            self.assertFalse((day / "MEF/photo.MEF").exists())
+            self.assertFalse((day / "X3F/photo.X3F").exists())
             self.assertEqual((root / "dest/.photo-import-manifest.tsv").read_text(), "")
 
     @unittest.skipIf(os.name == "nt", "uses executable shell stubs")
@@ -171,27 +175,27 @@ $assignment = $ast.Find({ param($node) $node -is [System.Management.Automation.L
             root = Path(tmp)
             self.make_import_root(root)
             card = root / "card/DCIM"
-            (card / "original.MEF").write_bytes(b"identical")
+            (card / "original.X3F").write_bytes(b"identical")
             first = self.run_import(root)
             self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
-            (card / "original.MEF").unlink()
-            (card / "different.mef").write_bytes(b"identical")
+            (card / "original.X3F").unlink()
+            (card / "different.x3f").write_bytes(b"identical")
             second = self.run_import(root, ("-NoCompress",))
             self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
-            raw = root / "dest/20261017/MEF"
-            self.assertEqual([f.name for f in raw.iterdir()], ["original.MEF"])
+            raw = root / "dest/20261017/X3F"
+            self.assertEqual([f.name for f in raw.iterdir()], ["original.X3F"])
 
     @unittest.skipIf(os.name == "nt", "uses executable shell stubs")
     def test_symlink_raw_directory_without_archive_is_rejected_with_skip_dng(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             self.make_import_root(root)
-            (root / "card/DCIM/photo.MEF").write_bytes(b"raw")
+            (root / "card/DCIM/photo.X3F").write_bytes(b"raw")
             outside = root / "outside"
             outside.mkdir()
             day = root / "dest/20261017"
             day.mkdir()
-            (day / "MEF").symlink_to(outside, target_is_directory=True)
+            (day / "X3F").symlink_to(outside, target_is_directory=True)
             result = self.run_import(root, ("-SkipDng",))
             self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
             self.assertEqual(list(outside.iterdir()), [])
@@ -199,7 +203,7 @@ $assignment = $ast.Find({ param($node) $node -is [System.Management.Automation.L
 
     @unittest.skipIf(os.name == "nt", "uses executable shell stubs")
     def test_resume_scan_rejects_linked_incoming_directories(self):
-        for raw_type in ("NEF", "CR2", "CRW", "RAF", "RW2", "ORF", "NRW", "SR2", "SRF", "ARW", "JPG"):
+        for raw_type in (*CONVERTED_TYPES, "JPG"):
             with self.subTest(raw_type=raw_type), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 self.make_import_root(root)
@@ -216,7 +220,7 @@ $assignment = $ast.Find({ param($node) $node -is [System.Management.Automation.L
                 self.assertEqual([p.name for p in outside.iterdir()], [photo.name])
 
     def test_processing_rechecks_linked_incoming_directories(self):
-        for raw_type in ("NEF", "CR2", "CRW", "RAF", "RW2", "ORF", "NRW", "SR2", "SRF", "ARW", "JPG"):
+        for raw_type in (*CONVERTED_TYPES, "JPG"):
             with self.subTest(raw_type=raw_type), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 outside = root / "outside"
@@ -348,7 +352,7 @@ $script:Failed | ConvertTo-Json -Compress
                 self.assertEqual(archive.read("ARW/photo.ARW"), b"original")
 
     def test_converted_types_check_archived_duplicates_even_with_skip_dng(self):
-        for raw_type in ("NEF", "CR2", "CRW", "RAF", "RW2", "ORF", "NRW", "SR2", "SRF", "ARW"):
+        for raw_type in CONVERTED_TYPES:
             with self.subTest(raw_type=raw_type), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 day = root / "20261017"
@@ -391,7 +395,7 @@ Invoke-DateStep '20261017' $env:RAW_TYPE
                 self.assertTrue((day / f"{raw_type}.zip").exists())
 
     def test_archive_merge_preserves_dng_and_pending_files(self):
-        for raw_type in ("CR2", "CRW", "RAF", "RW2", "ORF", "NRW", "SR2", "SRF", "ARW"):
+        for raw_type in tuple(t for t in CONVERTED_TYPES if t != "NEF"):
             with self.subTest(raw_type=raw_type):
                 self.check_archive_merge(raw_type)
 
@@ -782,6 +786,11 @@ Invoke-DateStep '20261017' $env:RAW_TYPE
     def test_date_step_converts_arw_to_dng(self):
         self.assert_date_step_converts_to_dng("ARW")
 
+    def test_date_step_converts_additional_raw_formats_to_dng(self):
+        for raw_type in CONVERTED_TYPES[11:]:
+            with self.subTest(raw_type=raw_type):
+                self.assert_date_step_converts_to_dng(raw_type)
+
     def run_dng_step(self, owner, photographer, skip_dng="$false"):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -861,16 +870,9 @@ Invoke-DngStep '20261017'
 
     def test_crw_and_raf_are_full_pipeline_and_still_generic_raw(self):
         script = (Path(__file__).resolve().parents[1] / "workflow/phototools_import_photos.ps1").read_text()
-        self.assertIn("'CR3', 'CRW', 'DCR'", script)
-        self.assertEqual(script.count("'CR2', 'CR3', 'CRW'"), 8)
-        self.assertIn("Invoke-DateStep $day 'CRW'", script)
-        self.assertIn("Invoke-DateStep $day 'RAF'", script)
-        self.assertIn("Invoke-DateStep $day 'RW2'", script)
-        self.assertIn("Invoke-DateStep $day 'ORF'", script)
-        self.assertIn("Invoke-DateStep $day 'NRW'", script)
-        self.assertIn("Invoke-DateStep $day 'SR2'", script)
-        self.assertIn("Invoke-DateStep $day 'SRF'", script)
-        self.assertIn("Invoke-DateStep $day 'ARW'", script)
+        self.assertIn("'CR3', 'CRW', 'CS1'", script)
+        self.assertIn("$ConvertTypes = @('NEF', 'CR2', 'CR3', 'CRW', 'RAF'", script)
+        self.assertIn("foreach ($rawType in $ConvertTypes) { Invoke-DateStep $day $rawType }", script)
         self.assertIn("Invoke-DngStep $day", script)
 
 
