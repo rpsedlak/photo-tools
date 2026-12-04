@@ -13,6 +13,7 @@ Every tool also has a PowerShell version for Windows 11; see [Windows 11 (PowerS
 ## Table of contents
 
 - [Note from the author](#note-from-the-author)
+- [Change history](#change-history)
 - [Supported platforms](#supported-platforms)
 - [Supported cameras](#supported-cameras)
 - [Repository layout](#repository-layout)
@@ -63,6 +64,38 @@ I created this repository of tools to assist in my personal photography workflow
 
 ---
 
+## Change history
+
+The entries below summarize the published releases and current 2.0 work. For individual changes and commits, see the linked release notes.
+
+### 2.0 — in progress
+
+The following changes are proposed for `release-2-0` and are not yet part of a published release:
+
+- Expanded automatic raw import, conversion, archiving, Azure pruning, and upload exclusions to 3FR, DCR, DCS, DRF, ERF, FFF, IIQ, KDC, MEF, MOS, MRW, PEF, RAW, RWL, and SRW.
+- Added archive-only import support for CS1, DC2, GPR, J6I, KC2, MDC, MFW, ORI, PTX, PXN, and STI, alongside the previously recognized archive-only formats.
+- Expanded the GUI raw-renaming choices and added format-specific tests and documentation.
+
+### [1.2](https://github.com/rpsedlak/photo-tools/releases/tag/release_1_2) — 2026-12-04
+
+- Added support for Panasonic RW2, Olympus ORF, Nikon Coolpix NRW, Sony DSC-R1 SR2, Sony DSC-F828 SRF, and Sony a7III ARW files across the import, rename, Azure, and GUI workflows.
+- Expanded format-specific documentation and tests.
+
+### [1.1](https://github.com/rpsedlak/photo-tools/releases/tag/release_1_1) — 2026-12-03
+
+- Added a photographer setting to the import scripts and macOS GUI; the photographer is recorded as a `photographer=<name>` DNG keyword.
+- Added renaming, rights tagging, duplicate handling, and resume support for DNG files imported directly from a card.
+- Added Fujifilm RAF support across the tools, documentation, and tests.
+
+### [1.0](https://github.com/rpsedlak/photo-tools/releases/tag/release_1_0) — 2026-12-03
+
+- Established the SD card import workflow, including capture-time and camera-aware renaming, DNG conversion and rights metadata, raw archiving, date filtering, and a DNG renamer. Added Canon CR2, CR3, and CRW support alongside Nikon NEF.
+- Added Azure upload with retry handling, container creation, source-folder naming, and raw-file exclusions; added storage reports, raw pruning, and container archive and selective unarchive tools.
+- Added macOS installation, prerequisite and dependency-update tools, Stream Deck launchers, a graphical interface, and PowerShell equivalents for Windows 11.
+- Added verbose output, large dry-run warnings, explicit import destinations, a 48-hour default Azure SAS lifetime, workflow documentation, supported-camera information, and the MIT license.
+
+---
+
 ## Supported Platforms
 
 |Platform|Tested Version|Testing Notes|
@@ -72,7 +105,7 @@ I created this repository of tools to assist in my personal photography workflow
 
 ## Supported Cameras
 
-The following table indicates which cameras are supported by these tools. Cameras that produce DNG as their raw format are automatically included.
+The table lists known camera and format support. During import, **Yes** raw formats are renamed and sent to Adobe DNG Converter; **Partial** formats are copied under their camera names and archived, but not automatically renamed or converted. Imported DNGs are renamed and tagged without conversion. Converter support can depend on the camera model and converter version; a listed extension alone does not guarantee conversion. The standalone raw renamer and GUI can also select the partial formats.
 
 |Camera|Extension|Supported(Yes/Partial/No)|Notes|
 |---|---|---|---|
@@ -107,23 +140,23 @@ The following table indicates which cameras are supported by these tools. Camera
 |Panasonic / Leica|RAW|Yes|Covered by automated tests with synthetic RAW files.|
 |Leica|RWL|Yes|Covered by automated tests with synthetic RWL files.|
 |Samsung NX|SRW|Yes|Covered by automated tests with synthetic SRW files.|
-|Casio|BAY|Partial|Copied under its camera name and archived; Adobe DNG Converter cannot read it, so it is not renamed or converted to DNG.|
-|Phase One|CAP|Partial|Copied under its camera name and archived; Adobe DNG Converter cannot read it, so it is not renamed or converted to DNG.|
-|Phase One|EIP|Partial|Copied under its camera name and archived; Adobe DNG Converter cannot read it, so it is not renamed or converted to DNG.|
-|Kodak DC25|K25|Partial|Copied under its camera name and archived; Adobe DNG Converter cannot read it, so it is not renamed or converted to DNG.|
-|Rawzor|RWZ|Partial|Copied under its camera name and archived; Adobe DNG Converter cannot read it, so it is not renamed or converted to DNG.|
-|Sigma|X3F|Partial|Copied under its camera name and archived; Adobe DNG Converter cannot read it, so it is not renamed or converted to DNG.|
-|Sinar|CS1|Partial|Copied under its camera name and archived; Adobe DNG Converter cannot read it, so it is not renamed or converted to DNG.|
-|Kodak DC25|DC2|Partial|Copied under its camera name and archived; Adobe DNG Converter cannot read it, so it is not renamed or converted to DNG.|
-|GoPro|GPR|Partial|Copied under its camera name and archived; Adobe DNG Converter cannot read it, so it is not renamed or converted to DNG.|
-|Ricoh|J6I|Partial|Copied under its camera name and archived; Adobe DNG Converter cannot read it, so it is not renamed or converted to DNG.|
-|Kodak DCS 200|KC2|Partial|Copied under its camera name and archived; Adobe DNG Converter cannot read it, so it is not renamed or converted to DNG.|
-|Minolta RD-175|MDC|Partial|Copied under its camera name and archived; Adobe DNG Converter cannot read it, so it is not renamed or converted to DNG.|
-|Mamiya ZD|MFW|Partial|Copied under its camera name and archived; Adobe DNG Converter cannot read it, so it is not renamed or converted to DNG.|
-|Olympus|ORI|Partial|Copied under its camera name and archived; Adobe DNG Converter cannot read it, so it is not renamed or converted to DNG.|
-|Pentax|PTX|Partial|Copied under its camera name and archived; Adobe DNG Converter cannot read it, so it is not renamed or converted to DNG.|
-|Logitech|PXN|Partial|Copied under its camera name and archived; Adobe DNG Converter cannot read it, so it is not renamed or converted to DNG.|
-|Sinar|STI|Partial|Copied under its camera name and archived; Adobe DNG Converter cannot read it, so it is not renamed or converted to DNG.|
+|Casio|BAY|Partial|Archive only during import.|
+|Phase One|CAP|Partial|Archive only during import.|
+|Phase One|EIP|Partial|Archive only during import.|
+|Kodak DC25|K25|Partial|Archive only during import.|
+|Rawzor|RWZ|Partial|Archive only during import.|
+|Sigma|X3F|Partial|Archive only during import.|
+|Sinar|CS1|Partial|Archive only during import.|
+|Kodak DC25|DC2|Partial|Archive only during import.|
+|GoPro|GPR|Partial|Archive only during import.|
+|Ricoh|J6I|Partial|Archive only during import.|
+|Kodak DCS 200|KC2|Partial|Archive only during import.|
+|Minolta RD-175|MDC|Partial|Archive only during import.|
+|Mamiya ZD|MFW|Partial|Archive only during import.|
+|Olympus|ORI|Partial|Archive only during import.|
+|Pentax|PTX|Partial|Archive only during import.|
+|Logitech|PXN|Partial|Archive only during import.|
+|Sinar|STI|Partial|Archive only during import.|
 
 ## Repository layout
 
@@ -151,7 +184,7 @@ photo-tools/
 │   ├── phototools_upload_azure.ps1      # Windows version
 │   ├── phototools_report_azure.sh       # read-only Azure Blob account statistics and Excel reports
 │   ├── phototools_report_azure.ps1      # Windows version
-│   ├── phototools_prune_raw.sh          # archive (or delete) NEF, CRW, CR2, CR3, RAF, RW2, ORF, NRW, SR2, SRF, ARW, 3FR, DCR, DCS, DRF, ERF, FFF, IIQ, KDC, MEF, MOS, MRW, PEF, RAW, RWL and SRW raw files in Azure Blob Storage
+│   ├── phototools_prune_raw.sh          # archive or delete eligible raw files in Azure Blob Storage
 │   ├── phototools_prune_raw.ps1         # Windows version
 │   ├── phototools_archive_container.sh  # move a whole named Azure Blob container to the Archive tier
 │   ├── phototools_archive_container.ps1 # Windows version
@@ -293,17 +326,17 @@ prerequisites, and Azure authentication details.
 
 **Workflow:**
 1. **Copy** — Every file in the card's DCIM folder is copied (never moved; the card is left untouched) into folders by capture date and file type (`20261017/NEF/`, `20261017/CRW/`, `20261017/CR2/`, `20261017/CR3/`, `20261017/RAF/`, `20261017/RW2/`, `20261017/ORF/`, `20261017/NRW/`, `20261017/SR2/`, `20261017/SRF/`, `20261017/ARW/`, `20261017/JPG/`, …), and each copy is verified. Each date folder also gets an empty `prod/` folder next to the raw and DNG folders; if `prod/` already exists it is left exactly as it is.
-2. **Rename** — Newly imported camera raw files (every format that is converted in step 3), DNGs, and JPGs are renamed to their capture time with `phototools_rename_raw.sh`, so they sort chronologically. Timestamp filenames always include subseconds: missing EXIF values become `00`, and one-digit values are right-padded to two digits. Their EXIF camera Make and Model are included by default; other types (MOV, …) keep their camera names.
-3. **Convert** — NEF, CRW, CR2, CR3, RAF, RW2, ORF, NRW, SR2, SRF, ARW, 3FR, DCR, DCS, DRF, ERF, FFF, IIQ, KDC, MEF, MOS, MRW, PEF, RAW, RWL, and SRW files are converted with Adobe DNG Converter into the date folder's `DNG/`, using each raw file's date-time-camera filename stem. JPG files are not converted. DNG files imported from the card need no conversion: they are renamed like the other raws (e.g. `20261017/DNG/2026101720184537-Nikon-Z-8.DNG`), tagged, and filed in `DNG/`.
+2. **Rename** — Newly imported raw files designated for conversion, DNGs, and JPGs are renamed to their capture time with `phototools_rename_raw.sh`, so they sort chronologically. Timestamp filenames always include subseconds: missing EXIF values become `00`, and one-digit values are right-padded to two digits. Their EXIF camera Make and Model are included by default; other types (MOV, …) keep their camera names.
+3. **Convert** — The **Yes** raw formats in [Supported Cameras](#supported-cameras) are sent to Adobe DNG Converter and written into the date folder's `DNG/`, using each raw file's date-time-camera filename stem. JPG files are not converted. DNG files imported from the card need no conversion: they are renamed like the other raws (e.g. `20261017/DNG/2026101720184537-Nikon-Z-8.DNG`), tagged, and filed in `DNG/`.
 4. **Copyright and photographer** — If a copyright owner is set (see [Copyright](#copyright)), each new DNG (converted or imported) is stamped `© <year> <owner>`, with the year taken from that photo's capture date. If a photographer is set (see [Photographer](#photographer)), each new DNG gets the keyword `photographer=<name>`. Original raw files are never modified.
-5. **Compress** — Camera raw folders are zipped separately by extension (for example, `NEF.zip`, `CRW.zip`, `CR2.zip`, `CR3.zip`, `RAF.zip`, `RW2.zip`, `ORF.zip`, `NRW.zip`, `SR2.zip`, `SRF.zip`, `MEF.zip`, and `PEF.zip`), tested, and removed only after the archive succeeds. DNG files are not archived. NEF, CRW, CR2, CR3, RAF, RW2, ORF, NRW, SR2, SRF, ARW, 3FR, DCR, DCS, DRF, ERF, FFF, IIQ, KDC, MEF, MOS, MRW, PEF, RAW, RWL, and SRW folders wait until conversion succeeds; other recognized raw formats (those Adobe DNG Converter does not read, listed below) are archived as copied, not renamed or converted. Turn compression off with `-z` or `PHOTO_COMPRESS_RAW=0`; it is also skipped with `-k`. Existing archives are unpacked before adding files and re-archived when compression is enabled.
+5. **Compress** — Recognized raw folders are zipped separately by extension (for example, `NEF.zip`, `MEF.zip`, or `X3F.zip`), tested, and removed only after the archive succeeds. DNG files are not archived. Formats designated for conversion wait until conversion succeeds; partial formats are archived as copied. Turn compression off with `-z` or `PHOTO_COMPRESS_RAW=0`; it is also skipped with `-k`. Existing archives are unpacked before adding files and re-archived when compression is enabled.
 6. **Deduplicate** — A manifest prevents re-importing the same file (e.g. re-inserting a card or importing the camera's backup slot), and byte-identical files of the same type are dropped before filing, so they are not converted twice.
 
-Recognized camera raw extensions for archiving are `3FR`, `ARW`, `BAY`, `CAP`, `CR2`, `CR3`, `CRW`, `CS1`, `DC2`, `DCR`, `DCS`, `DRF`, `EIP`, `ERF`, `FFF`, `GPR`, `IIQ`, `J6I`, `K25`, `KC2`, `KDC`, `MDC`, `MEF`, `MFW`, `MOS`, `MRW`, `NEF`, `NRW`, `ORF`, `ORI`, `PEF`, `PTX`, `PXN`, `RAF`, `RAW`, `RWL`, `RW2`, `RWZ`, `SR2`, `SRF`, `SRW`, `STI`, and `X3F`, regardless of case. Of these, `NEF`, `CR2`, `CR3`, `CRW`, `RAF`, `RW2`, `ORF`, `NRW`, `SR2`, `SRF`, `ARW`, `3FR`, `DCR`, `DCS`, `DRF`, `ERF`, `FFF`, `IIQ`, `KDC`, `MEF`, `MOS`, `MRW`, `PEF`, `RAW`, `RWL`, and `SRW` are the formats Adobe DNG Converter reads, so they are renamed and converted to DNG. The rest (`BAY`, `CAP`, `CS1`, `DC2`, `EIP`, `GPR`, `J6I`, `K25`, `KC2`, `MDC`, `MFW`, `ORI`, `PTX`, `PXN`, `RWZ`, `STI`, and `X3F`) are copied under their camera names and archived without conversion; convert them with the camera maker's software. Other extensions are copied without this archival step; DNG is always excluded.
+See [Supported Cameras](#supported-cameras) for the recognized raw extensions and their import handling; extension matching is case-insensitive. Convert partial formats separately with suitable software. Other extensions are copied without the raw archival step; DNG is always excluded from it.
 
 Do not modify raw files or folders while an import is archiving them.
 
-**RAW+JPEG shots:** when the camera records both `DSC_0001.NEF` and `DSC_0001.JPG` for the same picture, both are copied, to `NEF/` and `JPG/`, and renamed to matching camera-aware stems by default (e.g. `2026101710000050-Nikon-Z-8.NEF` and `.JPG`). The NEF is converted to DNG; the JPG is kept as-is, and JPEG-only shots get no DNG. CRW, CR2, CR3, RAF, RW2, ORF, NRW, SR2, SRF, ARW, 3FR, DCR, DCS, DRF, ERF, FFF, IIQ, KDC, MEF, MOS, MRW, PEF, RAW, RWL and SRW files are likewise converted to DNG. The NEF, CRW, CR2, CR3, RAF, RW2, ORF, NRW, SR2, SRF, ARW, 3FR, DCR, DCS, DRF, ERF, FFF, IIQ, KDC, MEF, MOS, MRW, PEF, RAW, RWL, and SRW originals are archived by default.
+**RAW+JPEG shots:** when the camera records both `DSC_0001.NEF` and `DSC_0001.JPG` for the same picture, both are copied to `NEF/` and `JPG/` and renamed to matching camera-aware stems by default (e.g. `2026101710000050-Nikon-Z-8.NEF` and `.JPG`). The NEF is converted to DNG and archived by default; the JPG is kept as-is, and JPEG-only shots get no DNG.
 
 **Usage** (installed in `/usr/local/bin`):
 ```bash
@@ -414,7 +447,7 @@ export PHOTO_COPYRIGHT_OWNER="Photographer or Studio Name"
 
 These are the fields Lightroom shows as Copyright, Creator and Copyright Status. IPTC copyright and by-line are updated as well if the file already has IPTC data. The year comes from each photo's capture date, so a New Year's Eve shoot is split between the two years correctly.
 
-- Only DNGs are stamped, including DNG files imported directly from the card. The NEF, CRW, CR2, CR3, RAF, RW2, ORF, NRW, SR2, SRF, ARW, 3FR, DCR, DCS, DRF, ERF, FFF, IIQ, KDC, MEF, MOS, MRW, PEF, RAW, RWL, and SRW originals stay byte-for-byte as they came off the card, and with `-k` (no conversion) nothing is stamped.
+- Only DNGs are stamped, including DNG files imported directly from the card. Raw originals stay byte-for-byte as they came off the card, and with `-k` (no conversion) nothing is stamped.
 - Only DNGs created or imported by this import are stamped. DNGs imported earlier are left as they are.
 - Any copyright the camera wrote (Nikon's *Copyright information* setting) is replaced in the DNG by the `-c` owner.
 - If stamping fails, those raw files are not filed and a re-run retries them, just like a failed conversion.
@@ -441,7 +474,7 @@ export PHOTO_PHOTOGRAPHER="Photographer Name"
 
 ### `workflow/phototools_rename_raw.sh` — Rename raw photos by capture time
 
-Renames NEF, JPG, CRW, CR2, CR3, RAF, RW2, ORF, NRW, SR2, SRF, ARW, 3FR, DCR, DCS, DRF, ERF, FFF, IIQ, KDC, MEF, MOS, MRW, PEF, RAW, RWL, SRW, CS1, DC2, GPR, J6I, KC2, MDC, MFW, ORI, PTX, PXN, STI, BAY, CAP, EIP, K25, RWZ, and X3F files (and matching `.xmp` sidecars) using the EXIF `DateTimeOriginal` and `SubSecTimeOriginal` tags. Timestamp names always contain at least two subsecond digits: missing values become `00`, and one-digit values are right-padded (for example, `3` becomes `30`). The EXIF `Make` and `Model` are appended by default, producing names such as `2026101720184537-Nikon-Z-8.NEF`; `-m` explicitly keeps camera naming enabled. Missing camera tags produce a warning and a timestamp-only name. Use `-e jpg` to rename JPGs for RAW+JPEG pairs, `-e crw` to rename Canon CRW files, `-e cr2` to rename Canon CR2 files, `-e cr3` to rename Canon CR3 files, `-e raf` to rename Fujifilm RAF files, `-e rw2` to rename Panasonic RW2 files, `-e orf` to rename Olympus ORF files, or `-e sr2` to rename Sony SR2 files.
+Renames files selected by extension (and matching `.xmp` sidecars) using the EXIF `DateTimeOriginal` and `SubSecTimeOriginal` tags. Timestamp names always contain at least two subsecond digits: missing values become `00`, and one-digit values are right-padded (for example, `3` becomes `30`). The EXIF `Make` and `Model` are appended by default, producing names such as `2026101720184537-Nikon-Z-8.NEF`; `-m` explicitly keeps camera naming enabled. Missing camera tags produce a warning and a timestamp-only name. Use `-e` to select an extension, including the formats in [Supported Cameras](#supported-cameras) or `jpg` for RAW+JPEG pairs.
 
 ```
 DSC_0142.NEF -> 2026101720184500-Nikon-Z-8.NEF      (no subseconds; 00 is used)
@@ -468,7 +501,7 @@ phototools_rename_raw.sh [-n] [-r] [-m] [-v] [-e EXT] DIRECTORY
   -m       explicitly include the camera Make and Model (default: on)
   -v       verbose: show the metadata each file is named from and why files are
            skipped (default: off)
-  -e EXT   rename files with this extension instead of NEF, e.g. -e jpg, -e crw, -e cr2, -e cr3, -e raf, -e rw2, -e orf, -e nrw, -e sr2, -e srf, -e arw, -e 3fr, -e dcr, -e dcs, -e drf, -e erf, -e fff, -e iiq, -e kdc, -e mef, -e mos, -e mrw, -e pef, -e raw, -e rwl or -e srw
+  -e EXT   rename files with this extension instead of NEF, e.g. -e jpg or -e cr2
            (matches upper and lower case; the extension's case is kept)
 ```
 
@@ -534,12 +567,12 @@ The tool requires Azure CLI and Python 3. Set `PHOTO_AZ_ACCOUNT` once in your sh
 
 ### `cloud/phototools_prune_raw.sh` — Archive or delete unneeded RAW files in Azure Blob Storage
 
-Saves storage cost by pruning raw files that are no longer needed. Its matching rules apply to each of NEF, CRW, CR2, CR3, RAF, RW2, ORF, NRW, SR2, SRF, ARW, 3FR, DCR, DCS, DRF, ERF, FFF, IIQ, KDC, MEF, MOS, MRW, PEF, RAW, RWL, and SRW:
+Saves storage cost by pruning raw files that are no longer needed. Its matching rules apply to the **Yes** raw formats in [Supported Cameras](#supported-cameras), excluding DNG:
 
-1. Every `NEF.zip`, `CRW.zip`, `CR2.zip`, `CR3.zip`, `RAF.zip`, `RW2.zip`, `ORF.zip`, `NRW.zip`, `SR2.zip`, `SRF.zip`, and `ARW.zip` blob is pruned.
-2. A `.nef`, `.crw`, `.cr2`, `.cr3`, `.raf`, `.rw2`, `.orf`, `.nrw`, `.sr2`, `.srf`, or `.arw` blob is pruned only if a non-empty `.dng` in the same container has the same name apart from the extension, ignoring case. The DNG must be in the same folder or in the `DNG/` folder beside its `NEF/`, `CRW/`, `CR2/`, `CR3/`, `RAF/`, `RW2/`, `ORF/`, `NRW/`, `SR2/`, `SRF/`, or `ARW/` folder. Unmatched raw files are kept and counted.
+1. Matching raw archives such as `NEF.zip` and `photo.nef.zip` are pruned without checking for a DNG. The shell tool does not delete CR3 archives with `-D`, because older archives may contain originals without replacements; it can still archive them.
+2. An individual raw blob is pruned only if a non-empty `.dng` in the same container has the same name apart from the extension, ignoring case. The DNG must be in the same folder or in the `DNG/` folder beside the corresponding raw-format folder. Unmatched raw files are kept and counted.
 
-Matching is by name, so run this tool before renaming DNGs with `phototools_rename_dng.sh`. When using `-p`, choose a prefix that includes both the raw (NEF, CRW, CR2, CR3, RAF, RW2, ORF, NRW, SR2, SRF, ARW, 3FR, DCR, DCS, DRF, ERF, FFF, IIQ, KDC, MEF, MOS, MRW, PEF, RAW, RWL, SRW) and DNG folders; DNGs outside the prefix are not considered.
+Matching is by name, so run this tool before renaming DNGs with `phototools_rename_dng.sh`. When using `-p`, choose a prefix that includes both the raw and DNG folders; DNGs outside the prefix are not considered.
 
 **Nothing is changed by default.** The tool lists what it found, then asks once whether to go ahead (it needs a terminal to ask on; without one it stops and changes nothing). Use `-y` to skip the question, or `-n` for a dry run that only reports. By default pruned blobs are moved to the **Archive** access tier (the cheapest tier, but reading a blob again takes hours and has a 180-day minimum charge); blobs already in the Archive tier are skipped. With `-D` they are deleted permanently instead.
 
@@ -661,7 +694,7 @@ Uploads local folders into Azure Blob Storage containers, one container per cate
 1. **Sign in** — as you (your existing `az login`) or as a service principal (`-I sp`, see [Service principal setup](#service-principal-setup)).
 2. **Check** — before anything is uploaded, every container is checked: it must exist and the signed-in identity must have access. If a container does not exist, the script asks whether to create it (see `-c`). Problems stop the run with a message naming the missing role.
 3. **Authorize azcopy** — by default the script creates a short-lived **user delegation SAS** for each container. The SAS is signed with your Entra ID sign-in, never with storage account keys, so account keys can stay disabled. It allows only read/create/write/list, never delete, and is HTTPS-only and never printed or logged. With `-A oauth`, azcopy signs in itself instead and renews its own tokens. That suits very long uploads, which could outlast a SAS.
-4. **Upload** — files under each folder go to its container, except `.NEF` and `.ZIP` files, which are skipped by default (see [Ignoring file extensions](#ignoring-file-extensions) and [Where files go in the container](#where-files-go-in-the-container)):
+4. **Upload** — files under each folder go to its container, except the default ignored raw and `.ZIP` extensions (see [Ignoring file extensions](#ignoring-file-extensions) and [Where files go in the container](#where-files-go-in-the-container)):
    - The source folder's own name becomes the top folder in the container (`-N` turns this off).
    - Each first-level subfolder becomes a folder below that, keeping everything below it.
    - Files sitting directly in the folder go into a `general/` folder.
@@ -702,7 +735,9 @@ phototools_upload_azure.sh -a ACCOUNT -u CONTAINER=DIR [-u CONTAINER=DIR ...] [o
 
 Exit status: `0` everything uploaded (or already there), `2` some files failed and were moved to the retry folder, `1` error (nothing uploaded).
 
-**Ignoring file extensions:** `.NEF`, `.CRW`, `.CR2`, `.CR3`, `.RAF`, `.RW2`, `.ORF`, `.NRW`, `.SR2`, `.SRF`, `.ARW` and `.ZIP` files are skipped by default, regardless of case, in both normal and retry runs. Set `PHOTO_UPLOAD_IGNORE_EXTENSIONS` or pass `-e` with a comma-separated list (extensions without dots) to change the list. An empty value disables filtering; for example, use `-e ''` to include all extensions or `-e nef` to ignore only NEF files.
+#### Ignoring file extensions
+
+The **Yes** raw formats in [Supported Cameras](#supported-cameras), excluding DNG, and `.ZIP` files are skipped by default, regardless of case, in both normal and retry runs. Partial formats are not ignored by default. Set `PHOTO_UPLOAD_IGNORE_EXTENSIONS` or pass `-e` with a comma-separated list (extensions without dots) to change the list. An empty value disables filtering; for example, use `-e ''` to include all extensions or `-e nef` to ignore only NEF files.
 
 **Choosing the storage account (`-a` / `PHOTO_AZ_ACCOUNT`):** this is the *name* of the Azure storage account that holds your category containers. It's the first part of the account's blob address `https://<name>.blob.core.windows.net`. Storage account names are 3–24 lowercase letters and digits and are unique across all of Azure. Use the bare name, not the URL, the resource group, or a container name. To find it:
 ```bash
@@ -726,7 +761,9 @@ export PHOTO_AZ_ACCOUNT=storageaccount
 
 Being *Owner* of the subscription is not enough for either one: Owner manages the account but can't read or write blobs. The pre-upload check (and `-n`) reports this before anything is uploaded.
 
-**Where files go in the container:** by default the name of the source folder itself becomes a folder in the container, and everything is placed inside it. Inside that folder, every first-level subfolder of the source folder keeps its name. Files directly in the source folder (not in a subfolder) go into a folder called `general`, which is created the first time and added to after that. For `-u grand-haven=~/Export/GrandHaven`:
+#### Where files go in the container
+
+By default the name of the source folder itself becomes a folder in the container, and everything is placed inside it. Inside that folder, every first-level subfolder of the source folder keeps its name. Files directly in the source folder (not in a subfolder) go into a folder called `general`, which is created the first time and added to after that. For `-u grand-haven=~/Export/GrandHaven`:
 
 | Local file                                  | Blob in `grand-haven`                  | With `-p 2026`                            | With `-N`                    |
 |---------------------------------------------|----------------------------------------|-------------------------------------------|------------------------------|
@@ -894,7 +931,7 @@ phototools_gui.command               # after install/install.sh
 |**2. Rename DNGs**|`phototools_rename_dng.sh`|Pick the date folders (every `YYYYMMDD/DNG` under the destination is listed); run once all cards are imported.|
 |**3. Process**|—|A reminder to edit in Lightroom or similar, and a button that opens the destination in Finder.|
 |**4. Upload**|`phototools_upload_azure.sh`|Storage account, container, the whole event/date folder, optional prefix and tier. Tick **Retry failed files only** for `-R`.|
-|**Other**|NEF/JPG rename, Azure report, prune, archive, unarchive|Select a utility and fill in its fields.|
+|**Other**|Raw/JPG rename, Azure report, prune, archive, unarchive|Select a utility and fill in its fields.|
 
 Where supported, **Preview (dry run)** uses `-n` to show what a script would do. **Stop** ends a script running in the GUI, **Exit** closes the window, and **Verbose** adds `-v`. Use **Stop** before exiting if you need to end a running script. The window remembers the destination, event, copyright owner, photographer, Azure account, container, prefix and tier in `~/.phototools_gui.json`, and takes first-run defaults from `PHOTO_IMPORT_DEST`, `PHOTO_COPYRIGHT_OWNER`, `PHOTO_PHOTOGRAPHER` and `PHOTO_AZ_ACCOUNT`.
 
@@ -1080,7 +1117,7 @@ To set a variable only for the current PowerShell window, use `$env:NAME = 'valu
 
 ### `phototools_import_photos.ps1` — Import and organize photos from an SD card
 
-Works like [`phototools_import_photos.sh`](#workflowimport_photossh--import-and-organize-photos-from-an-sd-card): copy and verify, rename camera raw files/DNGs/JPGs to capture time, convert NEF, CRW, CR2, CR3, RAF, RW2, ORF, NRW, SR2, SRF, ARW, 3FR, DCR, DCS, DRF, ERF, FFF, IIQ, KDC, MEF, MOS, MRW, PEF, RAW, RWL and SRW files to DNG (imported DNGs are renamed and stamped, not converted), stamp the copyright, and archive raw folders by extension. The archive layout includes `NEF.zip`, `CRW.zip`, `CR2.zip`, `CR3.zip`, `RAF.zip`, `RW2.zip`, `ORF.zip`, `NRW.zip`, `SR2.zip`, `JPG\`, `DNG\`, `prod\`, and other file-type folders.
+Works like [`phototools_import_photos.sh`](#workflowphototools_import_photossh--import-and-organize-photos-from-an-sd-card): copy and verify, rename and convert supported raw formats, tag imported and converted DNGs, and archive raw folders by extension. See [Supported Cameras](#supported-cameras) for format handling and the shell tool's archive layout.
 
 ```powershell
 phototools_import_photos.ps1 -EventName EVENT [options]
@@ -1137,10 +1174,10 @@ phototools_rename_raw.ps1 [-DryRun] [-Recurse] [-Extension EXT] DIRECTORY
   -DryRun      show what would be renamed, change nothing        (bash: -n)
   -Recurse     recurse into subdirectories                       (bash: -r)
   -Extension   rename files with this extension instead of NEF,  (bash: -e)
-               e.g. -Extension jpg, crw, cr2, cr3, raf, rw2, orf, nrw, sr2, srf, arw, 3fr, dcr, dcs, drf, erf, fff, iiq, kdc, mef, mos, mrw, pef, raw, rwl or srw (case-insensitive; original case is kept)
+               e.g. -Extension jpg or -Extension cr2 (case-insensitive; original case is kept)
 ```
 
-Same naming rules as `phototools_rename_raw.sh`: `DSC_0143.NEF` becomes `2026101720184537.NEF`, `_1`, `_2`, … are added on clashes, `.xmp` sidecars are renamed with their photo, and files without a capture time are skipped. For Canon CRW, CR2 or CR3 files, use `-Extension crw`, `-Extension cr2` or `-Extension cr3`; for Fujifilm RAF files, use `-Extension raf`; for Panasonic RW2 files, use `-Extension rw2`; for Olympus ORF files, use `-Extension orf`; for Nikon Coolpix NRW files, use `-Extension nrw`; for Sony SR2 files, use `-Extension sr2`; for Sony SRF files, use `-Extension srf`; for Sony ARW files, use `-Extension arw`.
+Same naming rules as [`phototools_rename_raw.sh`](#workflowphototools_rename_rawsh--rename-raw-photos-by-capture-time): camera Make and Model are included by default, `_1`, `_2`, … are added on clashes, `.xmp` sidecars are renamed with their photo, and files without a capture time are skipped. Use `-Extension` to select the desired format.
 
 ### `phototools_rename_dng.ps1` — Rename DNG files by date, event, and serial
 
@@ -1196,7 +1233,7 @@ phototools_report_azure.ps1 -Account storageaccount -Detail $HOME\Desktop\storag
 
 ### `phototools_prune_raw.ps1` — Archive or delete unneeded RAW files in Azure Blob Storage
 
-Same rules and report as [`phototools_prune_raw.sh`](#cloudphototools_prune_rawsh--archive-or-delete-unneeded-raw-files-in-azure-blob-storage). The matching rules prune NEF, CRW, CR2, CR3, RAF, RW2, ORF, NRW, SR2, SRF, ARW, 3FR, DCR, DCS, DRF, ERF, FFF, IIQ, KDC, MEF, MOS, MRW, PEF, RAW, RWL, and SRW files with corresponding non-empty DNGs, plus NEF.zip, CRW.zip, CR2.zip, CR3.zip, RAF.zip, RW2.zip, ORF.zip, NRW.zip, SR2.zip, and SRF.zip archives. Nothing is changed by default: it lists what it found and asks once (it needs a console to ask on; without one use `-Yes`). Pruned blobs are moved to the Archive tier, or deleted permanently with `-Delete`. The identity needs the **Storage Blob Data Contributor** role.
+Uses the matching rules and report described for [`phototools_prune_raw.sh`](#cloudphototools_prune_rawsh--archive-or-delete-unneeded-raw-files-in-azure-blob-storage), except that PowerShell also selects CR3 archives for deletion with `-Delete`. Nothing is changed by default: it lists what it found and asks once (it needs a console to ask on; without one use `-Yes`). Pruned blobs are moved to the Archive tier, or deleted permanently with `-Delete`. The identity needs the **Storage Blob Data Contributor** role.
 
 ```powershell
 phototools_prune_raw.ps1 [-Account ACCOUNT] [-Container C[,C2 ...]] [-Prefix PREFIX] [-Delete] [-DryRun | -Yes] [-List]
@@ -1258,7 +1295,7 @@ phototools_unarchive_container.ps1 -Account storageaccount -Container charlevoix
 
 ### `phototools_upload_azure.ps1` — Upload photo folders to Azure Blob Storage
 
-Works exactly like [`phototools_upload_azure.sh`](#cloudupload_azuresh--upload-photo-folders-to-azure-blob-storage) (sign in, check every container, upload with `azcopy`, report and retry), including the container layout, `general/` folder, `report.txt`, `retry-manifest.tsv` and exit codes `0` / `1` / `2`.
+Works like [`phototools_upload_azure.sh`](#cloudphototools_upload_azuresh--upload-photo-folders-to-azure-blob-storage) (sign in, check every container, upload with `azcopy`, report and retry), including the container layout, `general/` folder, `report.txt`, `retry-manifest.tsv` and exit codes `0` / `1` / `2`.
 
 | macOS option   | Windows parameter                       | Environment variable                              |
 |----------------|-----------------------------------------|---------------------------------------------------|
