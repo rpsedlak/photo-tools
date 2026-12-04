@@ -161,8 +161,8 @@ def build_other_command(tool, *, account="", container="", prefix="", directory=
         raise ValueError(f"{tool} does not support preview.")
     cmd = ["bash", script or find_script(scripts[tool])]
     if tool == "Rename RAW/JPG/CR2":
-        if extension not in ("nef", "jpg", "crw", "cr2", "cr3", "raf", "rw2", "orf", "nrw", "sr2"):
-            raise ValueError("File type must be NEF, JPG, CRW, CR2, CR3, RAF, RW2, ORF, NRW or SR2.")
+        if extension not in ("nef", "jpg", "crw", "cr2", "cr3", "raf", "rw2", "orf", "nrw", "sr2", "srf"):
+            raise ValueError("File type must be NEF, JPG, CRW, CR2, CR3, RAF, RW2, ORF, NRW, SR2 or SRF.")
         if recurse:
             cmd.append("-r")
         cmd += ["-e", extension]
@@ -476,7 +476,7 @@ class App:
             if name == "Rename RAW/JPG/CR2":
                 self._entry_row(form, 0, "Folder", self.other_directory, browse=True)
                 ttk.Label(form, text="File type").grid(row=1, column=0, sticky="w", padx=4)
-                ttk.Combobox(form, textvariable=self.other_extension, values=("nef", "jpg", "crw", "cr2", "cr3", "raf", "rw2", "orf", "nrw", "sr2"),
+                ttk.Combobox(form, textvariable=self.other_extension, values=("nef", "jpg", "crw", "cr2", "cr3", "raf", "rw2", "orf", "nrw", "sr2", "srf"),
                              state="readonly", width=10).grid(row=1, column=1, sticky="w")
                 self._check(form, 2, "Include subfolders (-r)", self.other_recurse)
                 self._buttons(form, 3, lambda: self.run_other(True),

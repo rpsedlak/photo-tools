@@ -224,14 +224,14 @@ class ImportCr2ConversionTest(unittest.TestCase):
         external.mkdir()
         sentinel = external / "keep"
         sentinel.write_bytes(b"outside")
-        for ext in ("NEF", "CR2", "CR3", "CRW", "RAF", "RW2", "ORF", "NRW", "SR2"):
+        for ext in ("NEF", "CR2", "CR3", "CRW", "RAF", "RW2", "ORF", "NRW", "SR2", "SRF"):
             (day / ext).mkdir(parents=True)
             (day / ext / ".incoming").symlink_to(external, target_is_directory=True)
         (self.dcim / "new.nef").write_bytes(b"nef")
         self.run_import(expected=2)
         self.assertEqual(sentinel.read_bytes(), b"outside")
         self.assertEqual([p.name for p in external.iterdir()], ["keep"])
-        for ext in ("NEF", "CR2", "CR3", "CRW", "RAF", "RW2", "ORF", "NRW", "SR2"):
+        for ext in ("NEF", "CR2", "CR3", "CRW", "RAF", "RW2", "ORF", "NRW", "SR2", "SRF"):
             self.assertTrue((day / ext / ".incoming").is_symlink())
             self.assertFalse(self.archive(ext).exists())
 
@@ -482,6 +482,40 @@ class ImportCr2ConversionTest(unittest.TestCase):
         result = self.run_import("-n")
         self.assertIn("SR2s", result.stdout + result.stderr)
         self.assertFalse((self.destination / "20261017" / "SR2").exists())
+
+    def test_srf_converts_to_dng_and_is_archived_like_cr2(self):
+        (self.dcim / "DSC00004.SRF").write_bytes(b"srf image")
+        self.run_import()
+        day = self.destination / "20261017"
+        self.assertEqual(list(self.contents("SRF").values()), [b"srf image"])
+        self.assertFalse((day / "SRF").exists())
+        self.assertEqual(
+            sorted(p.read_bytes() for p in (day / "DNG").glob("*.dng")),
+            [b"cr2 image", b"srf image"],
+        )
+        self.run_import("-F")
+        self.assertEqual(list(self.contents("SRF").values()), [b"srf image"])
+        self.assertEqual(len(list((day / "DNG").glob("*.dng"))), 2)
+
+    def test_srf_failed_conversion_remains_uncompressed_and_resumes(self):
+        (self.dcim / "DSC00004.SRF").write_bytes(b"srf image")
+        converter = Path(self.env["DNG_CONVERTER"])
+        working = converter.read_text()
+        converter.write_text("#!/bin/sh\nexit 1\n")
+        self.run_import(expected=2)
+        pending = self.destination / "20261017" / "SRF" / ".incoming"
+        self.assertEqual(len(list(pending.glob("*.SRF"))), 1)
+        self.assertFalse(self.archive("SRF").exists())
+        converter.write_text(working)
+        self.run_import()
+        self.assertEqual(list(self.contents("SRF").values()), [b"srf image"])
+        self.assertFalse(pending.exists())
+
+    def test_srf_dry_run_mentions_srf(self):
+        (self.dcim / "DSC00004.SRF").write_bytes(b"srf image")
+        result = self.run_import("-n")
+        self.assertIn("SRFs", result.stdout + result.stderr)
+        self.assertFalse((self.destination / "20261017" / "SRF").exists())
 
     def test_crw_dry_run_mentions_crw(self):
         (self.dcim / "IMG_0003.CRW").write_bytes(b"crw image")
