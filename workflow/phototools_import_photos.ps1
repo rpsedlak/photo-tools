@@ -19,7 +19,7 @@ phototools_import_photos.ps1 imports photos from one SD card in five steps:
                                        \NRW\
                                        \SR2\
                                        \SRF\
-                                       \ARW\
+                                       \ARW\    (and likewise for every other camera raw type)
                                        \DNG\
                                        \JPG\
                                        \MOV\
@@ -30,7 +30,8 @@ phototools_import_photos.ps1 imports photos from one SD card in five steps:
              (left as-is if it already exists).
              RAW+JPEG shots (DSC_0001.NEF + DSC_0001.JPG) are both copied,
              each to its own extension folder.
-  2. RENAME  The newly imported NEFs, CR2s, CR3s, CRWs, RAFs, RW2s, ORFs, NRWs, SR2s, SRFs, ARWs, DNGs, and JPGs are renamed to their capture
+  2. RENAME  The newly imported camera raw files (NEF, CR2, CR3, CRW, RAF, RW2, ORF, NRW, SR2, SRF, ARW, 3FR, DCR, DCS, DRF,
+             ERF, FFF, IIQ, KDC, MEF, MOS, MRW, PEF, RAW, RWL and SRW), DNGs, and JPGs are renamed to their capture
              time, YYYYMMDDHHMMSS<subsec>.NEF / .JPG, by phototools_rename_raw.ps1 (same
              folder as this script), so they sort by time and the two files
              of a RAW+JPEG shot share a name:
@@ -38,7 +39,7 @@ phototools_import_photos.ps1 imports photos from one SD card in five steps:
                  20261017\DNG\2026101720184537.DNG   (imported DNGs)
                  20261017\JPG\2026101720184537.JPG
              Other types (MOV, ...) keep their camera names.
-  3. DNG     NEF, CR2, CR3, CRW, RAF, RW2, ORF, NRW, SR2, SRF and ARW files are converted with Adobe DNG Converter into the
+  3. DNG     Those camera raw files (NEF, CR2, ..., SRW) are converted with Adobe DNG Converter into the
              date folder's DNG\, named <YYYYMMDD>-<event>-<nnnnn>.dng in
              capture order. JPG files are not converted. DNG files imported
              from the card need no conversion: they are renamed, tagged and
@@ -51,17 +52,19 @@ phototools_import_photos.ps1 imports photos from one SD card in five steps:
              With a photographer set (-Photographer, or PHOTO_PHOTOGRAPHER),
              each new DNG gets the keyword "photographer=<photographer>" (XMP
              subject, and IPTC keywords if present); existing keywords are kept.
-             NEF, CR2, CR3, CRW, RAF, RW2, ORF, NRW, SR2, SRF and ARW originals are never modified.
+             Camera raw originals (NEF, CR2, ..., SRW) are never modified.
   5. COMPRESS
              Recognized camera raw folders except DNG are zipped separately,
-             e.g. NEF\ into NEF.zip, CR2\ into CR2.zip, CR3\ into CR3.zip, CRW\ into CRW.zip, RAF\ into RAF.zip, RW2\ into RW2.zip, ORF\ into ORF.zip, NRW\ into NRW.zip, SR2\ into SR2.zip, SRF\ into SRF.zip and ARW\ into ARW.zip. Each zip is tested
+             e.g. NEF\ into NEF.zip, CR2\ into CR2.zip, MEF\ into MEF.zip and X3F\ into X3F.zip. Each zip is tested
              before its archived files are removed. ZIP entry CRCs are checked
              before restoring or replacing an archive; changed loose files are
              retained. Turn this off with -NoCompress or
              PHOTO_COMPRESS_RAW=0. Not done with -SkipDng, or while that type
              has files waiting for conversion. Earlier archives are restored
              before importing or merging, even when compression is disabled.
-             Other raw types are copied directly, not converted to DNG.
+             Other recognized raw types (BAY, CAP, CS1, DC2, EIP, GPR, J6I, K25, KC2, MDC, MFW, ORI, PTX, PXN,
+             RWZ, STI and X3F, which Adobe DNG Converter does not read) are copied directly under their
+             camera names, not renamed or converted to DNG.
 
 Several cards for the same date and event
   Import them one after another. <nnnnn> continues from the highest number
@@ -217,10 +220,16 @@ $CompressNef = $true
 $compressSetting = if ($env:PHOTO_COMPRESS_RAW) { $env:PHOTO_COMPRESS_RAW } else { $env:PHOTO_COMPRESS_NEF }
 if (@('0', 'no', 'false', 'off', 'n') -contains ([string]$compressSetting).ToLowerInvariant()) { $CompressNef = $false }
 if ($NoCompress) { $CompressNef = $false }
-$RawExtensions = @('3FR', 'ARW', 'BAY', 'CAP', 'CR2', 'CR3', 'CRW', 'DCR',
-    'DCS', 'DRF', 'EIP', 'ERF', 'FFF', 'IIQ', 'K25', 'KDC', 'MEF', 'MOS',
-    'MRW', 'NEF', 'NRW', 'ORF', 'PEF', 'RAF', 'RAW', 'RWL', 'RW2', 'RWZ',
-    'SR2', 'SRF', 'SRW', 'X3F')
+$RawExtensions = @('3FR', 'ARW', 'BAY', 'CAP', 'CR2', 'CR3', 'CRW', 'CS1',
+    'DC2', 'DCR', 'DCS', 'DRF', 'EIP', 'ERF', 'FFF', 'GPR', 'IIQ', 'J6I',
+    'K25', 'KC2', 'KDC', 'MDC', 'MEF', 'MFW', 'MOS', 'MRW', 'NEF', 'NRW',
+    'ORF', 'ORI', 'PEF', 'PTX', 'PXN', 'RAF', 'RAW', 'RWL', 'RW2', 'RWZ',
+    'SR2', 'SRF', 'SRW', 'STI', 'X3F')
+# RAW types that are renamed to capture time and converted to DNG (the formats Adobe DNG Converter reads).
+# Other recognized RAW types are copied under their camera names and archived without conversion.
+$ConvertTypes = @('NEF', 'CR2', 'CR3', 'CRW', 'RAF', 'RW2', 'ORF', 'NRW', 'SR2', 'SRF', 'ARW',
+    '3FR', 'DCR', 'DCS', 'DRF', 'ERF', 'FFF', 'IIQ', 'KDC', 'MEF', 'MOS', 'MRW', 'PEF', 'RAW', 'RWL', 'SRW')
+$ConvertNames = ($ConvertTypes | ForEach-Object { "${_}s" }) -join ', '   # NEFs, CR2s, ...
 
 $script:Clock = [Diagnostics.Stopwatch]::StartNew()
 $script:ProgTty = -not [Console]::IsOutputRedirected
@@ -1366,15 +1375,15 @@ try {
         $todo.Add([pscustomobject]@{ Path = $f; Name = $name; Key = $key; Date = $d; Size = $size; Ext = $ext })
         $totalBytes += $size
         if ($ext -in $RawExtensions) { $compressBytes += $size }
-        if ($ext -in @('NEF', 'CR2', 'CR3', 'CRW', 'RAF', 'RW2', 'ORF', 'NRW', 'SR2', 'SRF', 'ARW')) { $rawBytes += $size }
+        if ($ext -in $ConvertTypes) { $rawBytes += $size }
     }
     Clear-Status
 
-    # NEFs, CR2s, CR3s, CRWs, RAFs, RW2s, ORFs, NRWs, SR2s, SRFs, ARWs, DNGs, and JPGs left in .incoming by an interrupted run are finished too.
+    # Camera raw files (NEFs, CR2s, ...), DNGs, and JPGs left in .incoming by an interrupted run are finished too.
     $leftover = 0
     $dateDirs = @([IO.Directory]::GetDirectories($DestRoot) | Where-Object { Test-Ymd ([IO.Path]::GetFileName($_)) })
     [Array]::Sort($dateDirs, [StringComparer]::Ordinal)
-    foreach ($t in @('NEF', 'CR2', 'CR3', 'CRW', 'RAF', 'RW2', 'ORF', 'NRW', 'SR2', 'SRF', 'ARW', 'DNG', 'JPG')) {
+    foreach ($t in @($ConvertTypes + @('DNG', 'JPG'))) {
         foreach ($dayDir in $dateDirs) {
             $incDir = [IO.Path]::Combine($dayDir, $t, '.incoming')
             try { Assert-SafeRawPath $script:DestRoot $incDir }
@@ -1432,8 +1441,8 @@ try {
             if (-not [IO.Directory]::Exists([IO.Path]::Combine($DestRoot, $day, 'prod'))) { Write-Line "WOULD CREATE  $day/prod/" }
         }
         Write-Line ''
-        Write-Line 'Dry run complete - nothing was changed. NEFs, CR2s, CR3s, CRWs, RAFs, RW2s, ORFs, NRWs, SR2s, SRFs, ARWs, DNGs, and JPGs would then be renamed to capture time'
-        if (-not $SkipDng) { Write-Line "and the NEFs, CR2s, CR3s, CRWs, RAFs, RW2s, ORFs, NRWs, SR2s, SRFs and ARWs converted to <date>/DNG/<YYYYMMDD>-$EventSlug-<nnnnn>.dng" }
+        Write-Line "Dry run complete - nothing was changed. $ConvertNames, DNGs, and JPGs would then be renamed to capture time"
+        if (-not $SkipDng) { Write-Line "and the $ConvertNames converted to <date>/DNG/<YYYYMMDD>-$EventSlug-<nnnnn>.dng" }
         if (-not $SkipDng -and $CompressNef) { Write-Line "and recognized raw folders zipped by type (except DNG)" }
         $script:Finished = $true
         exit 0
@@ -1446,7 +1455,7 @@ try {
 
     $eventDays = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
     foreach ($item in $todo) {
-        if ($item.Ext -notin @('NEF', 'CR2', 'CR3', 'CRW', 'RAF', 'RW2', 'ORF', 'NRW', 'SR2', 'SRF', 'ARW') -or -not $eventDays.Add("$($item.Date)/$($item.Ext)")) { continue }
+        if ($item.Ext -notin $ConvertTypes -or -not $eventDays.Add("$($item.Date)/$($item.Ext)")) { continue }
         foreach ($rawType in @($item.Ext)) {
         $inc = Join-Path (Join-Path (Join-Path $DestRoot $item.Date) $rawType) '.incoming'
         try { Assert-SafeRawPath $script:DestRoot $inc }
@@ -1487,7 +1496,7 @@ try {
         Show-Status $p "Copying $i/$($todo.Count) ($p%)  $(Format-SizeH $doneBytes) of $(Format-SizeH $totalBytes)  $(Get-Timing $t0 $doneBytes $totalBytes)  $name"
         $doneBytes += $item.Size
         $dayDir = Join-Path $DestRoot $d
-        if ($ext -in @('NEF', 'CR2', 'CR3', 'CRW', 'RAF', 'RW2', 'ORF', 'NRW', 'SR2', 'SRF', 'ARW', 'DNG', 'JPG')) {
+        if ($ext -in @($ConvertTypes + @('DNG', 'JPG'))) {
             $dir = [IO.Path]::Combine($dayDir, $ext, '.incoming')   # new raw files/DNGs/JPGs wait until renamed (+ converted)
         } else {
             $dir = Join-Path $dayDir $ext
@@ -1503,7 +1512,7 @@ try {
         try { $null = [IO.Directory]::CreateDirectory($dir) } catch { Stop-Import "cannot create $dir" }
         # Remember the event for raw files, in case the run is interrupted and resumed.
         $eventFile = Join-Path $dir '.event'
-        if ($ext -in @('NEF', 'CR2', 'CR3', 'CRW', 'RAF', 'RW2', 'ORF', 'NRW', 'SR2', 'SRF', 'ARW')) {
+        if ($ext -in $ConvertTypes) {
             if ([IO.File]::Exists($eventFile)) {
                 try { $pendingEvents = @([IO.File]::ReadAllLines($eventFile)) }
                 catch { Stop-Import "cannot read pending event from $eventFile" }
@@ -1518,7 +1527,7 @@ try {
             }
         }
 
-        if ($ext -in $RawExtensions -and $ext -notin @('NEF', 'CR2', 'CR3', 'CRW', 'RAF', 'RW2', 'ORF', 'NRW', 'SR2', 'SRF', 'ARW')) {
+        if ($ext -in $RawExtensions -and $ext -notin $ConvertTypes) {
             $duplicate = $false
             $unsafe = $false
             foreach ($existing in [IO.Directory]::GetFiles($dir)) {
@@ -1583,7 +1592,7 @@ try {
         if ($ok -eq 1) {
             Add-ManifestKey $item.Key
             $copied++
-            if ($ext -in @('NEF', 'CR2', 'CR3', 'CRW', 'RAF', 'RW2', 'ORF', 'NRW', 'SR2', 'SRF', 'ARW')) { $rawNew++ }
+            if ($ext -in $ConvertTypes) { $rawNew++ }
         } else {
             try { [IO.File]::Delete($target) } catch { Write-Verbose "could not remove ${target}" }
             Clear-Status
@@ -1613,17 +1622,7 @@ try {
     foreach ($day in $dates) {
         Invoke-JpgStep $day
         Invoke-DngStep $day
-        Invoke-DateStep $day 'NEF'
-        Invoke-DateStep $day 'CR2'
-        Invoke-DateStep $day 'CR3'
-        Invoke-DateStep $day 'CRW'
-        Invoke-DateStep $day 'RAF'
-        Invoke-DateStep $day 'RW2'
-        Invoke-DateStep $day 'ORF'
-        Invoke-DateStep $day 'NRW'
-        Invoke-DateStep $day 'SR2'
-        Invoke-DateStep $day 'SRF'
-        Invoke-DateStep $day 'ARW'
+        foreach ($rawType in $ConvertTypes) { Invoke-DateStep $day $rawType }
         if ($CompressNef -and -not $SkipDng) {
             foreach ($rawType in $RawExtensions) {
                 if ($restoreResults.ContainsKey("$day/$rawType") -and -not $restoreResults["$day/$rawType"]) { continue }

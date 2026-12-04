@@ -161,8 +161,8 @@ def build_other_command(tool, *, account="", container="", prefix="", directory=
         raise ValueError(f"{tool} does not support preview.")
     cmd = ["bash", script or find_script(scripts[tool])]
     if tool == "Rename RAW/JPG/CR2":
-        if extension not in ("nef", "jpg", "crw", "cr2", "cr3", "raf", "rw2", "orf", "nrw", "sr2", "srf", "arw"):
-            raise ValueError("File type must be NEF, JPG, CRW, CR2, CR3, RAF, RW2, ORF, NRW, SR2, SRF or ARW.")
+        if extension not in ("nef", "jpg", "crw", "cr2", "cr3", "raf", "rw2", "orf", "nrw", "sr2", "srf", "arw", "3fr", "dcr", "dcs", "drf", "erf", "fff", "iiq", "kdc", "mef", "mos", "mrw", "pef", "raw", "rwl", "srw", "cs1", "dc2", "gpr", "j6i", "kc2", "mdc", "mfw", "ori", "ptx", "pxn", "sti", "bay", "cap", "eip", "k25", "rwz", "x3f"):
+            raise ValueError("File type must be NEF, JPG, CRW, CR2, CR3, RAF, RW2, ORF, NRW, SR2, SRF, ARW, 3FR, DCR, DCS, DRF, ERF, FFF, IIQ, KDC, MEF, MOS, MRW, PEF, RAW, RWL, SRW, CS1, DC2, GPR, J6I, KC2, MDC, MFW, ORI, PTX, PXN, STI, BAY, CAP, EIP, K25, RWZ or X3F.")
         if recurse:
             cmd.append("-r")
         cmd += ["-e", extension]
@@ -476,7 +476,7 @@ class App:
             if name == "Rename RAW/JPG/CR2":
                 self._entry_row(form, 0, "Folder", self.other_directory, browse=True)
                 ttk.Label(form, text="File type").grid(row=1, column=0, sticky="w", padx=4)
-                ttk.Combobox(form, textvariable=self.other_extension, values=("nef", "jpg", "crw", "cr2", "cr3", "raf", "rw2", "orf", "nrw", "sr2", "srf", "arw"),
+                ttk.Combobox(form, textvariable=self.other_extension, values=("nef", "jpg", "crw", "cr2", "cr3", "raf", "rw2", "orf", "nrw", "sr2", "srf", "arw", "3fr", "dcr", "dcs", "drf", "erf", "fff", "iiq", "kdc", "mef", "mos", "mrw", "pef", "raw", "rwl", "srw", "cs1", "dc2", "gpr", "j6i", "kc2", "mdc", "mfw", "ori", "ptx", "pxn", "sti", "bay", "cap", "eip", "k25", "rwz", "x3f"),
                              state="readonly", width=10).grid(row=1, column=1, sticky="w")
                 self._check(form, 2, "Include subfolders (-r)", self.other_recurse)
                 self._buttons(form, 3, lambda: self.run_other(True),
