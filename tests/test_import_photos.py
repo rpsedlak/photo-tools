@@ -224,14 +224,14 @@ class ImportCr2ConversionTest(unittest.TestCase):
         external.mkdir()
         sentinel = external / "keep"
         sentinel.write_bytes(b"outside")
-        for ext in ("NEF", "CR2", "CR3", "CRW", "RAF", "RW2", "ORF"):
+        for ext in ("NEF", "CR2", "CR3", "CRW", "RAF", "RW2", "ORF", "NRW"):
             (day / ext).mkdir(parents=True)
             (day / ext / ".incoming").symlink_to(external, target_is_directory=True)
         (self.dcim / "new.nef").write_bytes(b"nef")
         self.run_import(expected=2)
         self.assertEqual(sentinel.read_bytes(), b"outside")
         self.assertEqual([p.name for p in external.iterdir()], ["keep"])
-        for ext in ("NEF", "CR2", "CR3", "CRW", "RAF", "RW2", "ORF"):
+        for ext in ("NEF", "CR2", "CR3", "CRW", "RAF", "RW2", "ORF", "NRW"):
             self.assertTrue((day / ext / ".incoming").is_symlink())
             self.assertFalse(self.archive(ext).exists())
 
@@ -414,6 +414,40 @@ class ImportCr2ConversionTest(unittest.TestCase):
         result = self.run_import("-n")
         self.assertIn("ORFs", result.stdout + result.stderr)
         self.assertFalse((self.destination / "20261017" / "ORF").exists())
+
+    def test_nrw_converts_to_dng_and_is_archived_like_cr2(self):
+        (self.dcim / "DSCN0004.NRW").write_bytes(b"nrw image")
+        self.run_import()
+        day = self.destination / "20261017"
+        self.assertEqual(list(self.contents("NRW").values()), [b"nrw image"])
+        self.assertFalse((day / "NRW").exists())
+        self.assertEqual(
+            sorted(p.read_bytes() for p in (day / "DNG").glob("*.dng")),
+            [b"cr2 image", b"nrw image"],
+        )
+        self.run_import("-F")
+        self.assertEqual(list(self.contents("NRW").values()), [b"nrw image"])
+        self.assertEqual(len(list((day / "DNG").glob("*.dng"))), 2)
+
+    def test_nrw_failed_conversion_remains_uncompressed_and_resumes(self):
+        (self.dcim / "DSCN0004.NRW").write_bytes(b"nrw image")
+        converter = Path(self.env["DNG_CONVERTER"])
+        working = converter.read_text()
+        converter.write_text("#!/bin/sh\nexit 1\n")
+        self.run_import(expected=2)
+        pending = self.destination / "20261017" / "NRW" / ".incoming"
+        self.assertEqual(len(list(pending.glob("*.NRW"))), 1)
+        self.assertFalse(self.archive("NRW").exists())
+        converter.write_text(working)
+        self.run_import()
+        self.assertEqual(list(self.contents("NRW").values()), [b"nrw image"])
+        self.assertFalse(pending.exists())
+
+    def test_nrw_dry_run_mentions_nrw(self):
+        (self.dcim / "DSCN0004.NRW").write_bytes(b"nrw image")
+        result = self.run_import("-n")
+        self.assertIn("NRWs", result.stdout + result.stderr)
+        self.assertFalse((self.destination / "20261017" / "NRW").exists())
 
     def test_crw_dry_run_mentions_crw(self):
         (self.dcim / "IMG_0003.CRW").write_bytes(b"crw image")

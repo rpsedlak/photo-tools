@@ -21,7 +21,7 @@
 #     -m       explicitly include the camera Make and Model (default: on)
 #     -v       verbose: show the settings and, for each file, the metadata
 #              it was named from and why it was skipped (default: off)
-#     -e EXT   rename files with this extension instead of NEF, e.g. -e jpg, -e crw, -e cr2, -e cr3, -e raf, -e rw2 or -e orf
+#     -e EXT   rename files with this extension instead of NEF, e.g. -e jpg, -e crw, -e cr2, -e cr3, -e raf, -e rw2, -e orf or -e nrw
 #              (matches upper and lower case; the extension's case is kept)
 #
 # Requires exiftool:  brew install exiftool   (macOS)
