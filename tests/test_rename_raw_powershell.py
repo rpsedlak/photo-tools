@@ -177,6 +177,39 @@ class PowerShellRawRenameTest(unittest.TestCase):
             self.assertTrue((directory / "2026101720184537.xmp").is_file())
             self.assertFalse(source.exists())
 
+    def test_orf_extension_renames_orf_and_sidecar(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            directory = root / "photos"
+            directory.mkdir()
+            source = directory / "IMG.ORF"
+            source.write_bytes(b"orf")
+            (directory / "IMG.xmp").write_text("sidecar")
+
+            executable_dir = root / "bin"
+            executable_dir.mkdir()
+            exiftool = executable_dir / "exiftool"
+            exiftool.write_text(
+                "#!/bin/sh\n"
+                "printf '%s\\t20261017201845\\t37\\n' \"$RENAME_TEST_SOURCE\"\n"
+            )
+            exiftool.chmod(0o755)
+            env = os.environ.copy()
+            env["PATH"] = str(executable_dir) + os.pathsep + env.get("PATH", "")
+            env["RENAME_TEST_SOURCE"] = str(source)
+
+            result = subprocess.run(
+                [PWSH, "-NoLogo", "-NoProfile", "-File",
+                 str(ROOT / "workflow/phototools_rename_raw.ps1"),
+                 "-Extension", "orf", str(directory)],
+                capture_output=True, text=True, env=env,
+            )
+
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertTrue((directory / "2026101720184537.ORF").is_file())
+            self.assertTrue((directory / "2026101720184537.xmp").is_file())
+            self.assertFalse(source.exists())
+
     def test_sidecar_destination_is_reserved(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
