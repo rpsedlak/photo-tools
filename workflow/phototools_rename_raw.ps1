@@ -29,7 +29,7 @@ Show what would be renamed, change nothing.
 Recurse into subdirectories.
 
 .PARAMETER Extension
-Rename files with this extension instead of NEF, e.g. -Extension jpg, crw, cr2, cr3 or raf
+Rename files with this extension instead of NEF, e.g. -Extension jpg, crw, cr2, cr3, raf, rw2, orf, nrw, sr2, srf or arw
 (matches upper and lower case; the extension's case is kept).
 
 .EXAMPLE
@@ -53,7 +53,7 @@ function Show-Usage {
     [Console]::Error.WriteLine('Usage: phototools_rename_raw.ps1 [-DryRun] [-Recurse] [-Extension EXT] DIRECTORY')
     [Console]::Error.WriteLine('  -DryRun      dry run (show changes only)')
     [Console]::Error.WriteLine('  -Recurse     recurse into subdirectories')
-    [Console]::Error.WriteLine('  -Extension   rename this file type instead of NEF (e.g. jpg, crw, cr2, cr3 or raf)')
+    [Console]::Error.WriteLine('  -Extension   rename this file type instead of NEF (e.g. jpg, crw, cr2, cr3, raf, rw2, orf, nrw, sr2, srf or arw)')
     exit 1
 }
 

@@ -116,32 +116,32 @@ class ImportCr2ConversionTest(unittest.TestCase):
             return {name: archive.read(name) for name in archive.namelist()}
 
     def test_cr2_and_generic_raw_archive_repeated_imports_and_dng_exclusion(self):
-        (self.dcim / "photo.ArW").write_bytes(b"sony one")
+        (self.dcim / "photo.MeF").write_bytes(b"sony one")
         (self.dcim / "image.dNg").write_bytes(b"original dng")
         day = self.destination / "20261017"
-        (day / "ARW").mkdir(parents=True)
-        (day / "ARW" / "keep.DnG").write_bytes(b"sony one")
-        (day / "ARW" / "link.ARW").symlink_to(self.dcim / "photo.ArW")
+        (day / "MEF").mkdir(parents=True)
+        (day / "MEF" / "keep.DnG").write_bytes(b"sony one")
+        (day / "MEF" / "link.MEF").symlink_to(self.dcim / "photo.MeF")
         self.run_import()
         self.assertEqual(list(self.contents("CR2").values()), [b"cr2 image"])
-        self.assertEqual(list(self.contents("ARW").values()), [b"sony one"])
-        self.assertEqual((day / "ARW" / "keep.DnG").read_bytes(), b"sony one")
-        self.assertTrue((day / "ARW" / "link.ARW").is_symlink())
+        self.assertEqual(list(self.contents("MEF").values()), [b"sony one"])
+        self.assertEqual((day / "MEF" / "keep.DnG").read_bytes(), b"sony one")
+        self.assertTrue((day / "MEF" / "link.MEF").is_symlink())
         self.assertEqual(
             (day / "DNG" / "2026101710184512-Canon-EOS-5D.dNg").read_bytes(), b"original dng")
         self.assertFalse((day / "DNG" / "image.dNg").exists())
         self.assertEqual(len(list((day / "DNG").glob("*.dng"))), 1)
         # -z restores previous ZIPs for duplicate checks, while leaving them intact.
-        (day / "ARW" / "link.ARW").unlink()
-        (self.dcim / "other.ARW").write_bytes(b"sony one")
-        (self.dcim / "new.arw").write_bytes(b"sony two")
+        (day / "MEF" / "link.MEF").unlink()
+        (self.dcim / "other.MEF").write_bytes(b"sony one")
+        (self.dcim / "new.mef").write_bytes(b"sony two")
         self.run_import("-z", "-F")
-        self.assertEqual(len(list((day / "ARW").glob("*.[aA][rR][wW]"))), 2)
-        self.assertEqual(len(self.contents("ARW")), 1)
+        self.assertEqual(len(list((day / "MEF").glob("*.[mM][eE][fF]"))), 2)
+        self.assertEqual(len(self.contents("MEF")), 1)
         self.run_import("-F")
-        self.assertEqual(set(self.contents("ARW").values()), {b"sony one", b"sony two"})
+        self.assertEqual(set(self.contents("MEF").values()), {b"sony one", b"sony two"})
         self.assertEqual(list(self.contents("CR2").values()), [b"cr2 image"])
-        self.assertEqual((day / "ARW" / "keep.DnG").read_bytes(), b"sony one")
+        self.assertEqual((day / "MEF" / "keep.DnG").read_bytes(), b"sony one")
 
     def test_recognized_extension_list_and_unknown_files(self):
         (self.dcim / "IMG_0001.CR2").unlink()
@@ -164,37 +164,37 @@ class ImportCr2ConversionTest(unittest.TestCase):
         self.run_import()
         self.assertFalse(self.archive("CR2").exists())
         self.env["PHOTO_COMPRESS_RAW"] = "1"
-        (self.dcim / "extra.ORF").write_bytes(b"orf")
+        (self.dcim / "extra.PEF").write_bytes(b"pef")
         self.run_import()
         self.assertTrue(self.archive("CR2").exists())
-        self.assertTrue(self.archive("ORF").exists())
+        self.assertTrue(self.archive("PEF").exists())
 
     def test_existing_archive_collision_is_merged_without_overwrite(self):
-        (self.dcim / "old.orf").write_bytes(b"archived")
+        (self.dcim / "old.pef").write_bytes(b"archived")
         (self.dcim / "photo.nef").write_bytes(b"nef")
         self.run_import()
         self.assertEqual(list(self.contents("NEF").values()), [b"nef"])
-        raw = self.archive("ORF").parent / "ORF"
+        raw = self.archive("PEF").parent / "PEF"
         raw.mkdir()
-        (raw / "old.orf").write_bytes(b"local")
-        (self.dcim / "new.orf").write_bytes(b"new")
+        (raw / "old.pef").write_bytes(b"local")
+        (self.dcim / "new.pef").write_bytes(b"new")
         self.run_import()
-        self.assertEqual(set(self.contents("ORF").values()), {b"archived", b"local", b"new"})
+        self.assertEqual(set(self.contents("PEF").values()), {b"archived", b"local", b"new"})
 
     def test_zip_failure_keeps_files_and_previous_archive(self):
-        (self.dcim / "old.orf").write_bytes(b"original")
+        (self.dcim / "old.pef").write_bytes(b"original")
         self.run_import()
-        archive = self.archive("ORF")
+        archive = self.archive("PEF")
         before = archive.read_bytes()
-        (self.dcim / "new.orf").write_bytes(b"new")
+        (self.dcim / "new.pef").write_bytes(b"new")
         fake_zip = Path(self.env["DNG_CONVERTER"]).parent / "zip"
         fake_zip.write_text("#!/bin/sh\nexit 1\n")
         fake_zip.chmod(0o755)
         self.run_import(expected=2)
         self.assertEqual(archive.read_bytes(), before)
-        raw = archive.parent / "ORF"
-        self.assertEqual((raw / "old.orf").read_bytes(), b"original")
-        self.assertEqual((raw / "new.orf").read_bytes(), b"new")
+        raw = archive.parent / "PEF"
+        self.assertEqual((raw / "old.pef").read_bytes(), b"original")
+        self.assertEqual((raw / "new.pef").read_bytes(), b"new")
 
     def test_archive_symlink_is_not_followed(self):
         archive = self.archive("CR2")
@@ -208,15 +208,15 @@ class ImportCr2ConversionTest(unittest.TestCase):
 
     def test_date_symlink_does_not_modify_external_directory(self):
         external = self.card.parent / "outside"
-        (external / "ORF").mkdir(parents=True)
-        original = external / "ORF" / "existing.orf"
+        (external / "PEF").mkdir(parents=True)
+        original = external / "PEF" / "existing.pef"
         original.write_bytes(b"outside")
         (self.destination / "20261017").symlink_to(external, target_is_directory=True)
-        (self.dcim / "new.orf").write_bytes(b"new")
+        (self.dcim / "new.pef").write_bytes(b"new")
         self.run_import(expected=2)
         self.assertEqual(original.read_bytes(), b"outside")
-        self.assertEqual(sorted(p.name for p in external.iterdir()), ["ORF"])
-        self.assertEqual(sorted(p.name for p in (external / "ORF").iterdir()), ["existing.orf"])
+        self.assertEqual(sorted(p.name for p in external.iterdir()), ["PEF"])
+        self.assertEqual(sorted(p.name for p in (external / "PEF").iterdir()), ["existing.pef"])
 
     def test_raw_incoming_symlinks_are_never_followed_without_archives(self):
         day = self.destination / "20261017"
@@ -224,14 +224,14 @@ class ImportCr2ConversionTest(unittest.TestCase):
         external.mkdir()
         sentinel = external / "keep"
         sentinel.write_bytes(b"outside")
-        for ext in ("NEF", "CR2", "CR3", "CRW", "RAF"):
+        for ext in ("NEF", "CR2", "CR3", "CRW", "RAF", "RW2", "ORF", "NRW", "SR2", "SRF", "ARW"):
             (day / ext).mkdir(parents=True)
             (day / ext / ".incoming").symlink_to(external, target_is_directory=True)
         (self.dcim / "new.nef").write_bytes(b"nef")
         self.run_import(expected=2)
         self.assertEqual(sentinel.read_bytes(), b"outside")
         self.assertEqual([p.name for p in external.iterdir()], ["keep"])
-        for ext in ("NEF", "CR2", "CR3", "CRW", "RAF"):
+        for ext in ("NEF", "CR2", "CR3", "CRW", "RAF", "RW2", "ORF", "NRW", "SR2", "SRF", "ARW"):
             self.assertTrue((day / ext / ".incoming").is_symlink())
             self.assertFalse(self.archive(ext).exists())
 
@@ -251,16 +251,16 @@ class ImportCr2ConversionTest(unittest.TestCase):
 
     def test_newline_and_stale_temp_files_are_not_deleted(self):
         day = self.destination / "20261017"
-        raw = day / "ORF"
+        raw = day / "PEF"
         raw.mkdir(parents=True)
-        (raw / "bad\nname.ORF").write_bytes(b"bad")
-        (day / ".ORF.tmp.zip").write_bytes(b"user data")
-        (self.dcim / "new.orf").write_bytes(b"new")
+        (raw / "bad\nname.PEF").write_bytes(b"bad")
+        (day / ".PEF.tmp.zip").write_bytes(b"user data")
+        (self.dcim / "new.pef").write_bytes(b"new")
         self.run_import(expected=2)
-        self.assertEqual((raw / "bad\nname.ORF").read_bytes(), b"bad")
-        self.assertEqual((raw / "new.orf").read_bytes(), b"new")
-        self.assertEqual((day / ".ORF.tmp.zip").read_bytes(), b"user data")
-        self.assertFalse(self.archive("ORF").exists())
+        self.assertEqual((raw / "bad\nname.PEF").read_bytes(), b"bad")
+        self.assertEqual((raw / "new.pef").read_bytes(), b"new")
+        self.assertEqual((day / ".PEF.tmp.zip").read_bytes(), b"user data")
+        self.assertFalse(self.archive("PEF").exists())
 
     def test_cr3_converts_to_dng_and_is_archived_like_cr2(self):
         (self.dcim / "IMG_0002.CR3").write_bytes(b"cr3 image")
@@ -346,6 +346,210 @@ class ImportCr2ConversionTest(unittest.TestCase):
         result = self.run_import("-n")
         self.assertIn("RAFs", result.stdout + result.stderr)
         self.assertFalse((self.destination / "20261017" / "RAF").exists())
+
+    def test_rw2_converts_to_dng_and_is_archived_like_cr2(self):
+        (self.dcim / "P1000004.RW2").write_bytes(b"rw2 image")
+        self.run_import()
+        day = self.destination / "20261017"
+        self.assertEqual(list(self.contents("RW2").values()), [b"rw2 image"])
+        self.assertFalse((day / "RW2").exists())
+        self.assertEqual(
+            sorted(p.read_bytes() for p in (day / "DNG").glob("*.dng")),
+            [b"cr2 image", b"rw2 image"],
+        )
+        self.run_import("-F")
+        self.assertEqual(list(self.contents("RW2").values()), [b"rw2 image"])
+        self.assertEqual(len(list((day / "DNG").glob("*.dng"))), 2)
+
+    def test_rw2_failed_conversion_remains_uncompressed_and_resumes(self):
+        (self.dcim / "P1000004.RW2").write_bytes(b"rw2 image")
+        converter = Path(self.env["DNG_CONVERTER"])
+        working = converter.read_text()
+        converter.write_text("#!/bin/sh\nexit 1\n")
+        self.run_import(expected=2)
+        pending = self.destination / "20261017" / "RW2" / ".incoming"
+        self.assertEqual(len(list(pending.glob("*.RW2"))), 1)
+        self.assertFalse(self.archive("RW2").exists())
+        converter.write_text(working)
+        self.run_import()
+        self.assertEqual(list(self.contents("RW2").values()), [b"rw2 image"])
+        self.assertFalse(pending.exists())
+
+    def test_rw2_dry_run_mentions_rw2(self):
+        (self.dcim / "P1000004.RW2").write_bytes(b"rw2 image")
+        result = self.run_import("-n")
+        self.assertIn("RW2s", result.stdout + result.stderr)
+        self.assertFalse((self.destination / "20261017" / "RW2").exists())
+
+    def test_orf_converts_to_dng_and_is_archived_like_cr2(self):
+        (self.dcim / "P2100004.ORF").write_bytes(b"orf image")
+        self.run_import()
+        day = self.destination / "20261017"
+        self.assertEqual(list(self.contents("ORF").values()), [b"orf image"])
+        self.assertFalse((day / "ORF").exists())
+        self.assertEqual(
+            sorted(p.read_bytes() for p in (day / "DNG").glob("*.dng")),
+            [b"cr2 image", b"orf image"],
+        )
+        self.run_import("-F")
+        self.assertEqual(list(self.contents("ORF").values()), [b"orf image"])
+        self.assertEqual(len(list((day / "DNG").glob("*.dng"))), 2)
+
+    def test_orf_failed_conversion_remains_uncompressed_and_resumes(self):
+        (self.dcim / "P2100004.ORF").write_bytes(b"orf image")
+        converter = Path(self.env["DNG_CONVERTER"])
+        working = converter.read_text()
+        converter.write_text("#!/bin/sh\nexit 1\n")
+        self.run_import(expected=2)
+        pending = self.destination / "20261017" / "ORF" / ".incoming"
+        self.assertEqual(len(list(pending.glob("*.ORF"))), 1)
+        self.assertFalse(self.archive("ORF").exists())
+        converter.write_text(working)
+        self.run_import()
+        self.assertEqual(list(self.contents("ORF").values()), [b"orf image"])
+        self.assertFalse(pending.exists())
+
+    def test_orf_dry_run_mentions_orf(self):
+        (self.dcim / "P2100004.ORF").write_bytes(b"orf image")
+        result = self.run_import("-n")
+        self.assertIn("ORFs", result.stdout + result.stderr)
+        self.assertFalse((self.destination / "20261017" / "ORF").exists())
+
+    def test_nrw_converts_to_dng_and_is_archived_like_cr2(self):
+        (self.dcim / "DSCN0004.NRW").write_bytes(b"nrw image")
+        self.run_import()
+        day = self.destination / "20261017"
+        self.assertEqual(list(self.contents("NRW").values()), [b"nrw image"])
+        self.assertFalse((day / "NRW").exists())
+        self.assertEqual(
+            sorted(p.read_bytes() for p in (day / "DNG").glob("*.dng")),
+            [b"cr2 image", b"nrw image"],
+        )
+        self.run_import("-F")
+        self.assertEqual(list(self.contents("NRW").values()), [b"nrw image"])
+        self.assertEqual(len(list((day / "DNG").glob("*.dng"))), 2)
+
+    def test_nrw_failed_conversion_remains_uncompressed_and_resumes(self):
+        (self.dcim / "DSCN0004.NRW").write_bytes(b"nrw image")
+        converter = Path(self.env["DNG_CONVERTER"])
+        working = converter.read_text()
+        converter.write_text("#!/bin/sh\nexit 1\n")
+        self.run_import(expected=2)
+        pending = self.destination / "20261017" / "NRW" / ".incoming"
+        self.assertEqual(len(list(pending.glob("*.NRW"))), 1)
+        self.assertFalse(self.archive("NRW").exists())
+        converter.write_text(working)
+        self.run_import()
+        self.assertEqual(list(self.contents("NRW").values()), [b"nrw image"])
+        self.assertFalse(pending.exists())
+
+    def test_nrw_dry_run_mentions_nrw(self):
+        (self.dcim / "DSCN0004.NRW").write_bytes(b"nrw image")
+        result = self.run_import("-n")
+        self.assertIn("NRWs", result.stdout + result.stderr)
+        self.assertFalse((self.destination / "20261017" / "NRW").exists())
+
+    def test_sr2_converts_to_dng_and_is_archived_like_cr2(self):
+        (self.dcim / "DSC00004.SR2").write_bytes(b"sr2 image")
+        self.run_import()
+        day = self.destination / "20261017"
+        self.assertEqual(list(self.contents("SR2").values()), [b"sr2 image"])
+        self.assertFalse((day / "SR2").exists())
+        self.assertEqual(
+            sorted(p.read_bytes() for p in (day / "DNG").glob("*.dng")),
+            [b"cr2 image", b"sr2 image"],
+        )
+        self.run_import("-F")
+        self.assertEqual(list(self.contents("SR2").values()), [b"sr2 image"])
+        self.assertEqual(len(list((day / "DNG").glob("*.dng"))), 2)
+
+    def test_sr2_failed_conversion_remains_uncompressed_and_resumes(self):
+        (self.dcim / "DSC00004.SR2").write_bytes(b"sr2 image")
+        converter = Path(self.env["DNG_CONVERTER"])
+        working = converter.read_text()
+        converter.write_text("#!/bin/sh\nexit 1\n")
+        self.run_import(expected=2)
+        pending = self.destination / "20261017" / "SR2" / ".incoming"
+        self.assertEqual(len(list(pending.glob("*.SR2"))), 1)
+        self.assertFalse(self.archive("SR2").exists())
+        converter.write_text(working)
+        self.run_import()
+        self.assertEqual(list(self.contents("SR2").values()), [b"sr2 image"])
+        self.assertFalse(pending.exists())
+
+    def test_sr2_dry_run_mentions_sr2(self):
+        (self.dcim / "DSC00004.SR2").write_bytes(b"sr2 image")
+        result = self.run_import("-n")
+        self.assertIn("SR2s", result.stdout + result.stderr)
+        self.assertFalse((self.destination / "20261017" / "SR2").exists())
+
+    def test_srf_converts_to_dng_and_is_archived_like_cr2(self):
+        (self.dcim / "DSC00004.SRF").write_bytes(b"srf image")
+        self.run_import()
+        day = self.destination / "20261017"
+        self.assertEqual(list(self.contents("SRF").values()), [b"srf image"])
+        self.assertFalse((day / "SRF").exists())
+        self.assertEqual(
+            sorted(p.read_bytes() for p in (day / "DNG").glob("*.dng")),
+            [b"cr2 image", b"srf image"],
+        )
+        self.run_import("-F")
+        self.assertEqual(list(self.contents("SRF").values()), [b"srf image"])
+        self.assertEqual(len(list((day / "DNG").glob("*.dng"))), 2)
+
+    def test_srf_failed_conversion_remains_uncompressed_and_resumes(self):
+        (self.dcim / "DSC00004.SRF").write_bytes(b"srf image")
+        converter = Path(self.env["DNG_CONVERTER"])
+        working = converter.read_text()
+        converter.write_text("#!/bin/sh\nexit 1\n")
+        self.run_import(expected=2)
+        pending = self.destination / "20261017" / "SRF" / ".incoming"
+        self.assertEqual(len(list(pending.glob("*.SRF"))), 1)
+        self.assertFalse(self.archive("SRF").exists())
+        converter.write_text(working)
+        self.run_import()
+        self.assertEqual(list(self.contents("SRF").values()), [b"srf image"])
+        self.assertFalse(pending.exists())
+
+    def test_srf_dry_run_mentions_srf(self):
+        (self.dcim / "DSC00004.SRF").write_bytes(b"srf image")
+        result = self.run_import("-n")
+        self.assertIn("SRFs", result.stdout + result.stderr)
+        self.assertFalse((self.destination / "20261017" / "SRF").exists())
+
+    def test_arw_converts_to_dng_and_is_archived_like_cr2(self):
+        (self.dcim / "DSC00004.ARW").write_bytes(b"arw image")
+        self.run_import()
+        day = self.destination / "20261017"
+        self.assertEqual(list(self.contents("ARW").values()), [b"arw image"])
+        self.assertFalse((day / "ARW").exists())
+        self.assertEqual(
+            sorted(p.read_bytes() for p in (day / "DNG").glob("*.dng")),
+            [b"arw image", b"cr2 image"],
+        )
+        self.run_import("-F")
+        self.assertEqual(list(self.contents("ARW").values()), [b"arw image"])
+        self.assertEqual(len(list((day / "DNG").glob("*.dng"))), 2)
+
+    def test_arw_failed_conversion_remains_uncompressed_and_resumes(self):
+        (self.dcim / "DSC00004.ARW").write_bytes(b"arw image")
+        converter = Path(self.env["DNG_CONVERTER"])
+        working = converter.read_text()
+        converter.write_text("#!/bin/sh\nexit 1\n")
+        self.run_import(expected=2)
+        pending = self.destination / "20261017" / "ARW" / ".incoming"
+        self.assertEqual(len(list(pending.glob("*.ARW"))), 1)
+        self.assertFalse(self.archive("ARW").exists())
+        converter.write_text(working)
+        self.run_import()
+        self.assertEqual(list(self.contents("ARW").values()), [b"arw image"])
+        self.assertFalse(pending.exists())
+
+    def test_arw_dry_run_mentions_arw(self):
+        (self.dcim / "DSC00004.ARW").write_bytes(b"arw image")
+        result = self.run_import("-n")
+        self.assertIn("ARWs", result.stdout + result.stderr)
+        self.assertFalse((self.destination / "20261017" / "ARW").exists())
 
     def test_crw_dry_run_mentions_crw(self):
         (self.dcim / "IMG_0003.CRW").write_bytes(b"crw image")

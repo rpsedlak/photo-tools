@@ -11,7 +11,7 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-FORMATS = ("nef", "crw", "cr2", "cr3", "raf")
+FORMATS = ("nef", "crw", "cr2", "cr3", "raf", "rw2", "orf", "nrw", "sr2", "srf", "arw")
 PWSH = shutil.which("pwsh")
 
 FAKE_AZ = """#!/usr/bin/env python3
@@ -123,7 +123,7 @@ class CloudRawFormatsTest(unittest.TestCase):
                     result = self.run_cloud(utility, language, ["-c", "alpha", "-n"],
                                             ["-Container", "alpha", "-DryRun"])
                     self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertIn("Total: 10 blob(s)", result.stdout)
+                    self.assertIn("Total: 22 blob(s)", result.stdout)
                     self.assertEqual(self.read_calls(), [])
                     result = self.run_cloud(utility, language, ["-c", "alpha", "-y"],
                                             ["-Container", "alpha", "-Yes"])
@@ -140,15 +140,15 @@ class CloudRawFormatsTest(unittest.TestCase):
                 for base in (source, retry / "photos"):
                     (base / "sub").mkdir(parents=True, exist_ok=True)
                     for folder in (base, base / "sub"):
-                        for name in ("raw.NEF", "raw.cRw", "raw.CR2", "raw.cr3", "raw.RaF", "archive.ZIP", "image.dng", "photo.jpg"):
+                        for name in ("raw.NEF", "raw.cRw", "raw.CR2", "raw.cr3", "raw.RaF", "raw.rW2", "raw.oRf", "raw.nRw", "raw.sR2", "raw.sRf", "raw.aRw", "archive.ZIP", "image.dng", "photo.jpg"):
                             (folder / name).write_text("data")
                 shell = ["-u", f"photos={source}"]
                 ps = ["-Upload", f"photos={source}"]
                 if retry_mode:
                     shell += ["-R", "-r", str(retry)]
                     ps += ["-RetryMode", "-RetryFolder", str(retry)]
-                for env_value, override, count in ((None, None, 4), (" jpg ", None, 14),
-                                                   ("jpg", "", 16), ("jpg", " cR2 , Cr3 ", 12)):
+                for env_value, override, count in ((None, None, 4), (" jpg ", None, 26),
+                                                   ("jpg", "", 28), ("jpg", " cR2 , Cr3 ", 24)):
                     with self.subTest(language=language, retry=retry_mode, env=env_value, override=override):
                         self.env.pop("PHOTO_UPLOAD_IGNORE_EXTENSIONS", None)
                         if env_value is not None:
@@ -166,7 +166,7 @@ class CloudRawFormatsTest(unittest.TestCase):
                 passes = [call for call in self.read_calls("copy.jsonl") if call[0] == "copy"]
                 self.assertEqual(len(passes), 2)
                 for call in passes:
-                    self.assertIn(r"(?i)\.(nef|crw|cr2|cr3|raf|zip)$", call[call.index("--exclude-regex") + 1])
+                    self.assertIn(r"(?i)\.(nef|crw|cr2|cr3|raf|rw2|orf|nrw|sr2|srf|arw|zip)$", call[call.index("--exclude-regex") + 1])
 
     def test_reports_include_every_raw_and_archive_format(self):
         names = [name for fmt in FORMATS for name in (f"event/photo.{fmt}", f"event/{fmt.upper()}.zip")]
@@ -175,7 +175,7 @@ class CloudRawFormatsTest(unittest.TestCase):
             with self.subTest(language=language):
                 result = self.run_cloud("report_azure", language, [], [])
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIn("Containers: 2 | Blobs: 10", result.stdout)
+                self.assertIn("Containers: 2 | Blobs: 22", result.stdout)
                 report = self.root / f"report-{language}.xlsx"
                 result = self.run_cloud("report_azure", language, ["-d", str(report)],
                                         ["-Detail", str(report)])

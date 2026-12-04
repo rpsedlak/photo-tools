@@ -290,6 +290,132 @@ class PowerShellPruneNefTest(unittest.TestCase):
             "storage blob delete alpha old/x.raf.zip",
         ]))
 
+    def test_rw2_is_pruned_like_nef(self):
+        blobs = {
+            "alpha": [
+                blob("20261020/RW2.zip", 5000), blob("old/x.rw2.zip"),
+                blob("20261020/RW2/a.RW2"), blob("20261020/DNG/a.dng"),
+                blob("20261020/RW2/lonely.rw2"), blob("20261020/RW2/c.RW2"),
+                blob("20261020/DNG/c.dng", 0), blob("other/RW2/wrong.RW2"),
+                blob("other/CR2/wrong.dng"),
+            ],
+            "beta": [],
+        }
+        (self.root / "blobs.json").write_text(json.dumps(blobs))
+        result = self.run_script("-Yes", "-Delete")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("RAW files kept (no matching non-empty DNG): 3", result.stdout)
+        self.assertEqual(self.calls(), sorted([
+            "storage blob delete alpha 20261020/RW2.zip",
+            "storage blob delete alpha 20261020/RW2/a.RW2",
+            "storage blob delete alpha old/x.rw2.zip",
+        ]))
+
+    def test_orf_is_pruned_like_nef(self):
+        blobs = {
+            "alpha": [
+                blob("20261020/ORF.zip", 5000), blob("old/x.orf.zip"),
+                blob("20261020/ORF/a.ORF"), blob("20261020/DNG/a.dng"),
+                blob("20261020/ORF/lonely.orf"), blob("20261020/ORF/c.ORF"),
+                blob("20261020/DNG/c.dng", 0), blob("other/ORF/wrong.ORF"),
+                blob("other/CR2/wrong.dng"),
+            ],
+            "beta": [],
+        }
+        (self.root / "blobs.json").write_text(json.dumps(blobs))
+        result = self.run_script("-Yes", "-Delete")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("RAW files kept (no matching non-empty DNG): 3", result.stdout)
+        self.assertEqual(self.calls(), sorted([
+            "storage blob delete alpha 20261020/ORF.zip",
+            "storage blob delete alpha 20261020/ORF/a.ORF",
+            "storage blob delete alpha old/x.orf.zip",
+        ]))
+
+    def test_nrw_is_pruned_like_nef(self):
+        blobs = {
+            "alpha": [
+                blob("20261020/NRW.zip", 5000), blob("old/x.nrw.zip"),
+                blob("20261020/NRW/a.NRW"), blob("20261020/DNG/a.dng"),
+                blob("20261020/NRW/lonely.nrw"), blob("20261020/NRW/c.NRW"),
+                blob("20261020/DNG/c.dng", 0), blob("other/NRW/wrong.NRW"),
+                blob("other/CR2/wrong.dng"),
+            ],
+            "beta": [],
+        }
+        (self.root / "blobs.json").write_text(json.dumps(blobs))
+        result = self.run_script("-Yes", "-Delete")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("RAW files kept (no matching non-empty DNG): 3", result.stdout)
+        self.assertEqual(self.calls(), sorted([
+            "storage blob delete alpha 20261020/NRW.zip",
+            "storage blob delete alpha 20261020/NRW/a.NRW",
+            "storage blob delete alpha old/x.nrw.zip",
+        ]))
+
+    def test_sr2_is_pruned_like_nef(self):
+        blobs = {
+            "alpha": [
+                blob("20261020/SR2.zip", 5000), blob("old/x.sr2.zip"),
+                blob("20261020/SR2/a.SR2"), blob("20261020/DNG/a.dng"),
+                blob("20261020/SR2/lonely.sr2"), blob("20261020/SR2/c.SR2"),
+                blob("20261020/DNG/c.dng", 0), blob("other/SR2/wrong.SR2"),
+                blob("other/CR2/wrong.dng"),
+            ],
+            "beta": [],
+        }
+        (self.root / "blobs.json").write_text(json.dumps(blobs))
+        result = self.run_script("-Yes", "-Delete")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("RAW files kept (no matching non-empty DNG): 3", result.stdout)
+        self.assertEqual(self.calls(), sorted([
+            "storage blob delete alpha 20261020/SR2.zip",
+            "storage blob delete alpha 20261020/SR2/a.SR2",
+            "storage blob delete alpha old/x.sr2.zip",
+        ]))
+
+    def test_srf_is_pruned_like_nef(self):
+        blobs = {
+            "alpha": [
+                blob("20261020/SRF.zip", 5000), blob("old/x.srf.zip"),
+                blob("20261020/SRF/a.SRF"), blob("20261020/DNG/a.dng"),
+                blob("20261020/SRF/lonely.srf"), blob("20261020/SRF/c.SRF"),
+                blob("20261020/DNG/c.dng", 0), blob("other/SRF/wrong.SRF"),
+                blob("other/CR2/wrong.dng"),
+            ],
+            "beta": [],
+        }
+        (self.root / "blobs.json").write_text(json.dumps(blobs))
+        result = self.run_script("-Yes", "-Delete")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("RAW files kept (no matching non-empty DNG): 3", result.stdout)
+        self.assertEqual(self.calls(), sorted([
+            "storage blob delete alpha 20261020/SRF.zip",
+            "storage blob delete alpha 20261020/SRF/a.SRF",
+            "storage blob delete alpha old/x.srf.zip",
+        ]))
+
+    def test_arw_is_pruned_like_nef(self):
+        blobs = {
+            "alpha": [
+                blob("20261020/ARW.zip", 5000), blob("old/x.arw.zip"),
+                blob("20261020/ARW/a.ARW"), blob("20261020/DNG/a.dng"),
+                blob("20261020/ARW/lonely.arw"), blob("20261020/ARW/c.ARW"),
+                blob("20261020/DNG/c.dng", 0), blob("other/ARW/wrong.ARW"),
+                blob("other/CR2/wrong.dng"),
+            ],
+            "beta": [],
+        }
+        (self.root / "blobs.json").write_text(json.dumps(blobs))
+        result = self.run_script("-Yes", "-Delete")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("RAW files kept (no matching non-empty DNG): 3", result.stdout)
+        self.assertEqual(self.calls(), sorted([
+            "storage blob delete alpha 20261020/ARW.zip",
+            "storage blob delete alpha 20261020/ARW/a.ARW",
+            "storage blob delete alpha old/x.arw.zip",
+        ]))
+
     def test_prefix_excluding_dng_keeps_nefs_in_both_modes(self):
         for mode in ((), ("-Delete",)):
             with self.subTest(mode=mode):
