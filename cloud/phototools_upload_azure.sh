@@ -10,7 +10,7 @@
 #            keys) and hands it to azcopy. With -A oauth, azcopy signs in
 #            itself instead and renews its own tokens (best for very long runs).
 #   UPLOAD   Files under each folder are uploaded to its container, keeping the
-#            folder structure. NEF, CRW, CR2, CR3, RAF, RW2, ORF, NRW and ZIP files are skipped by default:
+#            folder structure. NEF, CRW, CR2, CR3, RAF, RW2, ORF, NRW, SR2 and ZIP files are skipped by default:
 #                DIR/20261017/DNG/a.dng -> <container>/<prefix>/<DIR name>/20261017/DNG/a.dng
 #            The name of DIR itself is kept as a folder in the container
 #            (-N turns that off).
@@ -44,7 +44,7 @@
 #                 DIR/.upload-retry for each DIR)
 #   -R            retry mode: upload only what is in the retry folders
 #   -e EXTENSIONS comma-separated filename extensions to ignore (default:
-#                 $PHOTO_UPLOAD_IGNORE_EXTENSIONS, else nef,crw,cr2,cr3,raf,rw2,orf,nrw,zip); -e '' ignores none
+#                 $PHOTO_UPLOAD_IGNORE_EXTENSIONS, else nef,crw,cr2,cr3,raf,rw2,orf,nrw,sr2,zip); -e '' ignores none
 #   -I user|sp    which Azure identity signs in and uploads (default: $PHOTO_AZ_AUTH,
 #                 else user):
 #                   user  you: reuses your existing 'az login' sign-in. Simplest;
@@ -99,7 +99,7 @@
 #   PHOTO_AZ_CREATE_CONTAINERS  ask, yes or no (same as -c)
 #   PHOTO_UPLOAD_RETRY      retry folder root (same as -r)
 #   PHOTO_UPLOAD_IGNORE_EXTENSIONS  comma-separated extensions to ignore
-#                           (default: nef,crw,cr2,cr3,raf,rw2,orf,nrw,zip; empty disables ignoring)
+#                           (default: nef,crw,cr2,cr3,raf,rw2,orf,nrw,sr2,zip; empty disables ignoring)
 #   PHOTO_UPLOAD_LOGS       where run reports and azcopy logs go
 #                           (default: ~/.photo-tools/upload-runs)
 #   PHOTO_UPLOAD_VERBOSE    1 = verbose (same as -v)
@@ -125,7 +125,7 @@ KEYCHAIN_SERVICE="${PHOTO_AZ_KEYCHAIN_SERVICE:-photo-tools-azure}"
 TRANSFER="${PHOTO_AZ_TRANSFER:-sas}"
 CREATE="${PHOTO_AZ_CREATE_CONTAINERS:-ask}"
 RETRY_ROOT="${PHOTO_UPLOAD_RETRY:-}"
-IGNORE_EXTENSIONS="${PHOTO_UPLOAD_IGNORE_EXTENSIONS-nef,crw,cr2,cr3,raf,rw2,orf,nrw,zip}"
+IGNORE_EXTENSIONS="${PHOTO_UPLOAD_IGNORE_EXTENSIONS-nef,crw,cr2,cr3,raf,rw2,orf,nrw,sr2,zip}"
 RUNS_ROOT="${PHOTO_UPLOAD_LOGS:-$HOME/.photo-tools/upload-runs}"
 case "${PHOTO_UPLOAD_VERBOSE:-0}" in 1|[Yy]*|[Tt]rue) VERBOSE=1 ;; *) VERBOSE=0 ;; esac
 
