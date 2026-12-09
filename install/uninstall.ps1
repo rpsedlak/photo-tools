@@ -68,6 +68,9 @@ foreach ($name in 'import_photos', 'rename_raw', 'rename_nef', 'rename_dng', 'up
                   'archive_container', 'unarchive_container', 'prereqs', 'update') {
     $scriptsToRemove.Add("phototools_$name.ps1")
 }
+foreach ($name in 'phototools_gui.py', 'phototools_gui.bat') {
+    $scriptsToRemove.Add($name)
+}
 
 # Scripts the repository provides: <repo>\<tool-dir>\<script>.ps1
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))

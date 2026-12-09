@@ -28,6 +28,8 @@ class PowerShellUninstallTest(unittest.TestCase):
                      "phototools_rename_nef.ps1",
                      "phototools_new_tool.ps1"):
             (self.destination / name).write_text("")
+        for name in ("phototools_gui.py", "phototools_gui.bat"):
+            (self.destination / name).write_text("")
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -51,7 +53,7 @@ class PowerShellUninstallTest(unittest.TestCase):
         result = self.run_script()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual([p.name for p in self.destination.iterdir()], ["mine.ps1"])
-        self.assertIn("Removed 6 script(s)", result.stdout)
+        self.assertIn("Removed 8 script(s)", result.stdout)
 
     def test_empty_folder_is_deleted(self):
         result = self.run_script()

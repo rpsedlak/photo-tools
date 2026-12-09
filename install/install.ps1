@@ -112,6 +112,24 @@ foreach ($f in $scripts) {
     }
 }
 
+$guiFiles = @('phototools_gui.py', 'phototools_gui.bat')
+$guiDir = Join-Path $repo 'gui'
+foreach ($name in $guiFiles) {
+    $source = Join-Path $guiDir $name
+    if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { continue }
+    $target = Join-Path $Destination $name
+    if ($DryRun) {
+        Write-Host "WOULD copy gui\$name -> $target"
+    } else {
+        try {
+            Copy-Item -LiteralPath $source -Destination $target -Force -ErrorAction Stop
+            Write-Host "Installed  gui\$name -> $target"
+        } catch {
+            Stop-Install "could not install $name"
+        }
+    }
+}
+
 Write-Host ''
 if ($DryRun) {
     Write-Host 'Dry run complete - nothing was changed.'

@@ -34,6 +34,7 @@ Every tool also has a PowerShell version for Windows 11; see [Windows 11 (PowerS
     - [Access requirements](#access-requirements-rbac)
     - [Service principal setup](#service-principal-setup)
 - [Graphical interface (macOS)](#graphical-interface-macos)
+- [Graphical interface (Windows 11)](#graphical-interface-windows-11)
 - [Installation (macOS)](#installation-macos)
   - [Prerequisites](#prerequisites)
   - [Install to `/usr/local/bin`](#install-to-usrlocalbin)
@@ -101,7 +102,7 @@ The following changes are proposed for `release-2-0` and are not yet part of a p
 |Platform|Tested Version|Testing Notes|
 |---|---|---|
 |Mac OS X|Golden Gate 27.2.1|Command-line version running ZSH, plus a [graphical front end](#graphical-interface-macos) for the workflow|
-|Microsoft Windows|Microsoft Windows 11 Pro|PowerShell version 7. Every tool has a PowerShell version.|
+|Microsoft Windows|Microsoft Windows 11 Pro|PowerShell version 7. Every tool has a PowerShell version and a [graphical front end](#graphical-interface-windows-11).|
 
 ## Supported Cameras
 
@@ -169,9 +170,10 @@ photo-tools/
 │   ├── install.ps1           # Windows installer
 │   └── uninstall.ps1         # Windows uninstaller
 ├── stream-deck/              # .command launchers for Stream Deck
-├── gui/                      # Mac graphical interface for the workflow
+├── gui/                      # Mac and Windows graphical interfaces for the workflow
 │   ├── phototools_gui.py     # the window (Python 3 + tkinter)
-│   └── phototools_gui.command # double-click launcher
+│   ├── phototools_gui.command # macOS double-click launcher
+│   └── phototools_gui.bat    # Windows launcher
 ├── workflow/                 # post-shoot workflow: SD card import and file organization
 │   ├── phototools_import_photos.sh      # PRIMARY: import an SD card after a shoot (copy, rename, DNG)
 │   ├── phototools_import_photos.ps1      # Windows version
@@ -310,8 +312,8 @@ phototools_upload_azure.ps1 -Account ACCOUNT -Upload my-event="$env:PHOTO_IMPORT
 phototools_upload_azure.ps1 -Account ACCOUNT -Upload my-event="$env:PHOTO_IMPORT_DEST\20261017" -RetryMode
 ```
 
-On a Mac you can also follow these steps in a window instead of Terminal; see
-[Graphical interface (macOS)](#graphical-interface-macos).
+On a Mac or Windows 11 you can also follow these steps in a graphical interface:
+see [macOS](#graphical-interface-macos) or [Windows 11](#graphical-interface-windows-11).
 
 See the individual tool sections below for all options, naming behavior,
 prerequisites, and Azure authentication details.
@@ -946,6 +948,22 @@ Notes:
   Python file directly requires choosing a Python with a compatible tkinter;
   Apple's older Python/Tk can otherwise display a blank window.
 
+## Graphical interface (Windows 11)
+
+`gui\phototools_gui.py` provides the same tabbed workflow as the macOS GUI and runs the Windows PowerShell versions of the tools. It has tabs for importing photos, renaming DNGs, processing the event, uploading, and other photo/Azure utilities.
+
+Run the launcher from the repository, or install the GUI with the tools:
+
+```powershell
+gui\phototools_gui.bat
+install\install.ps1
+phototools_gui.bat                 # after installation, in a new terminal
+```
+
+The GUI needs Python 3 with tkinter. The standard installer from [python.org](https://www.python.org/downloads/windows/) includes tkinter; install Python and make sure the Python launcher (`py`) is available. The GUI uses only Python's standard library. The PowerShell execution policy and downloaded-file guidance in [Install (Windows)](#install-windows) also apply to the tool scripts.
+
+The tabs and safety features match the macOS GUI: **Preview (dry run)** where supported, **Stop**, **Verbose**, and confirmation before prune, archive, and unarchive operations. It remembers its settings in `%USERPROFILE%\.phototools_gui.json`. Sign in with `az login` in PowerShell before uploading; use **Create missing container** to control unattended creation.
+
 ## Installation (macOS)
 
 ### Prerequisites
@@ -1086,6 +1104,7 @@ The installer:
 - runs `tools\phototools_prereqs.ps1` to install any missing prerequisites, and stops if one can't be installed;
 - copies every tool script, including `phototools_prereqs.ps1` and `phototools_update.ps1`, into `%LOCALAPPDATA%\photo-tools\bin`, creating it if needed (no administrator rights needed);
 - adds that folder to your **user** `PATH`, so the tools run by name from any new PowerShell window (`-NoPath` skips this).
+- installs `phototools_gui.py` and `phototools_gui.bat` alongside the tools for launching the graphical interface.
 
 Use `-Destination DIR` to install somewhere else. Install all scripts to the same folder, since `phototools_import_photos.ps1` needs `phototools_rename_raw.ps1` next to it. Re-run the installer after pulling updates; installed copies are replaced.
 
@@ -1098,7 +1117,7 @@ install\uninstall.ps1 -DryRun   # preview what would be removed
 install\uninstall.ps1           # remove the installed scripts
 ```
 
-`install\uninstall.ps1` removes every photo-tools script from `%LOCALAPPDATA%\photo-tools\bin` (use `-Destination DIR` if you installed somewhere else; `-VerboseLog` shows each decision). Other files in that folder are left alone. When the folder is left empty it is deleted and removed from your user `PATH` (`-KeepPath` leaves the `PATH` alone). Prerequisites are not removed.
+`install\uninstall.ps1` removes every photo-tools script and the GUI files from `%LOCALAPPDATA%\photo-tools\bin` (use `-Destination DIR` if you installed somewhere else; `-VerboseLog` shows each decision). Other files in that folder are left alone. When the folder is left empty it is deleted and removed from your user `PATH` (`-KeepPath` leaves the `PATH` alone). Prerequisites are not removed.
 
 ### Settings (Windows)
 

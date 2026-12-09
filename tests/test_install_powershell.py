@@ -15,9 +15,11 @@ class PowerShellInstallationTest(unittest.TestCase):
     def test_installs_prefixed_scripts(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "repo"
-            for directory in ("install", "tools", "cloud", "workflow"):
+            for directory in ("install", "tools", "cloud", "workflow", "gui"):
                 (root / directory).mkdir(parents=True)
             shutil.copy2(ROOT / "install/install.ps1", root / "install/install.ps1")
+            for name in ("phototools_gui.py", "phototools_gui.bat"):
+                shutil.copy2(ROOT / "gui" / name, root / "gui" / name)
             for relative in (
                 "cloud/phototools_upload_azure.ps1",
                 "cloud/phototools_prune_raw.ps1",
@@ -41,6 +43,8 @@ class PowerShellInstallationTest(unittest.TestCase):
                  "phototools_prune_raw.ps1",
                  "phototools_prereqs.ps1"},
             )
+            self.assertTrue((destination / "phototools_gui.py").is_file())
+            self.assertTrue((destination / "phototools_gui.bat").is_file())
 
 
 if __name__ == "__main__":
