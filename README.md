@@ -76,6 +76,7 @@ The following changes are proposed for `release-2-0` and are not yet part of a p
 - Expanded automatic raw import, conversion, archiving, Azure pruning, and upload exclusions to 3FR, DCR, DCS, DRF, ERF, FFF, IIQ, KDC, MEF, MOS, MRW, PEF, RAW, RWL, and SRW.
 - Added archive-only import support for CS1, DC2, GPR, J6I, KC2, MDC, MFW, ORI, PTX, PXN, and STI, alongside the previously recognized archive-only formats.
 - Expanded the GUI raw-renaming choices and added format-specific tests and documentation.
+- Added a Windows 11 graphical interface for workflow and Azure tools, including a launcher, installation support, and setup and usage documentation ([PR #83](https://github.com/rpsedlak/photo-tools/pull/83)).
 
 ### [1.2](https://github.com/rpsedlak/photo-tools/releases/tag/release_1_2) — 2026-12-04
 
