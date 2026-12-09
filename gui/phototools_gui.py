@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""phototools_gui.py — a Mac graphical front end for the photo-tools workflow.
+"""phototools_gui.py — a graphical front end for the photo-tools workflow.
 
 The window follows the procedure in README.md, one tab per step:
 
-  1. Import        phototools_import_photos.sh  (copy, rename, convert to DNG)
-  2. Rename DNGs   phototools_rename_dng.sh     (once per date's DNG folder)
+  1. Import        phototools_import_photos     (copy, rename, convert to DNG)
+  2. Rename DNGs   phototools_rename_dng       (once per date's DNG folder)
   3. Process       open the event in Lightroom or a similar application
-  4. Upload        phototools_upload_azure.sh   (with a retry mode for failures)
+  4. Upload        phototools_upload_azure      (with a retry mode for failures)
   Other            photo and Azure utilities
 
 Supported operations have a Preview button (the script's dry run, -n).
@@ -65,6 +65,8 @@ def tool_env(base=None):
 
 def find_script(name, env=None):
     """Find a tool script next to this file, in the repository, or on PATH."""
+    if sys.platform == "win32":
+        name = name[:-3] + ".ps1" if name.endswith(".sh") else name
     candidates = [SCRIPT_DIR / name]
     candidates += [SCRIPT_DIR.parent / sub / name for sub in REPO_SUBDIRS]
     for candidate in candidates:
@@ -74,7 +76,16 @@ def find_script(name, env=None):
     if found:
         return found
     raise FileNotFoundError(
-        f"{name} not found. Run install/install.sh, or start the GUI from the repository.")
+        f"{name} not found. Install photo-tools, or start the GUI from the repository.")
+
+
+def _script_command(name, script):
+    """Return the shell and script arguments for the current platform."""
+    if sys.platform == "win32":
+        script = script or find_script(name)
+        powershell = shutil.which("pwsh") or shutil.which("powershell.exe") or "powershell.exe"
+        return [powershell, "-NoProfile", "-File", script]
+    return ["bash", script or find_script(name)]
 
 
 def _require(value, what):
@@ -87,8 +98,28 @@ def _require(value, what):
 def build_import_command(dest, event, *, owner="", photographer=None, source="", date="", dry_run=False,
                          eject=False, skip_dng=False, no_zip=False, verify=False,
                          force=False, verbose=False, script=None):
-    cmd = ["bash", script or find_script("phototools_import_photos.sh"),
-           "-e", _require(event, "Event name"), "-d", _require(dest, "Destination")]
+    cmd = _script_command("phototools_import_photos.sh", script)
+    if sys.platform == "win32":
+        cmd += ["-EventName", _require(event, "Event name"),
+                "-Destination", _require(dest, "Destination")]
+        if owner.strip():
+            cmd += ["-CopyrightOwner", owner.strip()]
+        if photographer is not None:
+            cmd += ["-Photographer", photographer.strip()]
+        if source.strip():
+            cmd += ["-Source", source.strip()]
+        if date.strip():
+            if not DATE_RE.match(date.strip()):
+                raise ValueError("Date folder must look like YYYYMMDD.")
+            cmd += ["-Date", date.strip()]
+        for flag, enabled in (("-VerifyBytes", verify), ("-SkipDng", skip_dng),
+                              ("-NoCompress", no_zip), ("-Force", force),
+                              ("-Eject", eject and not dry_run), ("-DryRun", dry_run),
+                              ("-Verbose", verbose)):
+            if enabled:
+                cmd.append(flag)
+        return cmd
+    cmd += ["-e", _require(event, "Event name"), "-d", _require(dest, "Destination")]
     if owner.strip():
         cmd += ["-c", owner.strip()]
     if photographer is not None:
@@ -107,8 +138,16 @@ def build_import_command(dest, event, *, owner="", photographer=None, source="",
 
 
 def build_rename_dng_command(event, directory, *, dry_run=False, verbose=False, script=None):
-    cmd = ["bash", script or find_script("phototools_rename_dng.sh"),
-           "-e", _require(event, "Event name")]
+    cmd = _script_command("phototools_rename_dng.sh", script)
+    if sys.platform == "win32":
+        cmd += ["-EventName", _require(event, "Event name")]
+        if dry_run:
+            cmd.append("-DryRun")
+        if verbose:
+            cmd.append("-VerboseLog")
+        cmd += ["-Directory", _require(directory, "DNG folder")]
+        return cmd
+    cmd += ["-e", _require(event, "Event name")]
     if dry_run:
         cmd.append("-n")
     if verbose:
@@ -127,9 +166,25 @@ def build_upload_command(account, container, directory, *, prefix="", tier="", c
         raise ValueError(f"Tier must be one of: {', '.join(t for t in TIERS if t)}.")
     if create not in CREATE_CHOICES:
         raise ValueError("Create missing container must be yes or no.")
-    cmd = ["bash", script or find_script("phototools_upload_azure.sh"),
-           "-a", _require(account, "Storage account"),
-           "-u", f"{container}={_require(directory, 'Folder to upload')}"]
+    cmd = _script_command("phototools_upload_azure.sh", script)
+    if sys.platform == "win32":
+        cmd += ["-Account", _require(account, "Storage account"),
+                "-Upload", f"{container}={_require(directory, 'Folder to upload')}"]
+        if prefix.strip():
+            cmd += ["-Prefix", prefix.strip()]
+        if tier:
+            cmd += ["-Tier", tier]
+        if retry:
+            cmd.append("-RetryMode")
+        else:
+            cmd += ["-CreateContainers", create]
+        for flag, enabled in (("-Overwrite", overwrite), ("-DryRun", dry_run),
+                              ("-VerboseLog", verbose)):
+            if enabled:
+                cmd.append(flag)
+        return cmd
+    cmd += ["-a", _require(account, "Storage account"),
+            "-u", f"{container}={_require(directory, 'Folder to upload')}"]
     if prefix.strip():
         cmd += ["-p", prefix.strip()]
     if tier:
@@ -159,10 +214,67 @@ def build_other_command(tool, *, account="", container="", prefix="", directory=
         raise ValueError("Select an available utility.")
     if dry_run and tool == "Azure report":
         raise ValueError(f"{tool} does not support preview.")
-    cmd = ["bash", script or find_script(scripts[tool])]
+    if tool == "Rename RAW/JPG/CR2" and extension not in (
+            "nef", "jpg", "crw", "cr2", "cr3", "raf", "rw2", "orf", "nrw", "sr2", "srf",
+            "arw", "3fr", "dcr", "dcs", "drf", "erf", "fff", "iiq", "kdc", "mef", "mos",
+            "mrw", "pef", "raw", "rwl", "srw", "cs1", "dc2", "gpr", "j6i", "kc2", "mdc",
+            "mfw", "ori", "ptx", "pxn", "sti", "bay", "cap", "eip", "k25", "rwz", "x3f"):
+        raise ValueError("File type must be NEF, JPG, CRW, CR2, CR3, RAF, RW2, ORF, NRW, SR2, "
+                         "SRF, ARW, 3FR, DCR, DCS, DRF, ERF, FFF, IIQ, KDC, MEF, MOS, MRW, "
+                         "PEF, RAW, RWL, SRW, CS1, DC2, GPR, J6I, KC2, MDC, MFW, ORI, PTX, "
+                         "PXN, STI, BAY, CAP, EIP, K25, RWZ or X3F.")
+    cmd = _script_command(scripts[tool], script)
+    if sys.platform == "win32":
+        if tool == "Rename RAW/JPG/CR2":
+            if recurse:
+                cmd.append("-Recurse")
+            cmd += ["-Extension", extension]
+            if dry_run:
+                cmd.append("-DryRun")
+            cmd.append(_require(directory, "Folder to rename"))
+            return cmd
+        cmd += ["-Account", _require(account, "Storage account")]
+        if tool == "Azure report":
+            if report_file.strip():
+                cmd += ["-Detail", report_file.strip()]
+        elif tool == "Prune RAWs":
+            if container.strip():
+                cmd += ["-Container", container.strip()]
+            if prefix.strip():
+                cmd += ["-Prefix", prefix.strip()]
+            if delete:
+                cmd.append("-Delete")
+            if dry_run:
+                cmd.append("-DryRun")
+            else:
+                cmd.append("-Yes")
+            if list_blobs:
+                cmd.append("-List")
+        elif tool == "Archive container":
+            cmd += ["-Container", _require(container, "Container")]
+            if dry_run:
+                cmd.append("-DryRun")
+            else:
+                cmd.append("-Yes")
+            if list_blobs:
+                cmd.append("-List")
+        elif tool == "Unarchive container":
+            cmd += ["-Container", _require(container, "Container")]
+            if prefix.strip():
+                cmd += ["-Path", prefix.strip()]
+            if tier not in ("Hot", "Cool", "Cold"):
+                raise ValueError("Unarchive tier must be Hot, Cool or Cold.")
+            cmd += ["-Tier", tier]
+            if dry_run:
+                cmd.append("-DryRun")
+            else:
+                cmd.append("-Yes")
+            if list_blobs:
+                cmd.append("-List")
+        if verbose:
+            cmd.append("-VerboseLog")
+        return cmd
     if tool == "Rename RAW/JPG/CR2":
-        if extension not in ("nef", "jpg", "crw", "cr2", "cr3", "raf", "rw2", "orf", "nrw", "sr2", "srf", "arw", "3fr", "dcr", "dcs", "drf", "erf", "fff", "iiq", "kdc", "mef", "mos", "mrw", "pef", "raw", "rwl", "srw", "cs1", "dc2", "gpr", "j6i", "kc2", "mdc", "mfw", "ori", "ptx", "pxn", "sti", "bay", "cap", "eip", "k25", "rwz", "x3f"):
-            raise ValueError("File type must be NEF, JPG, CRW, CR2, CR3, RAF, RW2, ORF, NRW, SR2, SRF, ARW, 3FR, DCR, DCS, DRF, ERF, FFF, IIQ, KDC, MEF, MOS, MRW, PEF, RAW, RWL, SRW, CS1, DC2, GPR, J6I, KC2, MDC, MFW, ORI, PTX, PXN, STI, BAY, CAP, EIP, K25, RWZ or X3F.")
         if recurse:
             cmd.append("-r")
         cmd += ["-e", extension]
@@ -261,10 +373,15 @@ class Runner:
                 if self._stopped:
                     break
                 try:
+                    options = {}
+                    if os.name == "nt":
+                        options["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+                    else:
+                        options["start_new_session"] = True
                     proc = self._proc = subprocess.Popen(
                         cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                         stderr=subprocess.STDOUT, text=True, errors="replace",
-                        env=self.env, start_new_session=True)
+                        env=self.env, **options)
                 except OSError as exc:
                     emit(f"Error: cannot run {cmd[0]}: {exc}")
                     return 127
@@ -289,17 +406,23 @@ class Runner:
             self._stopped = True
             proc = self._proc
         if proc is not None and proc.poll() is None:
-            try:
-                os.killpg(proc.pid, signal.SIGTERM)
-            except (ProcessLookupError, PermissionError):
-                pass
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, check=False)
+            else:
+                try:
+                    os.killpg(proc.pid, signal.SIGTERM)
+                except (ProcessLookupError, PermissionError):
+                    pass
 
 
 # ---------- the window --------------------------------------------------------
 
 def open_in_file_manager(path):
-    opener = "open" if sys.platform == "darwin" else "xdg-open"
-    subprocess.Popen([opener, path], stdin=subprocess.DEVNULL,
+    opener = (["explorer"] if sys.platform == "win32" else
+              ["open"] if sys.platform == "darwin" else ["xdg-open"])
+    subprocess.Popen(opener + [path], stdin=subprocess.DEVNULL,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
@@ -688,8 +811,7 @@ class App:
 
 def main():
     if tk is None:
-        sys.exit("Error: Python's tkinter is not available. "
-                 "With Homebrew Python, install it with: brew install python-tk")
+        sys.exit("Error: Python's tkinter is not available. Install Python 3 with tkinter.")
     if sys.platform == "darwin" and tk.TkVersion < 8.6:
         sys.exit("Error: this Python uses an outdated Tk that can render a blank window "
                  "on macOS. Install a newer Python with tkinter (brew install python-tk), "

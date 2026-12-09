@@ -166,6 +166,79 @@ class CommandBuilderTest(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 gui.build_other_command(name, script="/x/tool.sh", **options)
 
+    def setUp(self):
+        platform = mock.patch.object(gui.sys, "platform", "darwin")
+        platform.start()
+        self.addCleanup(platform.stop)
+
+    def test_windows_commands_use_powershell_scripts_and_parameters(self):
+        with mock.patch.object(gui.sys, "platform", "win32"), \
+             mock.patch.object(gui.shutil, "which", return_value=None):
+            self.assertEqual(
+                gui.build_import_command(
+                    r"D:\Photos", "Event", owner="Me", photographer="Jane",
+                    source="E:\\", date="20261017", dry_run=True, skip_dng=True, script=None),
+                ["powershell.exe", "-NoProfile", "-File",
+                 str(ROOT / "workflow" / "phototools_import_photos.ps1"),
+                 "-EventName", "Event", "-Destination", r"D:\Photos",
+                 "-CopyrightOwner", "Me", "-Photographer", "Jane", "-Source", "E:\\",
+                 "-Date", "20261017", "-SkipDng", "-DryRun"])
+            self.assertEqual(
+                gui.build_rename_dng_command("Event", r"D:\Photos\DNG", dry_run=True,
+                                              verbose=True, script=r"C:\tools\rename.ps1"),
+                ["powershell.exe", "-NoProfile", "-File", r"C:\tools\rename.ps1",
+                 "-EventName", "Event", "-DryRun", "-VerboseLog",
+                 "-Directory", r"D:\Photos\DNG"])
+            self.assertEqual(
+                gui.build_upload_command("acct", "container", r"D:\Photos", prefix="2026",
+                                         tier="Cool", create="yes", overwrite=True,
+                                         dry_run=True, verbose=True, script=r"C:\upload.ps1"),
+                ["powershell.exe", "-NoProfile", "-File", r"C:\upload.ps1",
+                 "-Account", "acct", "-Upload", r"container=D:\Photos", "-Prefix", "2026",
+                 "-Tier", "Cool", "-CreateContainers", "yes", "-Overwrite", "-DryRun",
+                 "-VerboseLog"])
+            self.assertEqual(
+                gui.build_upload_command("acct", "container", r"D:\Photos", retry=True,
+                                         script=r"C:\upload.ps1")[-1], "-RetryMode")
+            self.assertTrue(gui.find_script("phototools_import_photos.sh").endswith(
+                "phototools_import_photos.ps1"))
+
+    def test_windows_cloud_utility_parameters(self):
+        with mock.patch.object(gui.sys, "platform", "win32"), \
+             mock.patch.object(gui.shutil, "which", return_value=None):
+            self.assertEqual(
+                gui.build_other_command(
+                    "Rename RAW/JPG/CR2", directory=r"D:\Photos", extension="cr2",
+                    recurse=True, dry_run=True, script=r"C:\rename.ps1"),
+                ["powershell.exe", "-NoProfile", "-File", r"C:\rename.ps1",
+                 "-Recurse", "-Extension", "cr2", "-DryRun", r"D:\Photos"])
+            self.assertEqual(
+                gui.build_other_command(
+                    "Azure report", account="acct", report_file=r"D:\report.xlsx",
+                    verbose=True, script=r"C:\report.ps1"),
+                ["powershell.exe", "-NoProfile", "-File", r"C:\report.ps1",
+                 "-Account", "acct", "-Detail", r"D:\report.xlsx", "-VerboseLog"])
+            self.assertEqual(
+                gui.build_other_command(
+                    "Prune RAWs", account="acct", container="photos", prefix="2026",
+                    delete=True, list_blobs=True, script=r"C:\prune.ps1"),
+                ["powershell.exe", "-NoProfile", "-File", r"C:\prune.ps1",
+                 "-Account", "acct", "-Container", "photos", "-Prefix", "2026",
+                 "-Delete", "-Yes", "-List"])
+            self.assertEqual(
+                gui.build_other_command(
+                    "Archive container", account="acct", container="photos", dry_run=True,
+                    script=r"C:\archive.ps1"),
+                ["powershell.exe", "-NoProfile", "-File", r"C:\archive.ps1",
+                 "-Account", "acct", "-Container", "photos", "-DryRun"])
+            self.assertEqual(
+                gui.build_other_command(
+                    "Unarchive container", account="acct", container="photos", prefix="a/b",
+                    tier="Cool", script=r"C:\unarchive.ps1"),
+                ["powershell.exe", "-NoProfile", "-File", r"C:\unarchive.ps1",
+                 "-Account", "acct", "-Container", "photos", "-Path", "a/b", "-Tier", "Cool",
+                 "-Yes"])
+
 
 class DateFolderTest(unittest.TestCase):
     def test_find_date_folders(self):
