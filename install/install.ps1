@@ -5,7 +5,8 @@ Install the photo-tools PowerShell scripts for the current user (Windows 11).
 .DESCRIPTION
 install.ps1 (Windows PowerShell version of install.sh) first runs
 tools\phototools_prereqs.ps1, which installs anything missing (exiftool, Adobe DNG
-Converter, Azure CLI and azcopy) with winget; it stops if that fails.
+Converter, Python 3 with tkinter for the GUI, Azure CLI and azcopy) with winget;
+it stops if that fails.
 
 Then it copies every *.ps1 in the repository's tool directories (workflow\,
 cloud\, tools\, ...) into one folder, by default

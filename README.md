@@ -961,7 +961,7 @@ install\install.ps1
 phototools_gui.bat                 # after installation, in a new terminal
 ```
 
-The GUI needs Python 3 with tkinter. The standard installer from [python.org](https://www.python.org/downloads/windows/) includes tkinter; install Python and make sure the Python launcher (`py`) is available. The GUI uses only Python's standard library. The PowerShell execution policy and downloaded-file guidance in [Install (Windows)](#install-windows) also apply to the tool scripts.
+The GUI needs Python 3 with tkinter, which `install\install.ps1` installs if it is missing. The GUI uses only Python's standard library. The PowerShell execution policy and downloaded-file guidance in [Install (Windows)](#install-windows) also apply to the tool scripts.
 
 The tabs and safety features match the macOS GUI: **Preview (dry run)** where supported, **Stop**, **Verbose**, and confirmation before prune, archive, and unarchive operations. It remembers its settings in `%USERPROFILE%\.phototools_gui.json`. Sign in with `az login` in PowerShell before uploading; use **Create missing container** to control unattended creation.
 
@@ -1066,8 +1066,9 @@ PowerShell parameter names are not case-sensitive, so the one-letter bash flags 
 | Adobe DNG Converter | `phototools_import_photos.ps1`                    | `winget install Adobe.DNGConverter`                       |
 | Azure CLI           | `phototools_upload_azure.ps1`, `phototools_report_azure.ps1`, `phototools_prune_raw.ps1`, `phototools_archive_container.ps1`, `phototools_unarchive_container.ps1` | `winget install Microsoft.AzureCLI` |
 | azcopy              | `phototools_upload_azure.ps1`                     | `winget install Microsoft.Azure.AZCopy.10`                |
+| Python 3 with tkinter | `phototools_gui.py` | `winget install Python.Python.3.14` |
 
-There is no `jq`, `zip`/`unzip` or Python requirement on Windows: PowerShell reads JSON itself, and raw folders and Excel workbooks are zipped with .NET.
+There is no `jq` or `zip`/`unzip` requirement on Windows: PowerShell reads JSON itself, and raw folders and Excel workbooks are zipped with .NET. Python is required only for the GUI.
 
 ```powershell
 tools\phototools_prereqs.ps1 -CheckOnly   # check only: report what's missing

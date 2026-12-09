@@ -7,6 +7,7 @@ phototools_prereqs.ps1 (Windows PowerShell version of phototools_prereqs.sh) che
 
     exiftool             winget OliverBetz.ExifTool   (phototools_import_photos.ps1, phototools_rename_raw.ps1)
     Adobe DNG Converter  winget Adobe.DNGConverter    (phototools_import_photos.ps1)
+    Python 3             winget Python.Python.3.14    (phototools_gui.py)
 
 and, for phototools_upload_azure.ps1:
 
@@ -17,6 +18,8 @@ Anything missing is installed with winget (Windows Package Manager, included
 with Windows 11). winget itself is not installed automatically; if it's missing
 you're told how to get it. Some installers ask for administrator approval (a
 UAC prompt). Unlike the macOS version there is no jq: PowerShell reads JSON itself.
+Python is installed only when a Python launcher or interpreter with tkinter is
+not already available.
 
 Exit status: 0 when everything is ready, 1 otherwise.
 
@@ -132,6 +135,38 @@ if (-not (Test-DngConverter)) {
     if (-not ((Install-WithWinget 'Adobe DNG Converter' 'Adobe.DNGConverter') -and (Test-DngConverter))) {
         if (-not $CheckOnly -and $winget) {
             Write-Host "         Still not found at $expected. If you installed it elsewhere, set DNG_CONVERTER to its path."
+        }
+        $script:problems++
+    }
+}
+
+# ---------- Python (Windows GUI) ---------------------------------------------
+function Test-PythonTk {
+    $launcher = Get-Command py -ErrorAction SilentlyContinue
+    if ($launcher) {
+        & $launcher.Source -3 -c 'import tkinter' 2>$null
+        if ($LASTEXITCODE -eq 0) {
+            Write-Ok "Python 3 with tkinter  ($($launcher.Source))"
+            return $true
+        }
+    }
+
+    $python = Get-Command python -ErrorAction SilentlyContinue
+    if ($python) {
+        & $python.Source -c 'import tkinter' 2>$null
+        if ($LASTEXITCODE -eq 0) {
+            Write-Ok "Python with tkinter  ($($python.Source))"
+            return $true
+        }
+    }
+    return $false
+}
+
+if (-not (Test-PythonTk)) {
+    Write-Missing 'Python 3 with tkinter (needed by the graphical interface)'
+    if (-not ((Install-WithWinget 'Python 3' 'Python.Python.3.14') -and (Test-PythonTk))) {
+        if (-not $CheckOnly -and $winget) {
+            Write-Host '         If it was just installed, open a new PowerShell window so it is on your PATH, then re-run this script.'
         }
         $script:problems++
     }
