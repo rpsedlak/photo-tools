@@ -124,9 +124,9 @@ The table lists known camera and format support. During import, **Yes** raw form
 |Nikon Coolpix|NRW|Yes|Tested with sample NRW files.|
 |Olympus|ORF|Yes|Tested with sample ORF files.|
 |Panasonic|RW2|Yes|Tested with sample RW2 files.|
-|Sony a7III|ARW|Yes|Covered by automated tests with synthetic ARW files.|
-|Sony DSC-F828|SRF|Yes|Covered by automated tests with synthetic SRF files.|
-|Sony DSC-R1|SR2|Yes|Tested with sample SR2 files.|
+|Sony a7III|ARW|Yes|Covered by automated tests with synthetic ARW files. Currently, failing in Windows 11 environments([Bug 84](https://github.com/rpsedlak/photo-tools/issues/84)).|
+|Sony DSC-F828|SRF|Yes|Covered by automated tests with synthetic SRF files. Currently, failing in Windows 11 environments([Bug 86](https://github.com/rpsedlak/photo-tools/issues/86)).|
+|Sony DSC-R1|SR2|Yes|Tested with sample SR2 files. Currently failing in Windows 11 environments ([Bug 85](https://github.com/rpsedlak/photo-tools/issues/85)).|
 |Hasselblad|3FR|Yes|Covered by automated tests with synthetic 3FR files.|
 |Kodak DCS|DCR|Yes|Covered by automated tests with synthetic DCR files.|
 |Kodak DCS|DCS|Yes|Covered by automated tests with synthetic DCS files.|
