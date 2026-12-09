@@ -166,6 +166,11 @@ class CommandBuilderTest(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 gui.build_other_command(name, script="/x/tool.sh", **options)
 
+    def setUp(self):
+        platform = mock.patch.object(gui.sys, "platform", "darwin")
+        platform.start()
+        self.addCleanup(platform.stop)
+
     def test_windows_commands_use_powershell_scripts_and_parameters(self):
         with mock.patch.object(gui.sys, "platform", "win32"), \
              mock.patch.object(gui.shutil, "which", return_value=None):
