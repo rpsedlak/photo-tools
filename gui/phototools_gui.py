@@ -114,7 +114,8 @@ def build_import_command(dest, event, *, owner="", photographer=None, source="",
             cmd += ["-Date", date.strip()]
         for flag, enabled in (("-VerifyBytes", verify), ("-SkipDng", skip_dng),
                               ("-NoCompress", no_zip), ("-Force", force),
-                              ("-Eject", eject and not dry_run), ("-DryRun", dry_run)):
+                              ("-Eject", eject and not dry_run), ("-DryRun", dry_run),
+                              ("-Verbose", verbose)):
             if enabled:
                 cmd.append(flag)
         return cmd
