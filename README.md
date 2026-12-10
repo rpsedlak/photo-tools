@@ -33,6 +33,7 @@ Every tool also has a PowerShell version for Windows 11; see [Windows 11 (PowerS
   - [Upload photos to Azure](#cloudphototools_upload_azuresh--upload-photo-folders-to-azure-blob-storage)
     - [Access requirements](#access-requirements-rbac)
     - [Service principal setup](#service-principal-setup)
+  - [Upload photos to AWS](#cloudphototools_upload_awssh--upload-photo-folders-to-amazon-s3)
 - [Graphical interface (macOS)](#graphical-interface-macos)
 - [Graphical interface (Windows 11)](#graphical-interface-windows-11)
 - [Installation (macOS)](#installation-macos)
@@ -55,6 +56,7 @@ Every tool also has a PowerShell version for Windows 11; see [Windows 11 (PowerS
   - [Archive an Azure container](#phototools_archive_containerps1--archive-a-whole-azure-blob-container)
   - [Unarchive an Azure container](#phototools_unarchive_containerps1--unarchive-a-whole-azure-blob-container)
   - [Upload photos to Azure](#phototools_upload_azureps1--upload-photo-folders-to-azure-blob-storage)
+  - [Upload photos to AWS](#phototools_upload_awsps1--upload-photo-folders-to-amazon-s3)
   - [Windows tips](#windows-tips)
 
 ---
@@ -77,6 +79,7 @@ The following changes are proposed for `release-2-0` and are not yet part of a p
 - Added archive-only import support for CS1, DC2, GPR, J6I, KC2, MDC, MFW, ORI, PTX, PXN, and STI, alongside the previously recognized archive-only formats.
 - Expanded the GUI raw-renaming choices and added format-specific tests and documentation.
 - Added a Windows 11 graphical interface for workflow and Azure tools, including a launcher, installation support, and setup and usage documentation ([PR #83](https://github.com/rpsedlak/photo-tools/pull/83)).
+- Added an AWS CLI uploader for Amazon S3, with dry runs and default camera RAW exclusions.
 
 ### [1.2](https://github.com/rpsedlak/photo-tools/releases/tag/release_1_2) — 2026-12-04
 
@@ -185,6 +188,8 @@ photo-tools/
 ├── cloud/                    # cloud backup and sharing
 │   ├── phototools_upload_azure.sh       # upload folders to Azure Blob containers, with a retry folder for failures
 │   ├── phototools_upload_azure.ps1      # Windows version
+│   ├── phototools_upload_aws.sh         # upload folders to Amazon S3
+│   ├── phototools_upload_aws.ps1        # Windows version
 │   ├── phototools_report_azure.sh       # read-only Azure Blob account statistics and Excel reports
 │   ├── phototools_report_azure.ps1      # Windows version
 │   ├── phototools_prune_raw.sh          # archive or delete eligible raw files in Azure Blob Storage
@@ -224,7 +229,7 @@ photo-tools/
 
 Use this procedure for each event: import all of its SD cards, rename the DNGs
 once importing is complete, process the photos in Lightroom or a similar
-application, then upload the complete event or date directory to Azure. The
+application, then upload the complete event or date directory to Azure or AWS. The
 import script automatically calls `phototools_rename_raw.sh` to name camera raw files (see [Supported Cameras](#supported-cameras)) and JPGs; run
 `phototools_rename_dng.sh` after all cards have been imported to give the DNGs their final
 date-event-serial names.
@@ -241,10 +246,10 @@ flowchart TD
     G -- Yes --> H["phototools_rename_dng.sh (ZSH)<br/>phototools_rename_dng.ps1 (PowerShell)<br/>once for each date DNG folder"]
     H --> I[Process photos in Lightroom or similar]
     I --> J[Select the complete event/date directory]
-    J --> K["phototools_upload_azure.sh (ZSH)<br/>phototools_upload_azure.ps1 (PowerShell)"]
-    K --> L[Azure Blob Storage]
+    J --> K["phototools_upload_azure.sh / phototools_upload_aws.sh<br/>PowerShell equivalents"]
+    K --> L[Azure Blob Storage or Amazon S3]
     K --> M{Any upload failures?}
-    M -- Yes --> N["Correct issue and retry<br/>with -R (ZSH) or -RetryMode (PowerShell)"]
+    M -- Yes --> N["For Azure uploads, correct issue and retry<br/>with -R (ZSH) or -RetryMode (PowerShell)"]
     N --> K
     M -- No --> O[Workflow complete]
 ```
@@ -917,6 +922,43 @@ If both a certificate and a secret are set, the certificate is used.
 
 ---
 
+### `cloud/phototools_upload_aws.sh` — Upload photo folders to Amazon S3
+
+Uploads one local folder to an S3 bucket using `aws s3 sync`. The AWS CLI handles authentication and region selection, so configure it with `aws configure` or `aws sso login` before running the tool. No credentials are accepted on the command line.
+
+The source folder's contents are placed at the bucket root or under an optional prefix, retaining their relative paths. Camera RAW formats and ZIP files are excluded by default, matching the Azure uploader. Existing objects are not deleted; AWS CLI sync compares file size and modification time to decide what to upload. Use `-n` to preview changes before uploading.
+
+**Usage** (installed in `/usr/local/bin`):
+```bash
+phototools_upload_aws.sh -b BUCKET [-p PREFIX] [-e EXTENSIONS] [-n] [-v] DIR
+
+  -b BUCKET     S3 bucket (default: $AWS_BUCKET)
+  -p PREFIX     optional destination prefix inside the bucket
+  -e EXTENSIONS comma-separated filename extensions to ignore (default:
+                $PHOTO_UPLOAD_IGNORE_EXTENSIONS, else camera RAWs and ZIP)
+  -n            dry run: show what would be uploaded, without changing S3
+  -v            verbose: show the AWS CLI command being run
+```
+
+Configure AWS credentials and permissions using the AWS CLI's standard profile, environment, or IAM role mechanisms. The identity needs `s3:ListBucket` on the bucket and `s3:PutObject` on the destination objects; `s3:AbortMultipartUpload` is useful for cleaning up interrupted large uploads. The tool never requests deletion permissions or passes `--delete`.
+
+```bash
+# Preview an event folder
+phototools_upload_aws.sh -b my-photo-bucket -p 2026 ~/Export/Trip -n
+
+# Upload it
+phototools_upload_aws.sh -b my-photo-bucket -p 2026 ~/Export/Trip
+
+# Use the standard AWS_PROFILE and AWS_BUCKET environment variables
+export AWS_PROFILE=photography
+export AWS_BUCKET=my-photo-bucket
+phototools_upload_aws.sh -p 2026 ~/Export/Trip
+```
+
+Use `-e ''` to include every extension or set `PHOTO_UPLOAD_IGNORE_EXTENSIONS` to customize the default RAW/ZIP exclusions. The tool returns the AWS CLI exit status; it does not create an Azure-style retry folder.
+
+---
+
 ## Graphical interface (macOS)
 
 `gui/phototools_gui.py` is a window that follows the [Workflow](#workflow) above, one tab per step. It builds the same commands you would type in Terminal and shows their output as they run, so the scripts remain the single source of truth.
@@ -977,9 +1019,10 @@ The tabs and safety features match the macOS GUI: **Preview (dry run)** where su
 | Azure CLI           | `phototools_upload_azure.sh`                  | `brew install azure-cli`                 |
 | azcopy              | `phototools_upload_azure.sh`                  | `brew install azcopy`                    |
 | jq                  | `phototools_upload_azure.sh`                  | included with macOS 15+, else `brew install jq` |
+| AWS CLI             | `phototools_upload_aws.sh`                    | `brew install awscli`                    |
 | Python 3            | `phototools_report_azure.sh`, `phototools_prune_raw.sh`, `phototools_archive_container.sh`, `phototools_unarchive_container.sh` | `brew install python`                    |
 
-The GUI additionally needs tkinter (`brew install python-tk`). `install/install.sh` requires `cloud/phototools_upload_azure.sh`, checks and installs missing prerequisites first, then copies the tool scripts. Azure CLI, azcopy, and jq are required to run `phototools_upload_azure.sh`; Azure CLI and Python 3 are required for `phototools_report_azure.sh`, `phototools_prune_raw.sh`, `phototools_archive_container.sh` and `phototools_unarchive_container.sh`. To check or install prerequisites on their own:
+The GUI additionally needs tkinter (`brew install python-tk`). `install/install.sh` requires `cloud/phototools_upload_azure.sh`, checks and installs missing prerequisites first, then copies the tool scripts. AWS CLI is required to run `phototools_upload_aws.sh`. Azure CLI, azcopy, and jq are required to run `phototools_upload_azure.sh`; Azure CLI and Python 3 are required for `phototools_report_azure.sh`, `phototools_prune_raw.sh`, `phototools_archive_container.sh` and `phototools_unarchive_container.sh`. To check or install prerequisites on their own:
 
 ```bash
 tools/phototools_prereqs.sh -n        # check only: report what's missing
@@ -1050,6 +1093,7 @@ The `.ps1` scripts below are Windows PowerShell versions of the bash tools; ever
 | `workflow/phototools_rename_raw.sh`    | `workflow/phototools_rename_raw.ps1`    |
 | `workflow/phototools_rename_dng.sh`    | `workflow/phototools_rename_dng.ps1`    |
 | `cloud/phototools_upload_azure.sh`     | `cloud/phototools_upload_azure.ps1`     |
+| `cloud/phototools_upload_aws.sh`       | `cloud/phototools_upload_aws.ps1`       |
 | `cloud/phototools_report_azure.sh`     | `cloud/phototools_report_azure.ps1`     |
 | `cloud/phototools_prune_raw.sh`        | `cloud/phototools_prune_raw.ps1`        |
 | `cloud/phototools_archive_container.sh` | `cloud/phototools_archive_container.ps1` |
@@ -1066,6 +1110,7 @@ PowerShell parameter names are not case-sensitive, so the one-letter bash flags 
 | Adobe DNG Converter | `phototools_import_photos.ps1`                    | `winget install Adobe.DNGConverter`                       |
 | Azure CLI           | `phototools_upload_azure.ps1`, `phototools_report_azure.ps1`, `phototools_prune_raw.ps1`, `phototools_archive_container.ps1`, `phototools_unarchive_container.ps1` | `winget install Microsoft.AzureCLI` |
 | azcopy              | `phototools_upload_azure.ps1`                     | `winget install Microsoft.Azure.AZCopy.10`                |
+| AWS CLI             | `phototools_upload_aws.ps1`                       | `winget install Amazon.AWSCLI`                            |
 | Python 3 with tkinter | `phototools_gui.py` | `winget install Python.Python.3.14` |
 
 There is no `jq` or `zip`/`unzip` requirement on Windows: PowerShell reads JSON itself, and raw folders and Excel workbooks are zipped with .NET. Python is required only for the GUI.
@@ -1076,7 +1121,7 @@ tools\phototools_prereqs.ps1              # install anything missing
 tools\phototools_update.ps1               # install missing prerequisites and update winget-managed dependencies
 ```
 
-- Some installers (Adobe DNG Converter, Azure CLI) ask for administrator approval with a UAC prompt.
+- Some installers (Adobe DNG Converter, Azure CLI, AWS CLI) ask for administrator approval with a UAC prompt.
 - A program installed during the run may not be on `PATH` until you open a new PowerShell window; the script tells you when that is the case.
 - If DNG Converter is installed somewhere other than `C:\Program Files\Adobe\Adobe DNG Converter.exe`, set `DNG_CONVERTER` to the path of `Adobe DNG Converter.exe`; both `tools\phototools_prereqs.ps1` and `phototools_import_photos.ps1` use it.
 - Without DNG Converter, `phototools_import_photos.ps1 -SkipDng` still works (it copies and renames but makes no DNGs).
@@ -1371,6 +1416,25 @@ Differences from the Mac version:
 - **Certificates:** the Mac version warns if other users can read the certificate file. Windows file permissions work differently, so keep the PEM in a folder only your account can read, such as `%USERPROFILE%\.photo-tools`.
 - **Logs and reports** go to `%USERPROFILE%\.photo-tools\upload-runs\<date-time>\` (change it with `PHOTO_UPLOAD_LOGS`).
 - **JSON** from `azcopy` is parsed by PowerShell, so `jq` is not needed.
+
+### `phototools_upload_aws.ps1` — Upload photo folders to Amazon S3
+
+Works like [`phototools_upload_aws.sh`](#cloudphototools_upload_awssh--upload-photo-folders-to-amazon-s3). The AWS CLI's standard credentials and region configuration are used; run `aws configure` or `aws sso login` before uploading. The identity needs `s3:ListBucket` and `s3:PutObject` for the target bucket and prefix.
+
+```powershell
+# Preview an event folder
+phototools_upload_aws.ps1 -Bucket my-photo-bucket -Source 'D:\Export\Trip' -Prefix 2026 -DryRun
+
+# Upload it
+phototools_upload_aws.ps1 -Bucket my-photo-bucket -Source 'D:\Export\Trip' -Prefix 2026
+
+# Use AWS_PROFILE and AWS_BUCKET from the environment
+$env:AWS_PROFILE = 'photography'
+$env:AWS_BUCKET = 'my-photo-bucket'
+phototools_upload_aws.ps1 -Source 'D:\Export\Trip' -Prefix 2026
+```
+
+Camera RAW formats and ZIP files are excluded by default. Use `-IgnoreExtensions ''` to include all extensions or set `PHOTO_UPLOAD_IGNORE_EXTENSIONS` to customize the list. Existing objects are not deleted, and the script returns the AWS CLI exit status.
 
 ### Windows tips
 

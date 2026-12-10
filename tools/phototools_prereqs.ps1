@@ -14,6 +14,10 @@ and, for phototools_upload_azure.ps1:
     Azure CLI            winget Microsoft.AzureCLI
     azcopy               winget Microsoft.Azure.AZCopy.10
 
+and, for phototools_upload_aws.ps1:
+
+    AWS CLI              winget Amazon.AWSCLI
+
 Anything missing is installed with winget (Windows Package Manager, included
 with Windows 11). winget itself is not installed automatically; if it's missing
 you're told how to get it. Some installers ask for administrator approval (a
@@ -186,6 +190,22 @@ foreach ($t in $azureTools) {
     Write-Missing $t.Label
     if ((Install-WithWinget $t.Label $t.Id) -and (Get-Command $t.Command -ErrorAction SilentlyContinue)) {
         Write-Ok "$($t.Label)  ($((Get-Command $t.Command).Source))"
+    } else {
+        if (-not $CheckOnly -and $winget) {
+            Write-Host '         If it was just installed, open a new PowerShell window so it is on your PATH, then re-run this script.'
+        }
+        $script:problems++
+    }
+}
+
+# ---------- AWS upload tools (phototools_upload_aws.ps1) ---------------------
+$awsCli = Get-Command aws -ErrorAction SilentlyContinue
+if ($awsCli) {
+    Write-Ok "AWS CLI  ($($awsCli.Source))"
+} else {
+    Write-Missing 'AWS CLI'
+    if ((Install-WithWinget 'AWS CLI' 'Amazon.AWSCLI') -and (Get-Command aws -ErrorAction SilentlyContinue)) {
+        Write-Ok "AWS CLI  ($((Get-Command aws).Source))"
     } else {
         if (-not $CheckOnly -and $winget) {
             Write-Host '         If it was just installed, open a new PowerShell window so it is on your PATH, then re-run this script.'

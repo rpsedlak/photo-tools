@@ -5,7 +5,7 @@ Install missing prerequisites, then update photo-tools dependencies (Windows 11)
 .DESCRIPTION
 phototools_update.ps1 (Windows PowerShell version of phototools_update.sh) first runs phototools_prereqs.ps1 to
 install anything missing, then upgrades the winget-managed dependencies used by
-this repository: exiftool, Adobe DNG Converter, Azure CLI and azcopy. Programs
+this repository: exiftool, Adobe DNG Converter, Azure CLI, azcopy and AWS CLI. Programs
 that were not installed with winget are left alone.
 
 Works with Windows PowerShell 5.1 and PowerShell 7+.
@@ -47,7 +47,8 @@ $packages = @(
     @{ Id = 'OliverBetz.ExifTool';        Label = 'exiftool' },
     @{ Id = 'Adobe.DNGConverter';         Label = 'Adobe DNG Converter' },
     @{ Id = 'Microsoft.AzureCLI';         Label = 'Azure CLI' },
-    @{ Id = 'Microsoft.Azure.AZCopy.10';  Label = 'azcopy' }
+    @{ Id = 'Microsoft.Azure.AZCopy.10';  Label = 'azcopy' },
+    @{ Id = 'Amazon.AWSCLI';              Label = 'AWS CLI' }
 )
 foreach ($p in $packages) {
     & winget list --id $p.Id -e --accept-source-agreements *> $null
