@@ -6,7 +6,7 @@ The window follows the procedure in README.md, one tab per step:
   1. Import        phototools_import_photos     (copy, rename, convert to DNG)
   2. Rename DNGs   phototools_rename_dng       (once per date's DNG folder)
   3. Process       open the event in Lightroom or a similar application
-  4. Upload        phototools_upload_azure      (with a retry mode for failures)
+  4. Upload        phototools_upload_azure or phototools_upload_aws
   Other            photo and Azure utilities
 
 Supported operations have a Preview button (the script's dry run, -n).
@@ -199,6 +199,31 @@ def build_upload_command(account, container, directory, *, prefix="", tier="", c
     return cmd
 
 
+def build_aws_upload_command(bucket, directory, *, prefix="", dry_run=False, verbose=False,
+                             script=None):
+    bucket = _require(bucket, "S3 bucket")
+    directory = _require(directory, "Folder to upload")
+    cmd = _script_command("phototools_upload_aws.sh", script)
+    if sys.platform == "win32":
+        cmd += ["-Bucket", bucket, "-Source", directory]
+        if prefix.strip():
+            cmd += ["-Prefix", prefix.strip()]
+        if dry_run:
+            cmd.append("-DryRun")
+        if verbose:
+            cmd.append("-VerboseLog")
+    else:
+        cmd += ["-b", bucket]
+        if prefix.strip():
+            cmd += ["-p", prefix.strip()]
+        if dry_run:
+            cmd.append("-n")
+        if verbose:
+            cmd.append("-v")
+        cmd.append(directory)
+    return cmd
+
+
 def build_other_command(tool, *, account="", container="", prefix="", directory="",
                         extension="nef", recurse=False, report_file="", delete=False,
                         list_blobs=False, tier="Hot", dry_run=False, verbose=False,
@@ -329,6 +354,8 @@ def default_settings(env=None):
         "container": "",
         "prefix": "",
         "tier": "",
+        "aws_bucket": env.get("AWS_BUCKET", ""),
+        "aws_prefix": "",
     }
 
 
@@ -445,6 +472,9 @@ class App:
         self.container = tk.StringVar(value=s["container"])
         self.prefix = tk.StringVar(value=s["prefix"])
         self.tier = tk.StringVar(value=s["tier"])
+        self.aws_bucket = tk.StringVar(value=s["aws_bucket"])
+        self.aws_prefix = tk.StringVar(value=s["aws_prefix"])
+        self.aws_upload_dir = tk.StringVar()
         self.source = tk.StringVar()
         self.date = tk.StringVar()
         self.upload_dir = tk.StringVar()
@@ -472,6 +502,7 @@ class App:
         self._build_rename_tab()
         self._build_process_tab()
         self._build_upload_tab()
+        self._build_aws_upload_tab()
         self._build_other_tab()
         self._build_output()
         self.refresh_dates()
@@ -561,7 +592,7 @@ class App:
 
     def _build_upload_tab(self):
         tab = ttk.Frame(self.notebook, padding=8)
-        self.notebook.add(tab, text="4. Upload")
+        self.notebook.add(tab, text="4. Upload Azure")
         self._entry_row(tab, 0, "Storage account", self.account, hint="e.g. storageaccount")
         self._entry_row(tab, 1, "Container", self.container, hint="the category, e.g. my-event")
         self._entry_row(tab, 2, "Folder to upload", self.upload_dir, browse=True,
@@ -578,6 +609,19 @@ class App:
         ttk.Label(tab, text="Sign in first with `az login` in Terminal.", foreground="gray"
                   ).grid(row=8, column=0, columnspan=4, sticky="w", padx=4)
         self._buttons(tab, 9, lambda: self.upload(True), lambda: self.upload(False), "Upload")
+
+    def _build_aws_upload_tab(self):
+        tab = ttk.Frame(self.notebook, padding=8)
+        self.notebook.add(tab, text="4. Upload S3")
+        self._entry_row(tab, 0, "S3 bucket", self.aws_bucket, hint="existing bucket name")
+        self._entry_row(tab, 1, "Folder to upload", self.aws_upload_dir, browse=True,
+                        hint="the whole event/date folder")
+        self._entry_row(tab, 2, "Folder prefix (optional)", self.aws_prefix, hint="e.g. 2026")
+        ttk.Label(tab, text="Configure AWS CLI credentials first; RAW and ZIP files are "
+                  "excluded by default.", foreground="gray"
+                  ).grid(row=3, column=0, columnspan=4, sticky="w", padx=4)
+        self._buttons(tab, 4, lambda: self.upload_aws(True),
+                      lambda: self.upload_aws(False), "Upload")
 
     def _build_other_tab(self):
         tab = ttk.Frame(self.notebook, padding=8)
@@ -668,7 +712,8 @@ class App:
                              owner=self.owner.get(), photographer=self.photographer.get(),
                              account=self.account.get(),
                              container=self.container.get(), prefix=self.prefix.get(),
-                             tier=self.tier.get())
+                             tier=self.tier.get(), aws_bucket=self.aws_bucket.get(),
+                             aws_prefix=self.aws_prefix.get())
         save_settings(self.settings)
 
     def refresh_dates(self):
@@ -712,6 +757,12 @@ class App:
             retry=f["retry"], overwrite=f["overwrite"], dry_run=dry_run,
             verbose=self.verbose.get())],
             "Upload preview" if dry_run else ("Retry" if f["retry"] else "Upload"))
+
+    def upload_aws(self, dry_run):
+        self._start(lambda: [build_aws_upload_command(
+            self.aws_bucket.get(), self.aws_upload_dir.get(), prefix=self.aws_prefix.get(),
+            dry_run=dry_run, verbose=self.verbose.get())],
+            "S3 upload preview" if dry_run else "S3 upload")
 
     def run_other(self, dry_run):
         tool = self.other_tool.get()

@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -85,6 +86,30 @@ class CommandBuilderTest(unittest.TestCase):
             args.update(kwargs)
             with self.assertRaises(ValueError, msg=kwargs):
                 gui.build_upload_command(**args)
+
+    def test_aws_upload_command_and_validation(self):
+        script = "/x/phototools_upload_aws.sh"
+        self.assertEqual(
+            gui.build_aws_upload_command(" photos ", "/photo folder", script=script),
+            ["bash", script, "-b", "photos", "/photo folder"])
+        self.assertEqual(
+            gui.build_aws_upload_command("photos", "/photo folder", prefix=" 2026 ",
+                                         dry_run=True, verbose=True, script=script),
+            ["bash", script, "-b", "photos", "-p", "2026", "-n", "-v", "/photo folder"])
+        for bucket, directory in (("", "/photos"), ("photos", "  ")):
+            with self.subTest(bucket=bucket, directory=directory), self.assertRaises(ValueError):
+                gui.build_aws_upload_command(bucket, directory, script=script)
+
+    def test_aws_upload_windows_command(self):
+        with mock.patch.object(gui.sys, "platform", "win32"), \
+             mock.patch.object(gui.shutil, "which", return_value=None):
+            self.assertEqual(
+                gui.build_aws_upload_command(
+                    "photos", r"D:\Photo Folder", prefix="2026", dry_run=True, verbose=True),
+                ["powershell.exe", "-NoProfile", "-File",
+                 str(ROOT / "cloud" / "phototools_upload_aws.ps1"),
+                 "-Bucket", "photos", "-Source", r"D:\Photo Folder", "-Prefix", "2026",
+                 "-DryRun", "-VerboseLog"])
 
     def test_find_script_in_repository(self):
         for name in ("phototools_import_photos.sh", "phototools_rename_dng.sh",
@@ -255,7 +280,8 @@ class DateFolderTest(unittest.TestCase):
 
 class SettingsTest(unittest.TestCase):
     def test_defaults_from_environment_and_saved_file(self):
-        env = {"PHOTO_IMPORT_DEST": "/Volumes/photos", "PHOTO_AZ_ACCOUNT": "acct"}
+        env = {"PHOTO_IMPORT_DEST": "/Volumes/photos", "PHOTO_AZ_ACCOUNT": "acct",
+               "AWS_BUCKET": "bucket-from-env"}
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "gui.json"
             self.assertEqual(gui.load_settings(path, env)["dest"], "/Volumes/photos")
@@ -264,11 +290,14 @@ class SettingsTest(unittest.TestCase):
                 gui.load_settings(path, {"PHOTO_PHOTOGRAPHER": "Jane"})["photographer"], "Jane")
             path.write_text("not json")
             self.assertEqual(gui.load_settings(path, env)["account"], "acct")
+            self.assertEqual(gui.load_settings(path, env)["aws_bucket"], "bucket-from-env")
             settings = gui.default_settings(env)
-            settings.update(event="My Event", dest="/other")
+            settings.update(event="My Event", dest="/other", aws_bucket="saved-bucket",
+                            aws_prefix="2026")
             gui.save_settings(settings, path)
             loaded = gui.load_settings(path, env)
             self.assertEqual((loaded["event"], loaded["dest"]), ("My Event", "/other"))
+            self.assertEqual((loaded["aws_bucket"], loaded["aws_prefix"]), ("saved-bucket", "2026"))
             path.write_text(json.dumps({"dest": 5, "unknown": "x"}))
             loaded = gui.load_settings(path, env)
             self.assertEqual(loaded["dest"], "/Volumes/photos")
@@ -299,6 +328,25 @@ class RunnerTest(unittest.TestCase):
     def test_missing_program(self):
         code, lines = self.run_commands([["/no/such/program"]])
         self.assertEqual(code, 127)
+
+    @unittest.skipIf(sys.platform == "win32", "Shell uploader runs on macOS")
+    def test_s3_preview_runs_uploader_with_aws_cli(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "photo folder"
+            source.mkdir()
+            aws = root / "aws"
+            aws.write_text("#!/bin/sh\nprintf '%s\\n' \"$@\"\n")
+            aws.chmod(0o755)
+            env = dict(os.environ, PATH=str(root) + os.pathsep + os.environ.get("PATH", ""))
+            command = gui.build_aws_upload_command(
+                "photos", str(source), prefix="2026", dry_run=True)
+            lines = []
+            code = gui.Runner(env).run([command], lines.append)
+            self.assertEqual(code, 0, "\n".join(lines))
+            self.assertIn("s3://photos/2026", lines)
+            self.assertIn("--dryrun", lines)
+            self.assertNotIn("--delete", lines)
 
     def test_stop(self):
         runner = gui.Runner()
@@ -355,6 +403,24 @@ class InstallGuiTest(unittest.TestCase):
 
 
 class GuiStartupTest(unittest.TestCase):
+    def test_s3_upload_action_builds_preview_and_upload(self):
+        app = gui.App.__new__(gui.App)
+        app.aws_bucket = mock.Mock(get=lambda: "photos")
+        app.aws_upload_dir = mock.Mock(get=lambda: "/my photos")
+        app.aws_prefix = mock.Mock(get=lambda: "2026")
+        app.verbose = mock.Mock(get=lambda: True)
+        app._start = mock.Mock()
+        with mock.patch.object(gui.sys, "platform", "darwin"):
+            for dry_run in (True, False):
+                app.upload_aws(dry_run)
+                build, title = app._start.call_args.args
+                command = build()[0]
+                self.assertEqual(command[2:6], ["-b", "photos", "-p", "2026"])
+                self.assertEqual(command[-1], "/my photos")
+                self.assertEqual("-n" in command, dry_run)
+                self.assertIn("-v", command)
+                self.assertEqual(title, "S3 upload preview" if dry_run else "S3 upload")
+
     @unittest.skipIf(gui.tk is None, "tkinter is not installed")
     def test_other_selector_excludes_maintenance_tools(self):
         app = mock.Mock()

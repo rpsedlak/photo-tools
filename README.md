@@ -975,16 +975,18 @@ phototools_gui.command               # after install/install.sh
 |**1. Import**|`phototools_import_photos.sh`|Destination folder and event name (shared at the top), optional card mount point, copyright owner, photographer and date folder, and the `-k`, `-z`, `-V`, `-F`, `-x` options. Repeat for each SD card.|
 |**2. Rename DNGs**|`phototools_rename_dng.sh`|Pick the date folders (every `YYYYMMDD/DNG` under the destination is listed); run once all cards are imported.|
 |**3. Process**|—|A reminder to edit in Lightroom or similar, and a button that opens the destination in Finder.|
-|**4. Upload**|`phototools_upload_azure.sh`|Storage account, container, the whole event/date folder, optional prefix and tier. Tick **Retry failed files only** for `-R`.|
+|**4. Upload Azure**|`phototools_upload_azure.sh`|Storage account, container, the whole event/date folder, optional prefix and tier. Tick **Retry failed files only** for `-R`.|
+|**4. Upload S3**|`phototools_upload_aws.sh`|Existing bucket, the whole event/date folder, and an optional prefix.|
 |**Other**|Raw/JPG rename, Azure report, prune, archive, unarchive|Select a utility and fill in its fields.|
 
-Where supported, **Preview (dry run)** uses `-n` to show what a script would do. **Stop** ends a script running in the GUI, **Exit** closes the window, and **Verbose** adds `-v`. Use **Stop** before exiting if you need to end a running script. The window remembers the destination, event, copyright owner, photographer, Azure account, container, prefix and tier in `~/.phototools_gui.json`, and takes first-run defaults from `PHOTO_IMPORT_DEST`, `PHOTO_COPYRIGHT_OWNER`, `PHOTO_PHOTOGRAPHER` and `PHOTO_AZ_ACCOUNT`.
+Where supported, **Preview (dry run)** uses `-n` to show what a script would do. **Stop** ends a script running in the GUI, **Exit** closes the window, and **Verbose** adds `-v`. Use **Stop** before exiting if you need to end a running script. The window remembers the destination, event, copyright owner, photographer, Azure account, container, prefix and tier, and S3 bucket and prefix in `~/.phototools_gui.json`. First-run defaults come from `PHOTO_IMPORT_DEST`, `PHOTO_COPYRIGHT_OWNER`, `PHOTO_PHOTOGRAPHER`, `PHOTO_AZ_ACCOUNT` and `AWS_BUCKET`.
 
 Notes:
 - Azure prune, archive and unarchive require confirmation in the GUI before running without the scripts' terminal prompt. Preview first to review the affected blobs; pruning can permanently delete them. A blank prune container means all containers in the account.
 - Azure reports run directly (there is no preview); leave the Excel file blank for a summary.
 - The scripts run with `/opt/homebrew/bin` and `/usr/local/bin` added to `PATH`, so Homebrew tools are found when the GUI is started from Finder.
 - Sign in with `az login` in Terminal before uploading. The GUI cannot answer prompts, so a missing container is created only if you set **Create missing container** to `yes`.
+- For S3, configure AWS CLI credentials before launching the GUI. The default profile or inherited `AWS_PROFILE` is used; sign in first if using SSO. RAW and ZIP files are excluded by default; see [AWS upload](#cloudphototools_upload_awssh--upload-photo-folders-to-amazon-s3) for customization.
 - It needs Python 3 with tkinter (Tk 8.6 or newer). With Homebrew, run
   `brew install python-tk`, then start the `.command` launcher; it looks for
   a compatible Python, including versioned Homebrew executables. Running the
@@ -993,7 +995,7 @@ Notes:
 
 ## Graphical interface (Windows 11)
 
-`gui\phototools_gui.py` provides the same tabbed workflow as the macOS GUI and runs the Windows PowerShell versions of the tools. It has tabs for importing photos, renaming DNGs, processing the event, uploading, and other photo/Azure utilities.
+`gui\phototools_gui.py` provides the same tabbed workflow as the macOS GUI and runs the Windows PowerShell versions of the tools. It has tabs for importing photos, renaming DNGs, processing the event, uploading to Azure or S3, and other photo/Azure utilities.
 
 Run the launcher from the repository, or install the GUI with the tools:
 
@@ -1005,7 +1007,7 @@ phototools_gui.bat                 # after installation, in a new terminal
 
 The GUI needs Python 3 with tkinter, which `install\install.ps1` installs if it is missing. The GUI uses only Python's standard library. The PowerShell execution policy and downloaded-file guidance in [Install (Windows)](#install-windows) also apply to the tool scripts.
 
-The tabs and safety features match the macOS GUI: **Preview (dry run)** where supported, **Stop**, **Verbose**, and confirmation before prune, archive, and unarchive operations. It remembers its settings in `%USERPROFILE%\.phototools_gui.json`. Sign in with `az login` in PowerShell before uploading; use **Create missing container** to control unattended creation.
+The tabs and safety features match the macOS GUI: **Preview (dry run)** where supported, **Stop**, **Verbose**, and confirmation before prune, archive, and unarchive operations. It remembers its settings in `%USERPROFILE%\.phototools_gui.json`. Sign in with `az login` in PowerShell before uploading to Azure; use **Create missing container** to control unattended creation. For S3, configure AWS CLI credentials first; the GUI uses the default profile or inherited `AWS_PROFILE`, and excludes RAW and ZIP files by default.
 
 ## Installation (macOS)
 
