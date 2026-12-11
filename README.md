@@ -168,6 +168,7 @@ The table lists known camera and format support. During import, **Yes** raw form
 ```
 photo-tools/
 ├── README.md                 # this file
+├── .zshrc.example            # optional macOS shell settings template
 ├── install/
 │   ├── install.sh            # installs prerequisites, then copies every tool script into /usr/local/bin
 │   ├── uninstall.sh          # removes installed tools and Stream Deck launchers
@@ -1051,6 +1052,8 @@ Add `-v` to `prereqs.sh`, `update.sh` or `install.sh` for verbose output (how ea
 - If exiftool is installed but not on your `PATH`, the script says so and shows the line to add to `~/.zprofile`.
 - If DNG Converter lives somewhere other than `/Applications`, set `DNG_CONVERTER` to its path; both `tools/phototools_prereqs.sh` and `phototools_import_photos.sh` use it.
 - Without DNG Converter, `phototools_import_photos.sh -k` still works (it copies and renames but makes no DNGs).
+
+The [`.zshrc.example`](.zshrc.example) template lists optional macOS environment settings. Copy only the settings you need into your existing `~/.zshrc`, fill them in, and uncomment them; do not overwrite an existing configuration. Unset settings keep their defaults. Keep credentials out of `~/.zshrc` and the repository; use an AWS credential provider, macOS Keychain, or the current shell session instead.
 
 ### Install to `/usr/local/bin`
 
