@@ -403,6 +403,43 @@ class InstallGuiTest(unittest.TestCase):
 
 
 class GuiStartupTest(unittest.TestCase):
+    def test_upload_provider_selector_switches_forms_and_actions(self):
+        app = gui.App.__new__(gui.App)
+        app.notebook = mock.Mock()
+        app.upload_method = mock.Mock()
+        app.upload_method.get.return_value = "Azure"
+        for name in ("account", "container", "upload_dir", "prefix", "tier", "create",
+                     "aws_bucket", "aws_upload_dir", "aws_prefix"):
+            setattr(app, name, mock.Mock())
+        app.flags = {"overwrite": mock.Mock(), "retry": mock.Mock()}
+        app._entry_row = mock.Mock()
+        app._check = mock.Mock()
+        app._buttons = mock.Mock()
+        app.upload = mock.Mock()
+        app.upload_aws = mock.Mock()
+        tab, forms, azure, aws = (mock.Mock() for _ in range(4))
+        chooser = mock.Mock()
+        fake_ttk = types.SimpleNamespace(
+            Frame=mock.Mock(side_effect=[tab, forms, azure, aws]),
+            Label=mock.Mock(), Combobox=mock.Mock(side_effect=[chooser, mock.Mock(), mock.Mock()]))
+        with mock.patch.object(gui, "ttk", fake_ttk, create=True):
+            app._build_upload_tab()
+
+        app.notebook.add.assert_called_once_with(tab, text="4. Upload")
+        self.assertEqual(fake_ttk.Combobox.call_args_list[0].kwargs["values"], ("Azure", "AWS S3"))
+        azure.grid_remove.assert_not_called()
+        aws.grid_remove.assert_called_once()
+        app.upload_method.get.return_value = "AWS S3"
+        chooser.bind.call_args.args[1](None)
+        azure.grid_remove.assert_called_once()
+        self.assertEqual(aws.grid.call_count, 2)
+
+        azure_buttons, aws_buttons = app._buttons.call_args_list
+        azure_buttons.args[2]()
+        aws_buttons.args[3]()
+        app.upload.assert_called_once_with(True)
+        app.upload_aws.assert_called_once_with(False)
+
     def test_s3_upload_action_builds_preview_and_upload(self):
         app = gui.App.__new__(gui.App)
         app.aws_bucket = mock.Mock(get=lambda: "photos")

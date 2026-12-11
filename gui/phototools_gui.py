@@ -475,6 +475,7 @@ class App:
         self.aws_bucket = tk.StringVar(value=s["aws_bucket"])
         self.aws_prefix = tk.StringVar(value=s["aws_prefix"])
         self.aws_upload_dir = tk.StringVar()
+        self.upload_method = tk.StringVar(value="Azure")
         self.source = tk.StringVar()
         self.date = tk.StringVar()
         self.upload_dir = tk.StringVar()
@@ -502,7 +503,6 @@ class App:
         self._build_rename_tab()
         self._build_process_tab()
         self._build_upload_tab()
-        self._build_aws_upload_tab()
         self._build_other_tab()
         self._build_output()
         self.refresh_dates()
@@ -592,36 +592,55 @@ class App:
 
     def _build_upload_tab(self):
         tab = ttk.Frame(self.notebook, padding=8)
-        self.notebook.add(tab, text="4. Upload Azure")
-        self._entry_row(tab, 0, "Storage account", self.account, hint="e.g. storageaccount")
-        self._entry_row(tab, 1, "Container", self.container, hint="the category, e.g. my-event")
-        self._entry_row(tab, 2, "Folder to upload", self.upload_dir, browse=True,
-                        hint="the whole event/date folder")
-        self._entry_row(tab, 3, "Folder prefix (optional)", self.prefix, hint="e.g. 2026")
-        ttk.Label(tab, text="Blob tier").grid(row=4, column=0, sticky="w", padx=4, pady=3)
-        ttk.Combobox(tab, textvariable=self.tier, values=TIERS, width=10, state="readonly"
-                     ).grid(row=4, column=1, sticky="w", pady=3)
-        ttk.Label(tab, text="Create missing container").grid(row=5, column=0, sticky="w", padx=4, pady=3)
-        ttk.Combobox(tab, textvariable=self.create, values=CREATE_CHOICES, width=10,
-                     state="readonly").grid(row=5, column=1, sticky="w", pady=3)
-        self._check(tab, 6, "Replace blobs when the local file is newer (-O)", self.flags["overwrite"])
-        self._check(tab, 7, "Retry failed files only (-R)", self.flags["retry"])
-        ttk.Label(tab, text="Sign in first with `az login` in Terminal.", foreground="gray"
-                  ).grid(row=8, column=0, columnspan=4, sticky="w", padx=4)
-        self._buttons(tab, 9, lambda: self.upload(True), lambda: self.upload(False), "Upload")
+        self.notebook.add(tab, text="4. Upload")
+        ttk.Label(tab, text="Upload method").grid(row=0, column=0, sticky="w", padx=4)
+        chooser = ttk.Combobox(tab, textvariable=self.upload_method, values=("Azure", "AWS S3"),
+                               state="readonly", width=15)
+        chooser.grid(row=0, column=1, sticky="w")
+        forms = ttk.Frame(tab)
+        forms.grid(row=1, column=0, columnspan=4, sticky="nsew")
+        tab.columnconfigure(1, weight=1)
+        azure = ttk.Frame(forms, padding=(0, 6))
+        aws = ttk.Frame(forms, padding=(0, 6))
+        self.upload_forms = {"Azure": azure, "AWS S3": aws}
+        for form in self.upload_forms.values():
+            form.grid(row=0, column=0, sticky="nsew")
 
-    def _build_aws_upload_tab(self):
-        tab = ttk.Frame(self.notebook, padding=8)
-        self.notebook.add(tab, text="4. Upload S3")
-        self._entry_row(tab, 0, "S3 bucket", self.aws_bucket, hint="existing bucket name")
-        self._entry_row(tab, 1, "Folder to upload", self.aws_upload_dir, browse=True,
+        self._entry_row(azure, 0, "Storage account", self.account, hint="e.g. storageaccount")
+        self._entry_row(azure, 1, "Container", self.container, hint="the category, e.g. my-event")
+        self._entry_row(azure, 2, "Folder to upload", self.upload_dir, browse=True,
                         hint="the whole event/date folder")
-        self._entry_row(tab, 2, "Folder prefix (optional)", self.aws_prefix, hint="e.g. 2026")
-        ttk.Label(tab, text="Configure AWS CLI credentials first; RAW and ZIP files are "
+        self._entry_row(azure, 3, "Folder prefix (optional)", self.prefix, hint="e.g. 2026")
+        ttk.Label(azure, text="Blob tier").grid(row=4, column=0, sticky="w", padx=4, pady=3)
+        ttk.Combobox(azure, textvariable=self.tier, values=TIERS, width=10, state="readonly"
+                     ).grid(row=4, column=1, sticky="w", pady=3)
+        ttk.Label(azure, text="Create missing container").grid(row=5, column=0, sticky="w", padx=4, pady=3)
+        ttk.Combobox(azure, textvariable=self.create, values=CREATE_CHOICES, width=10,
+                     state="readonly").grid(row=5, column=1, sticky="w", pady=3)
+        self._check(azure, 6, "Replace blobs when the local file is newer (-O)", self.flags["overwrite"])
+        self._check(azure, 7, "Retry failed files only (-R)", self.flags["retry"])
+        ttk.Label(azure, text="Sign in first with `az login` in Terminal.", foreground="gray"
+                  ).grid(row=8, column=0, columnspan=4, sticky="w", padx=4)
+        self._buttons(azure, 9, lambda: self.upload(True), lambda: self.upload(False), "Upload")
+
+        self._entry_row(aws, 0, "S3 bucket", self.aws_bucket, hint="existing bucket name")
+        self._entry_row(aws, 1, "Folder to upload", self.aws_upload_dir, browse=True,
+                        hint="the whole event/date folder")
+        self._entry_row(aws, 2, "Folder prefix (optional)", self.aws_prefix, hint="e.g. 2026")
+        ttk.Label(aws, text="Configure AWS CLI credentials first; RAW and ZIP files are "
                   "excluded by default.", foreground="gray"
                   ).grid(row=3, column=0, columnspan=4, sticky="w", padx=4)
-        self._buttons(tab, 4, lambda: self.upload_aws(True),
+        self._buttons(aws, 4, lambda: self.upload_aws(True),
                       lambda: self.upload_aws(False), "Upload")
+        chooser.bind("<<ComboboxSelected>>", self._show_upload_form)
+        self._show_upload_form()
+
+    def _show_upload_form(self, event=None):
+        for name, form in self.upload_forms.items():
+            if name == self.upload_method.get():
+                form.grid()
+            else:
+                form.grid_remove()
 
     def _build_other_tab(self):
         tab = ttk.Frame(self.notebook, padding=8)

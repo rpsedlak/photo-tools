@@ -975,8 +975,7 @@ phototools_gui.command               # after install/install.sh
 |**1. Import**|`phototools_import_photos.sh`|Destination folder and event name (shared at the top), optional card mount point, copyright owner, photographer and date folder, and the `-k`, `-z`, `-V`, `-F`, `-x` options. Repeat for each SD card.|
 |**2. Rename DNGs**|`phototools_rename_dng.sh`|Pick the date folders (every `YYYYMMDD/DNG` under the destination is listed); run once all cards are imported.|
 |**3. Process**|—|A reminder to edit in Lightroom or similar, and a button that opens the destination in Finder.|
-|**4. Upload Azure**|`phototools_upload_azure.sh`|Storage account, container, the whole event/date folder, optional prefix and tier. Tick **Retry failed files only** for `-R`.|
-|**4. Upload S3**|`phototools_upload_aws.sh`|Existing bucket, the whole event/date folder, and an optional prefix.|
+|**4. Upload**|`phototools_upload_azure.sh` or `phototools_upload_aws.sh`|Choose Azure or AWS S3. For Azure, enter the storage account, container, folder, and optional prefix and tier; select **Retry failed files only** for `-R`. For S3, enter the existing bucket, folder, and optional prefix.|
 |**Other**|Raw/JPG rename, Azure report, prune, archive, unarchive|Select a utility and fill in its fields.|
 
 Where supported, **Preview (dry run)** uses `-n` to show what a script would do. **Stop** ends a script running in the GUI, **Exit** closes the window, and **Verbose** adds `-v`. Use **Stop** before exiting if you need to end a running script. The window remembers the destination, event, copyright owner, photographer, Azure account, container, prefix and tier, and S3 bucket and prefix in `~/.phototools_gui.json`. First-run defaults come from `PHOTO_IMPORT_DEST`, `PHOTO_COPYRIGHT_OWNER`, `PHOTO_PHOTOGRAPHER`, `PHOTO_AZ_ACCOUNT` and `AWS_BUCKET`.
