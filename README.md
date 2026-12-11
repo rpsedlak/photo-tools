@@ -924,7 +924,7 @@ If both a certificate and a secret are set, the certificate is used.
 
 ### `cloud/phototools_upload_aws.sh` — Upload photo folders to Amazon S3
 
-Uploads one local folder to an S3 bucket using `aws s3 sync`. The AWS CLI handles authentication and region selection, so configure it with `aws configure` or `aws sso login` before running the tool. No credentials are accepted on the command line.
+Uploads one local folder to an S3 bucket using `aws s3 sync`. The AWS CLI handles authentication and region selection using its standard configuration, environment variables, or IAM roles. No credentials are accepted on the command line.
 
 The source folder's contents are placed at the bucket root or under an optional prefix, retaining their relative paths. Camera RAW formats and ZIP files are excluded by default, matching the Azure uploader. Existing objects are not deleted; AWS CLI sync compares file size and modification time to decide what to upload. Use `-n` to preview changes before uploading.
 
@@ -941,6 +941,19 @@ phototools_upload_aws.sh -b BUCKET [-p PREFIX] [-e EXTENSIONS] [-n] [-v] DIR
 ```
 
 Configure AWS credentials and permissions using the AWS CLI's standard profile, environment, or IAM role mechanisms. The identity needs `s3:ListBucket` on the bucket and `s3:PutObject` on the destination objects; `s3:AbortMultipartUpload` is useful for cleaning up interrupted large uploads. The tool never requests deletion permissions or passes `--delete`.
+
+The uploader inherits these environment variables from the shell or GUI launcher:
+
+| Variable | Purpose |
+|---|---|
+| `AWS_ACCESS_KEY_ID` | Access key ID for AWS CLI authentication. |
+| `AWS_SECRET_ACCESS_KEY` | Secret key corresponding to the access key ID. |
+| `AWS_SESSION_TOKEN` | Session token required with temporary access keys. |
+| `AWS_DEFAULT_REGION` | Default AWS region, for example `us-east-1`. |
+| `AWS_PROFILE` | Named AWS CLI profile, for example an IAM Identity Center profile. |
+| `AWS_BUCKET` | Default bucket for this photo-tools uploader; overridden by `-b` or `-Bucket`. |
+
+Access key environment variables take precedence over profile credentials. An AWS username is not needed for access-key authentication. Alternatively, configure a profile with `aws configure` or sign in with `aws sso login --profile PROFILE`. Prefer temporary credentials or an IAM role; if using keys, set them only in the current session, avoid shell history and startup files, and never commit them. See the [AWS CLI environment variable documentation](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-envvars.html).
 
 ```bash
 # Preview an event folder
@@ -985,7 +998,7 @@ Notes:
 - Azure reports run directly (there is no preview); leave the Excel file blank for a summary.
 - The scripts run with `/opt/homebrew/bin` and `/usr/local/bin` added to `PATH`, so Homebrew tools are found when the GUI is started from Finder.
 - Sign in with `az login` in Terminal before uploading. The GUI cannot answer prompts, so a missing container is created only if you set **Create missing container** to `yes`.
-- For S3, configure AWS CLI credentials before launching the GUI. The default profile or inherited `AWS_PROFILE` is used; sign in first if using SSO. RAW and ZIP files are excluded by default; see [AWS upload](#cloudphototools_upload_awssh--upload-photo-folders-to-amazon-s3) for customization.
+- For S3, configure AWS CLI credentials before launching the GUI. The GUI inherits AWS environment variables and uses the CLI's normal credential chain; sign in first if using SSO. RAW and ZIP files are excluded by default; see [AWS upload](#cloudphototools_upload_awssh--upload-photo-folders-to-amazon-s3) for credentials and customization.
 - It needs Python 3 with tkinter (Tk 8.6 or newer). With Homebrew, run
   `brew install python-tk`, then start the `.command` launcher; it looks for
   a compatible Python, including versioned Homebrew executables. Running the
@@ -1006,7 +1019,7 @@ phototools_gui.bat                 # after installation, in a new terminal
 
 The GUI needs Python 3 with tkinter, which `install\install.ps1` installs if it is missing. The GUI uses only Python's standard library. The PowerShell execution policy and downloaded-file guidance in [Install (Windows)](#install-windows) also apply to the tool scripts.
 
-The tabs and safety features match the macOS GUI: **Preview (dry run)** where supported, **Stop**, **Verbose**, and confirmation before prune, archive, and unarchive operations. It remembers its settings in `%USERPROFILE%\.phototools_gui.json`. Sign in with `az login` in PowerShell before uploading to Azure; use **Create missing container** to control unattended creation. For S3, configure AWS CLI credentials first; the GUI uses the default profile or inherited `AWS_PROFILE`, and excludes RAW and ZIP files by default.
+The tabs and safety features match the macOS GUI: **Preview (dry run)** where supported, **Stop**, **Verbose**, and confirmation before prune, archive, and unarchive operations. It remembers its settings in `%USERPROFILE%\.phototools_gui.json`. Sign in with `az login` in PowerShell before uploading to Azure; use **Create missing container** to control unattended creation. For S3, configure AWS CLI credentials before launching the GUI; it inherits AWS environment variables, uses the CLI's normal credential chain, and excludes RAW and ZIP files by default.
 
 ## Installation (macOS)
 
@@ -1420,7 +1433,7 @@ Differences from the Mac version:
 
 ### `phototools_upload_aws.ps1` — Upload photo folders to Amazon S3
 
-Works like [`phototools_upload_aws.sh`](#cloudphototools_upload_awssh--upload-photo-folders-to-amazon-s3). The AWS CLI's standard credentials and region configuration are used; run `aws configure` or `aws sso login` before uploading. The identity needs `s3:ListBucket` and `s3:PutObject` for the target bucket and prefix.
+Works like [`phototools_upload_aws.sh`](#cloudphototools_upload_awssh--upload-photo-folders-to-amazon-s3), including the environment variables listed there. Set them in PowerShell as `$env:VARIABLE_NAME` for the current session, or use an AWS CLI profile or IAM role. The identity needs `s3:ListBucket` and `s3:PutObject` for the target bucket and prefix.
 
 ```powershell
 # Preview an event folder
