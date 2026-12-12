@@ -70,11 +70,11 @@ I created this repository of tools to assist in my personal photography workflow
 
 ## Change history
 
-The entries below summarize published releases, the 2.0 beta, and subsequent 2.0 work. For individual changes and commits, see the linked release notes.
+The entries below summarize published releases and the 2.0 beta. For individual changes and commits, see the linked release notes.
 
-### 2.0 — in progress (after beta)
+### [2.0](https://github.com/rpsedlak/photo-tools/releases/tag/release_2_0) — 2026-12-12 (UTC)
 
-The following changes are on `release-2-0` but are not included in the published 2.0 beta:
+The general availability release includes the expanded RAW format support introduced in the 2.0 beta, plus:
 
 - Added a Windows 11 graphical interface for workflow and Azure tools, including a launcher, installation support, and Python prerequisite installation ([PR #83](https://github.com/rpsedlak/photo-tools/pull/83)).
 - Added macOS and Windows AWS S3 uploaders with dry runs, configurable RAW/ZIP exclusions, and AWS CLI prerequisite support; added Azure/AWS selection to the GUI ([PR #88](https://github.com/rpsedlak/photo-tools/pull/88)).
