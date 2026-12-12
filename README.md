@@ -958,7 +958,7 @@ Access key environment variables take precedence over profile credentials. An AW
 
 ```bash
 # Preview an event folder
-phototools_upload_aws.sh -b my-photo-bucket -p 2026 ~/Export/Trip -n
+phototools_upload_aws.sh -b my-photo-bucket -p 2026 -n ~/Export/Trip
 
 # Upload it
 phototools_upload_aws.sh -b my-photo-bucket -p 2026 ~/Export/Trip
