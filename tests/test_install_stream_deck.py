@@ -45,6 +45,7 @@ class StreamDeckInstallationTest(unittest.TestCase):
         (self.dest / "streamdeck_import_general.command").write_text("old launcher")
         for name in ("phototools_rename_nef.sh", "phototools_prune_nef.sh"):
             (self.dest / name).write_text("legacy tool")
+        (self.dest / "phototools_upload_aws.sh").write_text("AWS uploader")
         self.run_script("uninstall.sh", "-n")
         self.assertTrue((self.dest / "streamdeck_import_luring.command").exists())
         self.assertTrue((self.dest / "phototools_rename_nef.sh").exists())
@@ -52,6 +53,7 @@ class StreamDeckInstallationTest(unittest.TestCase):
         self.run_script("uninstall.sh")
         for name in ("streamdeck_import_luring.command", "another.command",
                      "streamdeck_import_general.command", "phototools_upload_azure.sh",
+                     "phototools_upload_aws.sh",
                      "phototools_rename_nef.sh", "phototools_prune_nef.sh"):
             self.assertFalse((self.dest / name).exists())
         self.assertEqual(unrelated.read_text(), "keep")

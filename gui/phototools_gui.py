@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""phototools_gui.py — a Mac graphical front end for the photo-tools workflow.
+"""phototools_gui.py — a graphical front end for the photo-tools workflow.
 
 The window follows the procedure in README.md, one tab per step:
 
-  1. Import        phototools_import_photos.sh  (copy, rename, convert to DNG)
-  2. Rename DNGs   phototools_rename_dng.sh     (once per date's DNG folder)
+  1. Import        phototools_import_photos     (copy, rename, convert to DNG)
+  2. Rename DNGs   phototools_rename_dng       (once per date's DNG folder)
   3. Process       open the event in Lightroom or a similar application
-  4. Upload        phototools_upload_azure.sh   (with a retry mode for failures)
+  4. Upload        phototools_upload_azure or phototools_upload_aws
   Other            photo and Azure utilities
 
 Supported operations have a Preview button (the script's dry run, -n).
@@ -65,6 +65,8 @@ def tool_env(base=None):
 
 def find_script(name, env=None):
     """Find a tool script next to this file, in the repository, or on PATH."""
+    if sys.platform == "win32":
+        name = name[:-3] + ".ps1" if name.endswith(".sh") else name
     candidates = [SCRIPT_DIR / name]
     candidates += [SCRIPT_DIR.parent / sub / name for sub in REPO_SUBDIRS]
     for candidate in candidates:
@@ -74,7 +76,16 @@ def find_script(name, env=None):
     if found:
         return found
     raise FileNotFoundError(
-        f"{name} not found. Run install/install.sh, or start the GUI from the repository.")
+        f"{name} not found. Install photo-tools, or start the GUI from the repository.")
+
+
+def _script_command(name, script):
+    """Return the shell and script arguments for the current platform."""
+    if sys.platform == "win32":
+        script = script or find_script(name)
+        powershell = shutil.which("pwsh") or shutil.which("powershell.exe") or "powershell.exe"
+        return [powershell, "-NoProfile", "-File", script]
+    return ["bash", script or find_script(name)]
 
 
 def _require(value, what):
@@ -87,8 +98,28 @@ def _require(value, what):
 def build_import_command(dest, event, *, owner="", photographer=None, source="", date="", dry_run=False,
                          eject=False, skip_dng=False, no_zip=False, verify=False,
                          force=False, verbose=False, script=None):
-    cmd = ["bash", script or find_script("phototools_import_photos.sh"),
-           "-e", _require(event, "Event name"), "-d", _require(dest, "Destination")]
+    cmd = _script_command("phototools_import_photos.sh", script)
+    if sys.platform == "win32":
+        cmd += ["-EventName", _require(event, "Event name"),
+                "-Destination", _require(dest, "Destination")]
+        if owner.strip():
+            cmd += ["-CopyrightOwner", owner.strip()]
+        if photographer is not None:
+            cmd += ["-Photographer", photographer.strip()]
+        if source.strip():
+            cmd += ["-Source", source.strip()]
+        if date.strip():
+            if not DATE_RE.match(date.strip()):
+                raise ValueError("Date folder must look like YYYYMMDD.")
+            cmd += ["-Date", date.strip()]
+        for flag, enabled in (("-VerifyBytes", verify), ("-SkipDng", skip_dng),
+                              ("-NoCompress", no_zip), ("-Force", force),
+                              ("-Eject", eject and not dry_run), ("-DryRun", dry_run),
+                              ("-Verbose", verbose)):
+            if enabled:
+                cmd.append(flag)
+        return cmd
+    cmd += ["-e", _require(event, "Event name"), "-d", _require(dest, "Destination")]
     if owner.strip():
         cmd += ["-c", owner.strip()]
     if photographer is not None:
@@ -107,8 +138,16 @@ def build_import_command(dest, event, *, owner="", photographer=None, source="",
 
 
 def build_rename_dng_command(event, directory, *, dry_run=False, verbose=False, script=None):
-    cmd = ["bash", script or find_script("phototools_rename_dng.sh"),
-           "-e", _require(event, "Event name")]
+    cmd = _script_command("phototools_rename_dng.sh", script)
+    if sys.platform == "win32":
+        cmd += ["-EventName", _require(event, "Event name")]
+        if dry_run:
+            cmd.append("-DryRun")
+        if verbose:
+            cmd.append("-VerboseLog")
+        cmd += ["-Directory", _require(directory, "DNG folder")]
+        return cmd
+    cmd += ["-e", _require(event, "Event name")]
     if dry_run:
         cmd.append("-n")
     if verbose:
@@ -127,9 +166,25 @@ def build_upload_command(account, container, directory, *, prefix="", tier="", c
         raise ValueError(f"Tier must be one of: {', '.join(t for t in TIERS if t)}.")
     if create not in CREATE_CHOICES:
         raise ValueError("Create missing container must be yes or no.")
-    cmd = ["bash", script or find_script("phototools_upload_azure.sh"),
-           "-a", _require(account, "Storage account"),
-           "-u", f"{container}={_require(directory, 'Folder to upload')}"]
+    cmd = _script_command("phototools_upload_azure.sh", script)
+    if sys.platform == "win32":
+        cmd += ["-Account", _require(account, "Storage account"),
+                "-Upload", f"{container}={_require(directory, 'Folder to upload')}"]
+        if prefix.strip():
+            cmd += ["-Prefix", prefix.strip()]
+        if tier:
+            cmd += ["-Tier", tier]
+        if retry:
+            cmd.append("-RetryMode")
+        else:
+            cmd += ["-CreateContainers", create]
+        for flag, enabled in (("-Overwrite", overwrite), ("-DryRun", dry_run),
+                              ("-VerboseLog", verbose)):
+            if enabled:
+                cmd.append(flag)
+        return cmd
+    cmd += ["-a", _require(account, "Storage account"),
+            "-u", f"{container}={_require(directory, 'Folder to upload')}"]
     if prefix.strip():
         cmd += ["-p", prefix.strip()]
     if tier:
@@ -141,6 +196,31 @@ def build_upload_command(account, container, directory, *, prefix="", tier="", c
     for flag, enabled in (("-O", overwrite), ("-n", dry_run), ("-v", verbose)):
         if enabled:
             cmd.append(flag)
+    return cmd
+
+
+def build_aws_upload_command(bucket, directory, *, prefix="", dry_run=False, verbose=False,
+                             script=None):
+    bucket = _require(bucket, "S3 bucket")
+    directory = _require(directory, "Folder to upload")
+    cmd = _script_command("phototools_upload_aws.sh", script)
+    if sys.platform == "win32":
+        cmd += ["-Bucket", bucket, "-Source", directory]
+        if prefix.strip():
+            cmd += ["-Prefix", prefix.strip()]
+        if dry_run:
+            cmd.append("-DryRun")
+        if verbose:
+            cmd.append("-VerboseLog")
+    else:
+        cmd += ["-b", bucket]
+        if prefix.strip():
+            cmd += ["-p", prefix.strip()]
+        if dry_run:
+            cmd.append("-n")
+        if verbose:
+            cmd.append("-v")
+        cmd.append(directory)
     return cmd
 
 
@@ -159,10 +239,67 @@ def build_other_command(tool, *, account="", container="", prefix="", directory=
         raise ValueError("Select an available utility.")
     if dry_run and tool == "Azure report":
         raise ValueError(f"{tool} does not support preview.")
-    cmd = ["bash", script or find_script(scripts[tool])]
+    if tool == "Rename RAW/JPG/CR2" and extension not in (
+            "nef", "jpg", "crw", "cr2", "cr3", "raf", "rw2", "orf", "nrw", "sr2", "srf",
+            "arw", "3fr", "dcr", "dcs", "drf", "erf", "fff", "iiq", "kdc", "mef", "mos",
+            "mrw", "pef", "raw", "rwl", "srw", "cs1", "dc2", "gpr", "j6i", "kc2", "mdc",
+            "mfw", "ori", "ptx", "pxn", "sti", "bay", "cap", "eip", "k25", "rwz", "x3f"):
+        raise ValueError("File type must be NEF, JPG, CRW, CR2, CR3, RAF, RW2, ORF, NRW, SR2, "
+                         "SRF, ARW, 3FR, DCR, DCS, DRF, ERF, FFF, IIQ, KDC, MEF, MOS, MRW, "
+                         "PEF, RAW, RWL, SRW, CS1, DC2, GPR, J6I, KC2, MDC, MFW, ORI, PTX, "
+                         "PXN, STI, BAY, CAP, EIP, K25, RWZ or X3F.")
+    cmd = _script_command(scripts[tool], script)
+    if sys.platform == "win32":
+        if tool == "Rename RAW/JPG/CR2":
+            if recurse:
+                cmd.append("-Recurse")
+            cmd += ["-Extension", extension]
+            if dry_run:
+                cmd.append("-DryRun")
+            cmd.append(_require(directory, "Folder to rename"))
+            return cmd
+        cmd += ["-Account", _require(account, "Storage account")]
+        if tool == "Azure report":
+            if report_file.strip():
+                cmd += ["-Detail", report_file.strip()]
+        elif tool == "Prune RAWs":
+            if container.strip():
+                cmd += ["-Container", container.strip()]
+            if prefix.strip():
+                cmd += ["-Prefix", prefix.strip()]
+            if delete:
+                cmd.append("-Delete")
+            if dry_run:
+                cmd.append("-DryRun")
+            else:
+                cmd.append("-Yes")
+            if list_blobs:
+                cmd.append("-List")
+        elif tool == "Archive container":
+            cmd += ["-Container", _require(container, "Container")]
+            if dry_run:
+                cmd.append("-DryRun")
+            else:
+                cmd.append("-Yes")
+            if list_blobs:
+                cmd.append("-List")
+        elif tool == "Unarchive container":
+            cmd += ["-Container", _require(container, "Container")]
+            if prefix.strip():
+                cmd += ["-Path", prefix.strip()]
+            if tier not in ("Hot", "Cool", "Cold"):
+                raise ValueError("Unarchive tier must be Hot, Cool or Cold.")
+            cmd += ["-Tier", tier]
+            if dry_run:
+                cmd.append("-DryRun")
+            else:
+                cmd.append("-Yes")
+            if list_blobs:
+                cmd.append("-List")
+        if verbose:
+            cmd.append("-VerboseLog")
+        return cmd
     if tool == "Rename RAW/JPG/CR2":
-        if extension not in ("nef", "jpg", "crw", "cr2", "cr3", "raf", "rw2", "orf", "nrw", "sr2", "srf", "arw"):
-            raise ValueError("File type must be NEF, JPG, CRW, CR2, CR3, RAF, RW2, ORF, NRW, SR2, SRF or ARW.")
         if recurse:
             cmd.append("-r")
         cmd += ["-e", extension]
@@ -217,6 +354,8 @@ def default_settings(env=None):
         "container": "",
         "prefix": "",
         "tier": "",
+        "aws_bucket": env.get("AWS_BUCKET", ""),
+        "aws_prefix": "",
     }
 
 
@@ -261,10 +400,15 @@ class Runner:
                 if self._stopped:
                     break
                 try:
+                    options = {}
+                    if os.name == "nt":
+                        options["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+                    else:
+                        options["start_new_session"] = True
                     proc = self._proc = subprocess.Popen(
                         cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                         stderr=subprocess.STDOUT, text=True, errors="replace",
-                        env=self.env, start_new_session=True)
+                        env=self.env, **options)
                 except OSError as exc:
                     emit(f"Error: cannot run {cmd[0]}: {exc}")
                     return 127
@@ -289,17 +433,23 @@ class Runner:
             self._stopped = True
             proc = self._proc
         if proc is not None and proc.poll() is None:
-            try:
-                os.killpg(proc.pid, signal.SIGTERM)
-            except (ProcessLookupError, PermissionError):
-                pass
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, check=False)
+            else:
+                try:
+                    os.killpg(proc.pid, signal.SIGTERM)
+                except (ProcessLookupError, PermissionError):
+                    pass
 
 
 # ---------- the window --------------------------------------------------------
 
 def open_in_file_manager(path):
-    opener = "open" if sys.platform == "darwin" else "xdg-open"
-    subprocess.Popen([opener, path], stdin=subprocess.DEVNULL,
+    opener = (["explorer"] if sys.platform == "win32" else
+              ["open"] if sys.platform == "darwin" else ["xdg-open"])
+    subprocess.Popen(opener + [path], stdin=subprocess.DEVNULL,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
@@ -322,6 +472,10 @@ class App:
         self.container = tk.StringVar(value=s["container"])
         self.prefix = tk.StringVar(value=s["prefix"])
         self.tier = tk.StringVar(value=s["tier"])
+        self.aws_bucket = tk.StringVar(value=s["aws_bucket"])
+        self.aws_prefix = tk.StringVar(value=s["aws_prefix"])
+        self.aws_upload_dir = tk.StringVar()
+        self.upload_method = tk.StringVar(value="Azure")
         self.source = tk.StringVar()
         self.date = tk.StringVar()
         self.upload_dir = tk.StringVar()
@@ -439,22 +593,54 @@ class App:
     def _build_upload_tab(self):
         tab = ttk.Frame(self.notebook, padding=8)
         self.notebook.add(tab, text="4. Upload")
-        self._entry_row(tab, 0, "Storage account", self.account, hint="e.g. storageaccount")
-        self._entry_row(tab, 1, "Container", self.container, hint="the category, e.g. my-event")
-        self._entry_row(tab, 2, "Folder to upload", self.upload_dir, browse=True,
+        ttk.Label(tab, text="Upload method").grid(row=0, column=0, sticky="w", padx=4)
+        chooser = ttk.Combobox(tab, textvariable=self.upload_method, values=("Azure", "AWS S3"),
+                               state="readonly", width=15)
+        chooser.grid(row=0, column=1, sticky="w")
+        forms = ttk.Frame(tab)
+        forms.grid(row=1, column=0, columnspan=4, sticky="nsew")
+        tab.columnconfigure(1, weight=1)
+        azure = ttk.Frame(forms, padding=(0, 6))
+        aws = ttk.Frame(forms, padding=(0, 6))
+        self.upload_forms = {"Azure": azure, "AWS S3": aws}
+        for form in self.upload_forms.values():
+            form.grid(row=0, column=0, sticky="nsew")
+
+        self._entry_row(azure, 0, "Storage account", self.account, hint="e.g. storageaccount")
+        self._entry_row(azure, 1, "Container", self.container, hint="the category, e.g. my-event")
+        self._entry_row(azure, 2, "Folder to upload", self.upload_dir, browse=True,
                         hint="the whole event/date folder")
-        self._entry_row(tab, 3, "Folder prefix (optional)", self.prefix, hint="e.g. 2026")
-        ttk.Label(tab, text="Blob tier").grid(row=4, column=0, sticky="w", padx=4, pady=3)
-        ttk.Combobox(tab, textvariable=self.tier, values=TIERS, width=10, state="readonly"
+        self._entry_row(azure, 3, "Folder prefix (optional)", self.prefix, hint="e.g. 2026")
+        ttk.Label(azure, text="Blob tier").grid(row=4, column=0, sticky="w", padx=4, pady=3)
+        ttk.Combobox(azure, textvariable=self.tier, values=TIERS, width=10, state="readonly"
                      ).grid(row=4, column=1, sticky="w", pady=3)
-        ttk.Label(tab, text="Create missing container").grid(row=5, column=0, sticky="w", padx=4, pady=3)
-        ttk.Combobox(tab, textvariable=self.create, values=CREATE_CHOICES, width=10,
+        ttk.Label(azure, text="Create missing container").grid(row=5, column=0, sticky="w", padx=4, pady=3)
+        ttk.Combobox(azure, textvariable=self.create, values=CREATE_CHOICES, width=10,
                      state="readonly").grid(row=5, column=1, sticky="w", pady=3)
-        self._check(tab, 6, "Replace blobs when the local file is newer (-O)", self.flags["overwrite"])
-        self._check(tab, 7, "Retry failed files only (-R)", self.flags["retry"])
-        ttk.Label(tab, text="Sign in first with `az login` in Terminal.", foreground="gray"
+        self._check(azure, 6, "Replace blobs when the local file is newer (-O)", self.flags["overwrite"])
+        self._check(azure, 7, "Retry failed files only (-R)", self.flags["retry"])
+        ttk.Label(azure, text="Sign in first with `az login` in Terminal.", foreground="gray"
                   ).grid(row=8, column=0, columnspan=4, sticky="w", padx=4)
-        self._buttons(tab, 9, lambda: self.upload(True), lambda: self.upload(False), "Upload")
+        self._buttons(azure, 9, lambda: self.upload(True), lambda: self.upload(False), "Upload")
+
+        self._entry_row(aws, 0, "S3 bucket", self.aws_bucket, hint="existing bucket name")
+        self._entry_row(aws, 1, "Folder to upload", self.aws_upload_dir, browse=True,
+                        hint="the whole event/date folder")
+        self._entry_row(aws, 2, "Folder prefix (optional)", self.aws_prefix, hint="e.g. 2026")
+        ttk.Label(aws, text="Configure AWS CLI credentials first; RAW and ZIP files are "
+                  "excluded by default.", foreground="gray"
+                  ).grid(row=3, column=0, columnspan=4, sticky="w", padx=4)
+        self._buttons(aws, 4, lambda: self.upload_aws(True),
+                      lambda: self.upload_aws(False), "Upload")
+        chooser.bind("<<ComboboxSelected>>", self._show_upload_form)
+        self._show_upload_form()
+
+    def _show_upload_form(self, event=None):
+        for name, form in self.upload_forms.items():
+            if name == self.upload_method.get():
+                form.grid()
+            else:
+                form.grid_remove()
 
     def _build_other_tab(self):
         tab = ttk.Frame(self.notebook, padding=8)
@@ -476,7 +662,7 @@ class App:
             if name == "Rename RAW/JPG/CR2":
                 self._entry_row(form, 0, "Folder", self.other_directory, browse=True)
                 ttk.Label(form, text="File type").grid(row=1, column=0, sticky="w", padx=4)
-                ttk.Combobox(form, textvariable=self.other_extension, values=("nef", "jpg", "crw", "cr2", "cr3", "raf", "rw2", "orf", "nrw", "sr2", "srf", "arw"),
+                ttk.Combobox(form, textvariable=self.other_extension, values=("nef", "jpg", "crw", "cr2", "cr3", "raf", "rw2", "orf", "nrw", "sr2", "srf", "arw", "3fr", "dcr", "dcs", "drf", "erf", "fff", "iiq", "kdc", "mef", "mos", "mrw", "pef", "raw", "rwl", "srw", "cs1", "dc2", "gpr", "j6i", "kc2", "mdc", "mfw", "ori", "ptx", "pxn", "sti", "bay", "cap", "eip", "k25", "rwz", "x3f"),
                              state="readonly", width=10).grid(row=1, column=1, sticky="w")
                 self._check(form, 2, "Include subfolders (-r)", self.other_recurse)
                 self._buttons(form, 3, lambda: self.run_other(True),
@@ -545,7 +731,8 @@ class App:
                              owner=self.owner.get(), photographer=self.photographer.get(),
                              account=self.account.get(),
                              container=self.container.get(), prefix=self.prefix.get(),
-                             tier=self.tier.get())
+                             tier=self.tier.get(), aws_bucket=self.aws_bucket.get(),
+                             aws_prefix=self.aws_prefix.get())
         save_settings(self.settings)
 
     def refresh_dates(self):
@@ -589,6 +776,12 @@ class App:
             retry=f["retry"], overwrite=f["overwrite"], dry_run=dry_run,
             verbose=self.verbose.get())],
             "Upload preview" if dry_run else ("Retry" if f["retry"] else "Upload"))
+
+    def upload_aws(self, dry_run):
+        self._start(lambda: [build_aws_upload_command(
+            self.aws_bucket.get(), self.aws_upload_dir.get(), prefix=self.aws_prefix.get(),
+            dry_run=dry_run, verbose=self.verbose.get())],
+            "S3 upload preview" if dry_run else "S3 upload")
 
     def run_other(self, dry_run):
         tool = self.other_tool.get()
@@ -688,8 +881,7 @@ class App:
 
 def main():
     if tk is None:
-        sys.exit("Error: Python's tkinter is not available. "
-                 "With Homebrew Python, install it with: brew install python-tk")
+        sys.exit("Error: Python's tkinter is not available. Install Python 3 with tkinter.")
     if sys.platform == "darwin" and tk.TkVersion < 8.6:
         sys.exit("Error: this Python uses an outdated Tk that can render a blank window "
                  "on macOS. Install a newer Python with tkinter (brew install python-tk), "

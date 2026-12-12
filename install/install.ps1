@@ -5,7 +5,8 @@ Install the photo-tools PowerShell scripts for the current user (Windows 11).
 .DESCRIPTION
 install.ps1 (Windows PowerShell version of install.sh) first runs
 tools\phototools_prereqs.ps1, which installs anything missing (exiftool, Adobe DNG
-Converter, Azure CLI and azcopy) with winget; it stops if that fails.
+Converter, Python 3 with tkinter for the GUI, Azure CLI and azcopy) with winget;
+it stops if that fails.
 
 Then it copies every *.ps1 in the repository's tool directories (workflow\,
 cloud\, tools\, ...) into one folder, by default
@@ -109,6 +110,24 @@ foreach ($f in $scripts) {
         $installed++
     } catch {
         Stop-Install "could not install $($f.Name)"
+    }
+}
+
+$guiFiles = @('phototools_gui.py', 'phototools_gui.bat')
+$guiDir = Join-Path $repo 'gui'
+foreach ($name in $guiFiles) {
+    $source = Join-Path $guiDir $name
+    if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { continue }
+    $target = Join-Path $Destination $name
+    if ($DryRun) {
+        Write-Host "WOULD copy gui\$name -> $target"
+    } else {
+        try {
+            Copy-Item -LiteralPath $source -Destination $target -Force -ErrorAction Stop
+            Write-Host "Installed  gui\$name -> $target"
+        } catch {
+            Stop-Install "could not install $name"
+        }
     }
 }
 

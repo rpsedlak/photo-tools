@@ -32,6 +32,10 @@ class ImportPhotosArgumentsTest(unittest.TestCase):
         self.assert_event_required(self.run_script("-n"))
 
 
+CONVERTED_RAW_TYPES = "3FR DCR DCS DRF ERF FFF IIQ KDC MEF MOS MRW PEF RAW RWL SRW".split()
+UNCONVERTED_RAW_TYPES = "BAY CAP CS1 DC2 EIP GPR J6I K25 KC2 MDC MFW ORI PTX PXN RWZ STI X3F".split()
+
+
 @unittest.skipUnless(
     BASH and shutil.which("zip") and shutil.which("unzip"),
     "bash, zip and unzip are required",
@@ -116,38 +120,38 @@ class ImportCr2ConversionTest(unittest.TestCase):
             return {name: archive.read(name) for name in archive.namelist()}
 
     def test_cr2_and_generic_raw_archive_repeated_imports_and_dng_exclusion(self):
-        (self.dcim / "photo.MeF").write_bytes(b"sony one")
+        (self.dcim / "photo.X3f").write_bytes(b"sony one")
         (self.dcim / "image.dNg").write_bytes(b"original dng")
         day = self.destination / "20261017"
-        (day / "MEF").mkdir(parents=True)
-        (day / "MEF" / "keep.DnG").write_bytes(b"sony one")
-        (day / "MEF" / "link.MEF").symlink_to(self.dcim / "photo.MeF")
+        (day / "X3F").mkdir(parents=True)
+        (day / "X3F" / "keep.DnG").write_bytes(b"sony one")
+        (day / "X3F" / "link.X3F").symlink_to(self.dcim / "photo.X3f")
         self.run_import()
         self.assertEqual(list(self.contents("CR2").values()), [b"cr2 image"])
-        self.assertEqual(list(self.contents("MEF").values()), [b"sony one"])
-        self.assertEqual((day / "MEF" / "keep.DnG").read_bytes(), b"sony one")
-        self.assertTrue((day / "MEF" / "link.MEF").is_symlink())
+        self.assertEqual(list(self.contents("X3F").values()), [b"sony one"])
+        self.assertEqual((day / "X3F" / "keep.DnG").read_bytes(), b"sony one")
+        self.assertTrue((day / "X3F" / "link.X3F").is_symlink())
         self.assertEqual(
             (day / "DNG" / "2026101710184512-Canon-EOS-5D.dNg").read_bytes(), b"original dng")
         self.assertFalse((day / "DNG" / "image.dNg").exists())
         self.assertEqual(len(list((day / "DNG").glob("*.dng"))), 1)
         # -z restores previous ZIPs for duplicate checks, while leaving them intact.
-        (day / "MEF" / "link.MEF").unlink()
-        (self.dcim / "other.MEF").write_bytes(b"sony one")
-        (self.dcim / "new.mef").write_bytes(b"sony two")
+        (day / "X3F" / "link.X3F").unlink()
+        (self.dcim / "other.X3F").write_bytes(b"sony one")
+        (self.dcim / "new.x3f").write_bytes(b"sony two")
         self.run_import("-z", "-F")
-        self.assertEqual(len(list((day / "MEF").glob("*.[mM][eE][fF]"))), 2)
-        self.assertEqual(len(self.contents("MEF")), 1)
+        self.assertEqual(len(list((day / "X3F").glob("*.[xX]3[fF]"))), 2)
+        self.assertEqual(len(self.contents("X3F")), 1)
         self.run_import("-F")
-        self.assertEqual(set(self.contents("MEF").values()), {b"sony one", b"sony two"})
+        self.assertEqual(set(self.contents("X3F").values()), {b"sony one", b"sony two"})
         self.assertEqual(list(self.contents("CR2").values()), [b"cr2 image"])
-        self.assertEqual((day / "MEF" / "keep.DnG").read_bytes(), b"sony one")
+        self.assertEqual((day / "X3F" / "keep.DnG").read_bytes(), b"sony one")
 
     def test_recognized_extension_list_and_unknown_files(self):
         (self.dcim / "IMG_0001.CR2").unlink()
         types = (
-            "3FR ARW BAY CAP CR2 CR3 CRW DCR DCS DRF EIP ERF FFF IIQ K25 KDC "
-            "MEF MOS MRW NEF NRW ORF PEF RAF RAW RWL RW2 RWZ SR2 SRF SRW X3F"
+            "3FR ARW BAY CAP CR2 CR3 CRW CS1 DC2 DCR DCS DRF EIP ERF FFF GPR IIQ J6I K25 KC2 KDC "
+            "MDC MEF MFW MOS MRW NEF NRW ORF ORI PEF PTX PXN RAF RAW RWL RW2 RWZ SR2 SRF SRW STI X3F"
         ).split()
         for ext in types:
             (self.dcim / f"photo.{ext.lower()}").write_bytes(ext.encode())
@@ -164,37 +168,37 @@ class ImportCr2ConversionTest(unittest.TestCase):
         self.run_import()
         self.assertFalse(self.archive("CR2").exists())
         self.env["PHOTO_COMPRESS_RAW"] = "1"
-        (self.dcim / "extra.PEF").write_bytes(b"pef")
+        (self.dcim / "extra.X3F").write_bytes(b"x3f")
         self.run_import()
         self.assertTrue(self.archive("CR2").exists())
-        self.assertTrue(self.archive("PEF").exists())
+        self.assertTrue(self.archive("X3F").exists())
 
     def test_existing_archive_collision_is_merged_without_overwrite(self):
-        (self.dcim / "old.pef").write_bytes(b"archived")
+        (self.dcim / "old.x3f").write_bytes(b"archived")
         (self.dcim / "photo.nef").write_bytes(b"nef")
         self.run_import()
         self.assertEqual(list(self.contents("NEF").values()), [b"nef"])
-        raw = self.archive("PEF").parent / "PEF"
+        raw = self.archive("X3F").parent / "X3F"
         raw.mkdir()
-        (raw / "old.pef").write_bytes(b"local")
-        (self.dcim / "new.pef").write_bytes(b"new")
+        (raw / "old.x3f").write_bytes(b"local")
+        (self.dcim / "new.x3f").write_bytes(b"new")
         self.run_import()
-        self.assertEqual(set(self.contents("PEF").values()), {b"archived", b"local", b"new"})
+        self.assertEqual(set(self.contents("X3F").values()), {b"archived", b"local", b"new"})
 
     def test_zip_failure_keeps_files_and_previous_archive(self):
-        (self.dcim / "old.pef").write_bytes(b"original")
+        (self.dcim / "old.x3f").write_bytes(b"original")
         self.run_import()
-        archive = self.archive("PEF")
+        archive = self.archive("X3F")
         before = archive.read_bytes()
-        (self.dcim / "new.pef").write_bytes(b"new")
+        (self.dcim / "new.x3f").write_bytes(b"new")
         fake_zip = Path(self.env["DNG_CONVERTER"]).parent / "zip"
         fake_zip.write_text("#!/bin/sh\nexit 1\n")
         fake_zip.chmod(0o755)
         self.run_import(expected=2)
         self.assertEqual(archive.read_bytes(), before)
-        raw = archive.parent / "PEF"
-        self.assertEqual((raw / "old.pef").read_bytes(), b"original")
-        self.assertEqual((raw / "new.pef").read_bytes(), b"new")
+        raw = archive.parent / "X3F"
+        self.assertEqual((raw / "old.x3f").read_bytes(), b"original")
+        self.assertEqual((raw / "new.x3f").read_bytes(), b"new")
 
     def test_archive_symlink_is_not_followed(self):
         archive = self.archive("CR2")
@@ -208,15 +212,15 @@ class ImportCr2ConversionTest(unittest.TestCase):
 
     def test_date_symlink_does_not_modify_external_directory(self):
         external = self.card.parent / "outside"
-        (external / "PEF").mkdir(parents=True)
-        original = external / "PEF" / "existing.pef"
+        (external / "X3F").mkdir(parents=True)
+        original = external / "X3F" / "existing.x3f"
         original.write_bytes(b"outside")
         (self.destination / "20261017").symlink_to(external, target_is_directory=True)
-        (self.dcim / "new.pef").write_bytes(b"new")
+        (self.dcim / "new.x3f").write_bytes(b"new")
         self.run_import(expected=2)
         self.assertEqual(original.read_bytes(), b"outside")
-        self.assertEqual(sorted(p.name for p in external.iterdir()), ["PEF"])
-        self.assertEqual(sorted(p.name for p in (external / "PEF").iterdir()), ["existing.pef"])
+        self.assertEqual(sorted(p.name for p in external.iterdir()), ["X3F"])
+        self.assertEqual(sorted(p.name for p in (external / "X3F").iterdir()), ["existing.x3f"])
 
     def test_raw_incoming_symlinks_are_never_followed_without_archives(self):
         day = self.destination / "20261017"
@@ -251,16 +255,16 @@ class ImportCr2ConversionTest(unittest.TestCase):
 
     def test_newline_and_stale_temp_files_are_not_deleted(self):
         day = self.destination / "20261017"
-        raw = day / "PEF"
+        raw = day / "X3F"
         raw.mkdir(parents=True)
-        (raw / "bad\nname.PEF").write_bytes(b"bad")
-        (day / ".PEF.tmp.zip").write_bytes(b"user data")
-        (self.dcim / "new.pef").write_bytes(b"new")
+        (raw / "bad\nname.X3F").write_bytes(b"bad")
+        (day / ".X3F.tmp.zip").write_bytes(b"user data")
+        (self.dcim / "new.x3f").write_bytes(b"new")
         self.run_import(expected=2)
-        self.assertEqual((raw / "bad\nname.PEF").read_bytes(), b"bad")
-        self.assertEqual((raw / "new.pef").read_bytes(), b"new")
-        self.assertEqual((day / ".PEF.tmp.zip").read_bytes(), b"user data")
-        self.assertFalse(self.archive("PEF").exists())
+        self.assertEqual((raw / "bad\nname.X3F").read_bytes(), b"bad")
+        self.assertEqual((raw / "new.x3f").read_bytes(), b"new")
+        self.assertEqual((day / ".X3F.tmp.zip").read_bytes(), b"user data")
+        self.assertFalse(self.archive("X3F").exists())
 
     def test_cr3_converts_to_dng_and_is_archived_like_cr2(self):
         (self.dcim / "IMG_0002.CR3").write_bytes(b"cr3 image")
@@ -550,6 +554,60 @@ class ImportCr2ConversionTest(unittest.TestCase):
         result = self.run_import("-n")
         self.assertIn("ARWs", result.stdout + result.stderr)
         self.assertFalse((self.destination / "20261017" / "ARW").exists())
+
+    def test_additional_raw_formats_convert_to_dng_and_are_archived(self):
+        (self.dcim / "IMG_0001.CR2").unlink()
+        day = self.destination / "20261017"
+        for ext in CONVERTED_RAW_TYPES:
+            (self.dcim / f"DSC00004.{ext.lower()}").write_bytes(f"{ext} image".encode())
+        self.run_import()
+        for ext in CONVERTED_RAW_TYPES:
+            with self.subTest(ext=ext):
+                self.assertEqual(list(self.contents(ext).values()), [f"{ext} image".encode()])
+                self.assertTrue(next(iter(self.contents(ext))).startswith(f"{ext}/2026101710184512-Canon-EOS-5D"))
+                self.assertFalse((day / ext).exists())
+        self.assertEqual(
+            sorted(p.read_bytes() for p in (day / "DNG").glob("*.dng")),
+            sorted(f"{ext} image".encode() for ext in CONVERTED_RAW_TYPES),
+        )
+
+    def test_additional_raw_formats_failed_conversion_remains_uncompressed_and_resumes(self):
+        converter = Path(self.env["DNG_CONVERTER"])
+        working = converter.read_text()
+        converter.write_text("#!/bin/sh\nexit 1\n")
+        for ext in CONVERTED_RAW_TYPES:
+            (self.dcim / f"DSC00004.{ext.upper()}").write_bytes(f"{ext} image".encode())
+        self.run_import(expected=2)
+        for ext in CONVERTED_RAW_TYPES:
+            with self.subTest(ext=ext):
+                pending = self.destination / "20261017" / ext / ".incoming"
+                self.assertEqual(len(list(pending.glob(f"*.{ext}"))), 1)
+                self.assertFalse(self.archive(ext).exists())
+        converter.write_text(working)
+        self.run_import()
+        for ext in CONVERTED_RAW_TYPES:
+            with self.subTest(ext=ext):
+                self.assertEqual(list(self.contents(ext).values()), [f"{ext} image".encode()])
+                self.assertFalse((self.destination / "20261017" / ext / ".incoming").exists())
+
+    def test_additional_raw_formats_dry_run_mentions_them(self):
+        (self.dcim / "DSC00004.MEF").write_bytes(b"mef image")
+        result = self.run_import("-n")
+        output = result.stdout + result.stderr
+        for ext in CONVERTED_RAW_TYPES:
+            self.assertIn(f"{ext}s", output)
+        self.assertFalse((self.destination / "20261017" / "MEF").exists())
+
+    def test_formats_adobe_cannot_convert_are_archived_without_rename_or_conversion(self):
+        (self.dcim / "IMG_0001.CR2").unlink()
+        day = self.destination / "20261017"
+        for ext in UNCONVERTED_RAW_TYPES:
+            (self.dcim / f"DSC00004.{ext.lower()}").write_bytes(f"{ext} image".encode())
+        self.run_import()
+        for ext in UNCONVERTED_RAW_TYPES:
+            with self.subTest(ext=ext):
+                self.assertEqual(self.contents(ext), {f"{ext}/DSC00004.{ext.lower()}": f"{ext} image".encode()})
+        self.assertEqual(list((day / "DNG").glob("*")), [])
 
     def test_crw_dry_run_mentions_crw(self):
         (self.dcim / "IMG_0003.CRW").write_bytes(b"crw image")

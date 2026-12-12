@@ -13,6 +13,8 @@ Every tool also has a PowerShell version for Windows 11; see [Windows 11 (PowerS
 ## Table of contents
 
 - [Note from the author](#note-from-the-author)
+- [Change history](#change-history)
+- [Known issues](#known-issues)
 - [Supported platforms](#supported-platforms)
 - [Supported cameras](#supported-cameras)
 - [Repository layout](#repository-layout)
@@ -32,7 +34,9 @@ Every tool also has a PowerShell version for Windows 11; see [Windows 11 (PowerS
   - [Upload photos to Azure](#cloudphototools_upload_azuresh--upload-photo-folders-to-azure-blob-storage)
     - [Access requirements](#access-requirements-rbac)
     - [Service principal setup](#service-principal-setup)
+  - [Upload photos to AWS](#cloudphototools_upload_awssh--upload-photo-folders-to-amazon-s3)
 - [Graphical interface (macOS)](#graphical-interface-macos)
+- [Graphical interface (Windows 11)](#graphical-interface-windows-11)
 - [Installation (macOS)](#installation-macos)
   - [Prerequisites](#prerequisites)
   - [Install to `/usr/local/bin`](#install-to-usrlocalbin)
@@ -53,6 +57,7 @@ Every tool also has a PowerShell version for Windows 11; see [Windows 11 (PowerS
   - [Archive an Azure container](#phototools_archive_containerps1--archive-a-whole-azure-blob-container)
   - [Unarchive an Azure container](#phototools_unarchive_containerps1--unarchive-a-whole-azure-blob-container)
   - [Upload photos to Azure](#phototools_upload_azureps1--upload-photo-folders-to-azure-blob-storage)
+  - [Upload photos to AWS](#phototools_upload_awsps1--upload-photo-folders-to-amazon-s3)
   - [Windows tips](#windows-tips)
 
 ---
@@ -63,18 +68,70 @@ I created this repository of tools to assist in my personal photography workflow
 
 ---
 
+## Change history
+
+The entries below summarize published releases, the 2.0 beta, and subsequent 2.0 work. For individual changes and commits, see the linked release notes.
+
+### 2.0 — in progress (after beta)
+
+The following changes are on `release-2-0` but are not included in the published 2.0 beta:
+
+- Added a Windows 11 graphical interface for workflow and Azure tools, including a launcher, installation support, and Python prerequisite installation ([PR #83](https://github.com/rpsedlak/photo-tools/pull/83)).
+- Added macOS and Windows AWS S3 uploaders with dry runs, configurable RAW/ZIP exclusions, and AWS CLI prerequisite support; added Azure/AWS selection to the GUI ([PR #88](https://github.com/rpsedlak/photo-tools/pull/88)).
+- Added a macOS shell settings template and AWS credential and setup documentation.
+
+### [2.0 beta](https://github.com/rpsedlak/photo-tools/releases/tag/release_2_0_beta) — 2026-12-04
+
+This prerelease includes the following changes since 1.2:
+
+- Expanded automatic raw import, conversion, archiving, Azure pruning, and upload exclusions to 3FR, DCR, DCS, DRF, ERF, FFF, IIQ, KDC, MEF, MOS, MRW, PEF, RAW, RWL, and SRW.
+- Added archive-only import support for CS1, DC2, GPR, J6I, KC2, MDC, MFW, ORI, PTX, PXN, and STI, alongside the previously recognized archive-only formats.
+- Expanded the GUI raw-renaming choices and added format-specific tests and documentation.
+
+### [1.2](https://github.com/rpsedlak/photo-tools/releases/tag/release_1_2) — 2026-12-04
+
+- Added support for Panasonic RW2, Olympus ORF, Nikon Coolpix NRW, Sony DSC-R1 SR2, Sony DSC-F828 SRF, and Sony a7III ARW files across the import, rename, Azure, and GUI workflows.
+- Expanded format-specific documentation and tests.
+
+### [1.1](https://github.com/rpsedlak/photo-tools/releases/tag/release_1_1) — 2026-12-03
+
+- Added a photographer setting to the import scripts and macOS GUI; the photographer is recorded as a `photographer=<name>` DNG keyword.
+- Added renaming, rights tagging, duplicate handling, and resume support for DNG files imported directly from a card.
+- Added Fujifilm RAF support across the tools, documentation, and tests.
+
+### [1.0](https://github.com/rpsedlak/photo-tools/releases/tag/release_1_0) — 2026-12-03
+
+- Established the SD card import workflow, including capture-time and camera-aware renaming, DNG conversion and rights metadata, raw archiving, date filtering, and a DNG renamer. Added Canon CR2, CR3, and CRW support alongside Nikon NEF.
+- Added Azure upload with retry handling, container creation, source-folder naming, and raw-file exclusions; added storage reports, raw pruning, and container archive and selective unarchive tools.
+- Added macOS installation, prerequisite and dependency-update tools, Stream Deck launchers, a graphical interface, and PowerShell equivalents for Windows 11.
+- Added verbose output, large dry-run warnings, explicit import destinations, a 48-hour default Azure SAS lifetime, workflow documentation, supported-camera information, and the MIT license.
+
+---
+
+## Known issues
+
+The following bugs are open as of 2026-12-11:
+
+- **Windows 11 ARW conversion:** ARW files have failed to convert during import ([#84](https://github.com/rpsedlak/photo-tools/issues/84)).
+- **Windows 11 SR2 import:** SR2 files have failed DNG conversion during import ([#85](https://github.com/rpsedlak/photo-tools/issues/85)).
+- **Windows 11 SRF import:** SRF files have failed DNG conversion during import ([#86](https://github.com/rpsedlak/photo-tools/issues/86)).
+
+See the [open bug reports](https://github.com/rpsedlak/photo-tools/issues?q=is%3Aissue+is%3Aopen+label%3Abug) for current status.
+
+---
+
 ## Supported Platforms
 
 |Platform|Tested Version|Testing Notes|
 |---|---|---|
 |Mac OS X|Golden Gate 27.2.1|Command-line version running ZSH, plus a [graphical front end](#graphical-interface-macos) for the workflow|
-|Microsoft Windows|Microsoft Windows 11 Pro|PowerShell version 7. Every tool has a PowerShell version.|
+|Microsoft Windows|Microsoft Windows 11 Pro|PowerShell version 7. Every tool has a PowerShell version and a [graphical front end](#graphical-interface-windows-11).|
 
 ## Supported Cameras
 
-The following table indicates which cameras are supported by these tools. Cameras that produce DNG as their raw format are automatically included.
+The table lists known camera and format support. During import, **Yes** raw formats are renamed and sent to Adobe DNG Converter; **Partial** formats are copied under their camera names and archived, but not automatically renamed or converted. Imported DNGs are renamed and tagged without conversion. Converter support can depend on the camera model and converter version; a listed extension alone does not guarantee conversion. The standalone raw renamer and GUI can also select the partial formats.
 
-|Camera|Extension|Supported(Yes/No)|Notes|
+|Camera|Extension|Supported(Yes/Partial/No)|Notes|
 |---|---|---|---|
 |Nikon DSLR|NEF|Yes|Tools were specifically developed for this camera and is well tested.|
 |Nikon Z|NEF|Yes|Tools were specifically developed for this camera and is well tested.|
@@ -89,24 +146,58 @@ The following table indicates which cameras are supported by these tools. Camera
 |Nikon Coolpix|NRW|Yes|Tested with sample NRW files.|
 |Olympus|ORF|Yes|Tested with sample ORF files.|
 |Panasonic|RW2|Yes|Tested with sample RW2 files.|
-|Sony a7III|ARW|Yes|Covered by automated tests with synthetic ARW files.|
-|Sony DSC-F828|SRF|Yes|Covered by automated tests with synthetic SRF files.|
-|Sony DSC-R1|SR2|Yes|Tested with sample SR2 files.|
+|Sony a7III|ARW|Yes|Covered by automated tests with synthetic ARW files. Currently, failing in Windows 11 environments([Bug 84](https://github.com/rpsedlak/photo-tools/issues/84)).|
+|Sony DSC-F828|SRF|Yes|Covered by automated tests with synthetic SRF files. Currently, failing in Windows 11 environments([Bug 86](https://github.com/rpsedlak/photo-tools/issues/86)).|
+|Sony DSC-R1|SR2|Yes|Tested with sample SR2 files. Currently failing in Windows 11 environments ([Bug 85](https://github.com/rpsedlak/photo-tools/issues/85)).|
+|Hasselblad|3FR|Yes|Covered by automated tests with synthetic 3FR files.|
+|Kodak DCS|DCR|Yes|Covered by automated tests with synthetic DCR files.|
+|Kodak DCS|DCS|Yes|Covered by automated tests with synthetic DCS files.|
+|Kodak DCS Pro|DRF|Yes|Covered by automated tests with synthetic DRF files.|
+|Epson R-D1|ERF|Yes|Covered by automated tests with synthetic ERF files.|
+|Hasselblad / Imacon|FFF|Yes|Covered by automated tests with synthetic FFF files.|
+|Phase One|IIQ|Yes|Covered by automated tests with synthetic IIQ files.|
+|Kodak|KDC|Yes|Covered by automated tests with synthetic KDC files.|
+|Mamiya|MEF|Yes|Covered by automated tests with synthetic MEF files.|
+|Leaf|MOS|Yes|Covered by automated tests with synthetic MOS files.|
+|Konica Minolta|MRW|Yes|Covered by automated tests with synthetic MRW files.|
+|Pentax|PEF|Yes|Covered by automated tests with synthetic PEF files.|
+|Panasonic / Leica|RAW|Yes|Covered by automated tests with synthetic RAW files.|
+|Leica|RWL|Yes|Covered by automated tests with synthetic RWL files.|
+|Samsung NX|SRW|Yes|Covered by automated tests with synthetic SRW files.|
+|Casio|BAY|Partial|Archive only during import.|
+|Phase One|CAP|Partial|Archive only during import.|
+|Phase One|EIP|Partial|Archive only during import.|
+|Kodak DC25|K25|Partial|Archive only during import.|
+|Rawzor|RWZ|Partial|Archive only during import.|
+|Sigma|X3F|Partial|Archive only during import.|
+|Sinar|CS1|Partial|Archive only during import.|
+|Kodak DC25|DC2|Partial|Archive only during import.|
+|GoPro|GPR|Partial|Archive only during import.|
+|Ricoh|J6I|Partial|Archive only during import.|
+|Kodak DCS 200|KC2|Partial|Archive only during import.|
+|Minolta RD-175|MDC|Partial|Archive only during import.|
+|Mamiya ZD|MFW|Partial|Archive only during import.|
+|Olympus|ORI|Partial|Archive only during import.|
+|Pentax|PTX|Partial|Archive only during import.|
+|Logitech|PXN|Partial|Archive only during import.|
+|Sinar|STI|Partial|Archive only during import.|
 
 ## Repository layout
 
 ```
 photo-tools/
 ├── README.md                 # this file
+├── .zshrc.example            # optional macOS shell settings template
 ├── install/
 │   ├── install.sh            # installs prerequisites, then copies every tool script into /usr/local/bin
 │   ├── uninstall.sh          # removes installed tools and Stream Deck launchers
 │   ├── install.ps1           # Windows installer
 │   └── uninstall.ps1         # Windows uninstaller
 ├── stream-deck/              # .command launchers for Stream Deck
-├── gui/                      # Mac graphical interface for the workflow
+├── gui/                      # Mac and Windows graphical interfaces for the workflow
 │   ├── phototools_gui.py     # the window (Python 3 + tkinter)
-│   └── phototools_gui.command # double-click launcher
+│   ├── phototools_gui.command # macOS double-click launcher
+│   └── phototools_gui.bat    # Windows launcher
 ├── workflow/                 # post-shoot workflow: SD card import and file organization
 │   ├── phototools_import_photos.sh      # PRIMARY: import an SD card after a shoot (copy, rename, DNG)
 │   ├── phototools_import_photos.ps1      # Windows version
@@ -117,9 +208,11 @@ photo-tools/
 ├── cloud/                    # cloud backup and sharing
 │   ├── phototools_upload_azure.sh       # upload folders to Azure Blob containers, with a retry folder for failures
 │   ├── phototools_upload_azure.ps1      # Windows version
+│   ├── phototools_upload_aws.sh         # upload folders to Amazon S3
+│   ├── phototools_upload_aws.ps1        # Windows version
 │   ├── phototools_report_azure.sh       # read-only Azure Blob account statistics and Excel reports
 │   ├── phototools_report_azure.ps1      # Windows version
-│   ├── phototools_prune_raw.sh          # archive (or delete) NEF, CRW, CR2, CR3, RAF, RW2, ORF, NRW, SR2, SRF and ARW raw files in Azure Blob Storage
+│   ├── phototools_prune_raw.sh          # archive or delete eligible raw files in Azure Blob Storage
 │   ├── phototools_prune_raw.ps1         # Windows version
 │   ├── phototools_archive_container.sh  # move a whole named Azure Blob container to the Archive tier
 │   ├── phototools_archive_container.ps1 # Windows version
@@ -156,8 +249,8 @@ photo-tools/
 
 Use this procedure for each event: import all of its SD cards, rename the DNGs
 once importing is complete, process the photos in Lightroom or a similar
-application, then upload the complete event or date directory to Azure. The
-import script automatically calls `phototools_rename_raw.sh` to name NEFs, CRWs, CR2s, CR3s, RAFs, RW2s, ORFs, NRWs, SR2s, SRFs, ARWs, and JPGs; run
+application, then upload the complete event or date directory to Azure or AWS. The
+import script automatically calls `phototools_rename_raw.sh` to name camera raw files (see [Supported Cameras](#supported-cameras)) and JPGs; run
 `phototools_rename_dng.sh` after all cards have been imported to give the DNGs their final
 date-event-serial names.
 
@@ -165,18 +258,18 @@ date-event-serial names.
 flowchart TD
     A[SD card 1] --> B["phototools_import_photos.sh (ZSH)<br/>phototools_import_photos.ps1 (PowerShell)"]
     C[Additional SD cards] --> B
-    B --> D[Copy and organize files; rename NEFs/CRWs/CR2s/CR3s/RAFs/RW2s/ORFs/NRWs/SR2s/SRFs/ARWs/JPGs automatically]
-    D --> E[Convert NEFs, CRWs, CR2s, CR3s, RAFs, RW2s, ORFs, NRWs, SR2s, SRFs, and ARWs to DNG]
+    B --> D[Copy and organize files; rename camera raw files and JPGs automatically]
+    D --> E[Convert camera raw files to DNG]
     E --> F[Repeat import for every card for this event]
     F --> G[All cards imported?]
     G -- No --> B
     G -- Yes --> H["phototools_rename_dng.sh (ZSH)<br/>phototools_rename_dng.ps1 (PowerShell)<br/>once for each date DNG folder"]
     H --> I[Process photos in Lightroom or similar]
     I --> J[Select the complete event/date directory]
-    J --> K["phototools_upload_azure.sh (ZSH)<br/>phototools_upload_azure.ps1 (PowerShell)"]
-    K --> L[Azure Blob Storage]
+    J --> K["phototools_upload_azure.sh / phototools_upload_aws.sh<br/>PowerShell equivalents"]
+    K --> L[Azure Blob Storage or Amazon S3]
     K --> M{Any upload failures?}
-    M -- Yes --> N["Correct issue and retry<br/>with -R (ZSH) or -RetryMode (PowerShell)"]
+    M -- Yes --> N["For Azure uploads, correct issue and retry<br/>with -R (ZSH) or -RetryMode (PowerShell)"]
     N --> K
     M -- No --> O[Workflow complete]
 ```
@@ -245,8 +338,8 @@ phototools_upload_azure.ps1 -Account ACCOUNT -Upload my-event="$env:PHOTO_IMPORT
 phototools_upload_azure.ps1 -Account ACCOUNT -Upload my-event="$env:PHOTO_IMPORT_DEST\20261017" -RetryMode
 ```
 
-On a Mac you can also follow these steps in a window instead of Terminal; see
-[Graphical interface (macOS)](#graphical-interface-macos).
+On a Mac or Windows 11 you can also follow these steps in a graphical interface:
+see [macOS](#graphical-interface-macos) or [Windows 11](#graphical-interface-windows-11).
 
 See the individual tool sections below for all options, naming behavior,
 prerequisites, and Azure authentication details.
@@ -261,17 +354,17 @@ prerequisites, and Azure authentication details.
 
 **Workflow:**
 1. **Copy** — Every file in the card's DCIM folder is copied (never moved; the card is left untouched) into folders by capture date and file type (`20261017/NEF/`, `20261017/CRW/`, `20261017/CR2/`, `20261017/CR3/`, `20261017/RAF/`, `20261017/RW2/`, `20261017/ORF/`, `20261017/NRW/`, `20261017/SR2/`, `20261017/SRF/`, `20261017/ARW/`, `20261017/JPG/`, …), and each copy is verified. Each date folder also gets an empty `prod/` folder next to the raw and DNG folders; if `prod/` already exists it is left exactly as it is.
-2. **Rename** — Newly imported NEFs, CRWs, CR2s, CR3s, RAFs, RW2s, ORFs, NRWs, SR2s, SRFs, ARWs, DNGs, and JPGs are renamed to their capture time with `phototools_rename_raw.sh`, so they sort chronologically. Timestamp filenames always include subseconds: missing EXIF values become `00`, and one-digit values are right-padded to two digits. Their EXIF camera Make and Model are included by default; other types (MOV, …) keep their camera names.
-3. **Convert** — NEF, CRW, CR2, CR3, RAF, RW2, ORF, NRW, SR2, SRF, and ARW files are converted with Adobe DNG Converter into the date folder's `DNG/`, using each raw file's date-time-camera filename stem. JPG files are not converted. DNG files imported from the card need no conversion: they are renamed like the other raws (e.g. `20261017/DNG/2026101720184537-Nikon-Z-8.DNG`), tagged, and filed in `DNG/`.
+2. **Rename** — Newly imported raw files designated for conversion, DNGs, and JPGs are renamed to their capture time with `phototools_rename_raw.sh`, so they sort chronologically. Timestamp filenames always include subseconds: missing EXIF values become `00`, and one-digit values are right-padded to two digits. Their EXIF camera Make and Model are included by default; other types (MOV, …) keep their camera names.
+3. **Convert** — The **Yes** raw formats in [Supported Cameras](#supported-cameras) are sent to Adobe DNG Converter and written into the date folder's `DNG/`, using each raw file's date-time-camera filename stem. JPG files are not converted. DNG files imported from the card need no conversion: they are renamed like the other raws (e.g. `20261017/DNG/2026101720184537-Nikon-Z-8.DNG`), tagged, and filed in `DNG/`.
 4. **Copyright and photographer** — If a copyright owner is set (see [Copyright](#copyright)), each new DNG (converted or imported) is stamped `© <year> <owner>`, with the year taken from that photo's capture date. If a photographer is set (see [Photographer](#photographer)), each new DNG gets the keyword `photographer=<name>`. Original raw files are never modified.
-5. **Compress** — Camera raw folders are zipped separately by extension (for example, `NEF.zip`, `CRW.zip`, `CR2.zip`, `CR3.zip`, `RAF.zip`, `RW2.zip`, `ORF.zip`, `NRW.zip`, `SR2.zip`, and `SRF.zip`), tested, and removed only after the archive succeeds. DNG files are not archived. NEF, CRW, CR2, CR3, RAF, RW2, ORF, NRW, SR2, SRF, and ARW folders wait until conversion succeeds; other recognized raw formats are archived as copied, not converted. Turn compression off with `-z` or `PHOTO_COMPRESS_RAW=0`; it is also skipped with `-k`. Existing archives are unpacked before adding files and re-archived when compression is enabled.
+5. **Compress** — Recognized raw folders are zipped separately by extension (for example, `NEF.zip`, `MEF.zip`, or `X3F.zip`), tested, and removed only after the archive succeeds. DNG files are not archived. Formats designated for conversion wait until conversion succeeds; partial formats are archived as copied. Turn compression off with `-z` or `PHOTO_COMPRESS_RAW=0`; it is also skipped with `-k`. Existing archives are unpacked before adding files and re-archived when compression is enabled.
 6. **Deduplicate** — A manifest prevents re-importing the same file (e.g. re-inserting a card or importing the camera's backup slot), and byte-identical files of the same type are dropped before filing, so they are not converted twice.
 
-Recognized camera raw extensions for archiving are `3FR`, `ARW`, `BAY`, `CAP`, `CR2`, `CR3`, `CRW`, `DCR`, `DCS`, `DRF`, `EIP`, `ERF`, `FFF`, `IIQ`, `K25`, `KDC`, `MEF`, `MOS`, `MRW`, `NEF`, `NRW`, `ORF`, `PEF`, `RAF`, `RAW`, `RWL`, `RW2`, `RWZ`, `SR2`, `SRF`, `SRW`, and `X3F`, regardless of case. Other extensions are copied without this archival step; DNG is always excluded.
+See [Supported Cameras](#supported-cameras) for the recognized raw extensions and their import handling; extension matching is case-insensitive. Convert partial formats separately with suitable software. Other extensions are copied without the raw archival step; DNG is always excluded from it.
 
 Do not modify raw files or folders while an import is archiving them.
 
-**RAW+JPEG shots:** when the camera records both `DSC_0001.NEF` and `DSC_0001.JPG` for the same picture, both are copied, to `NEF/` and `JPG/`, and renamed to matching camera-aware stems by default (e.g. `2026101710000050-Nikon-Z-8.NEF` and `.JPG`). The NEF is converted to DNG; the JPG is kept as-is, and JPEG-only shots get no DNG. CRW, CR2, CR3, RAF, RW2, ORF, NRW, SR2, SRF and ARW files are likewise converted to DNG. The NEF, CRW, CR2, CR3, RAF, RW2, ORF, NRW, SR2, SRF, and ARW originals are archived by default.
+**RAW+JPEG shots:** when the camera records both `DSC_0001.NEF` and `DSC_0001.JPG` for the same picture, both are copied to `NEF/` and `JPG/` and renamed to matching camera-aware stems by default (e.g. `2026101710000050-Nikon-Z-8.NEF` and `.JPG`). The NEF is converted to DNG and archived by default; the JPG is kept as-is, and JPEG-only shots get no DNG.
 
 **Usage** (installed in `/usr/local/bin`):
 ```bash
@@ -382,7 +475,7 @@ export PHOTO_COPYRIGHT_OWNER="Photographer or Studio Name"
 
 These are the fields Lightroom shows as Copyright, Creator and Copyright Status. IPTC copyright and by-line are updated as well if the file already has IPTC data. The year comes from each photo's capture date, so a New Year's Eve shoot is split between the two years correctly.
 
-- Only DNGs are stamped, including DNG files imported directly from the card. The NEF, CRW, CR2, CR3, RAF, RW2, ORF, NRW, SR2, SRF, and ARW originals stay byte-for-byte as they came off the card, and with `-k` (no conversion) nothing is stamped.
+- Only DNGs are stamped, including DNG files imported directly from the card. Raw originals stay byte-for-byte as they came off the card, and with `-k` (no conversion) nothing is stamped.
 - Only DNGs created or imported by this import are stamped. DNGs imported earlier are left as they are.
 - Any copyright the camera wrote (Nikon's *Copyright information* setting) is replaced in the DNG by the `-c` owner.
 - If stamping fails, those raw files are not filed and a re-run retries them, just like a failed conversion.
@@ -409,7 +502,7 @@ export PHOTO_PHOTOGRAPHER="Photographer Name"
 
 ### `workflow/phototools_rename_raw.sh` — Rename raw photos by capture time
 
-Renames NEF, JPG, CRW, CR2, CR3, RAF, RW2, ORF, NRW, SR2, SRF, and ARW files (and matching `.xmp` sidecars) using the EXIF `DateTimeOriginal` and `SubSecTimeOriginal` tags. Timestamp names always contain at least two subsecond digits: missing values become `00`, and one-digit values are right-padded (for example, `3` becomes `30`). The EXIF `Make` and `Model` are appended by default, producing names such as `2026101720184537-Nikon-Z-8.NEF`; `-m` explicitly keeps camera naming enabled. Missing camera tags produce a warning and a timestamp-only name. Use `-e jpg` to rename JPGs for RAW+JPEG pairs, `-e crw` to rename Canon CRW files, `-e cr2` to rename Canon CR2 files, `-e cr3` to rename Canon CR3 files, `-e raf` to rename Fujifilm RAF files, `-e rw2` to rename Panasonic RW2 files, `-e orf` to rename Olympus ORF files, or `-e sr2` to rename Sony SR2 files.
+Renames files selected by extension (and matching `.xmp` sidecars) using the EXIF `DateTimeOriginal` and `SubSecTimeOriginal` tags. Timestamp names always contain at least two subsecond digits: missing values become `00`, and one-digit values are right-padded (for example, `3` becomes `30`). The EXIF `Make` and `Model` are appended by default, producing names such as `2026101720184537-Nikon-Z-8.NEF`; `-m` explicitly keeps camera naming enabled. Missing camera tags produce a warning and a timestamp-only name. Use `-e` to select an extension, including the formats in [Supported Cameras](#supported-cameras) or `jpg` for RAW+JPEG pairs.
 
 ```
 DSC_0142.NEF -> 2026101720184500-Nikon-Z-8.NEF      (no subseconds; 00 is used)
@@ -436,7 +529,7 @@ phototools_rename_raw.sh [-n] [-r] [-m] [-v] [-e EXT] DIRECTORY
   -m       explicitly include the camera Make and Model (default: on)
   -v       verbose: show the metadata each file is named from and why files are
            skipped (default: off)
-  -e EXT   rename files with this extension instead of NEF, e.g. -e jpg, -e crw, -e cr2, -e cr3, -e raf, -e rw2, -e orf, -e nrw, -e sr2, -e srf or -e arw
+  -e EXT   rename files with this extension instead of NEF, e.g. -e jpg or -e cr2
            (matches upper and lower case; the extension's case is kept)
 ```
 
@@ -502,12 +595,12 @@ The tool requires Azure CLI and Python 3. Set `PHOTO_AZ_ACCOUNT` once in your sh
 
 ### `cloud/phototools_prune_raw.sh` — Archive or delete unneeded RAW files in Azure Blob Storage
 
-Saves storage cost by pruning raw files that are no longer needed. Its matching rules apply to each of NEF, CRW, CR2, CR3, RAF, RW2, ORF, NRW, SR2, SRF, and ARW:
+Saves storage cost by pruning raw files that are no longer needed. Its matching rules apply to the **Yes** raw formats in [Supported Cameras](#supported-cameras), excluding DNG:
 
-1. Every `NEF.zip`, `CRW.zip`, `CR2.zip`, `CR3.zip`, `RAF.zip`, `RW2.zip`, `ORF.zip`, `NRW.zip`, `SR2.zip`, `SRF.zip`, and `ARW.zip` blob is pruned.
-2. A `.nef`, `.crw`, `.cr2`, `.cr3`, `.raf`, `.rw2`, `.orf`, `.nrw`, `.sr2`, `.srf`, or `.arw` blob is pruned only if a non-empty `.dng` in the same container has the same name apart from the extension, ignoring case. The DNG must be in the same folder or in the `DNG/` folder beside its `NEF/`, `CRW/`, `CR2/`, `CR3/`, `RAF/`, `RW2/`, `ORF/`, `NRW/`, `SR2/`, `SRF/`, or `ARW/` folder. Unmatched raw files are kept and counted.
+1. Matching raw archives such as `NEF.zip` and `photo.nef.zip` are pruned without checking for a DNG. The shell tool does not delete CR3 archives with `-D`, because older archives may contain originals without replacements; it can still archive them.
+2. An individual raw blob is pruned only if a non-empty `.dng` in the same container has the same name apart from the extension, ignoring case. The DNG must be in the same folder or in the `DNG/` folder beside the corresponding raw-format folder. Unmatched raw files are kept and counted.
 
-Matching is by name, so run this tool before renaming DNGs with `phototools_rename_dng.sh`. When using `-p`, choose a prefix that includes both the raw (NEF, CRW, CR2, CR3, RAF, RW2, ORF, NRW, SR2, SRF, ARW) and DNG folders; DNGs outside the prefix are not considered.
+Matching is by name, so run this tool before renaming DNGs with `phototools_rename_dng.sh`. When using `-p`, choose a prefix that includes both the raw and DNG folders; DNGs outside the prefix are not considered.
 
 **Nothing is changed by default.** The tool lists what it found, then asks once whether to go ahead (it needs a terminal to ask on; without one it stops and changes nothing). Use `-y` to skip the question, or `-n` for a dry run that only reports. By default pruned blobs are moved to the **Archive** access tier (the cheapest tier, but reading a blob again takes hours and has a 180-day minimum charge); blobs already in the Archive tier are skipped. With `-D` they are deleted permanently instead.
 
@@ -629,7 +722,7 @@ Uploads local folders into Azure Blob Storage containers, one container per cate
 1. **Sign in** — as you (your existing `az login`) or as a service principal (`-I sp`, see [Service principal setup](#service-principal-setup)).
 2. **Check** — before anything is uploaded, every container is checked: it must exist and the signed-in identity must have access. If a container does not exist, the script asks whether to create it (see `-c`). Problems stop the run with a message naming the missing role.
 3. **Authorize azcopy** — by default the script creates a short-lived **user delegation SAS** for each container. The SAS is signed with your Entra ID sign-in, never with storage account keys, so account keys can stay disabled. It allows only read/create/write/list, never delete, and is HTTPS-only and never printed or logged. With `-A oauth`, azcopy signs in itself instead and renews its own tokens. That suits very long uploads, which could outlast a SAS.
-4. **Upload** — files under each folder go to its container, except `.NEF` and `.ZIP` files, which are skipped by default (see [Ignoring file extensions](#ignoring-file-extensions) and [Where files go in the container](#where-files-go-in-the-container)):
+4. **Upload** — files under each folder go to its container, except the default ignored raw and `.ZIP` extensions (see [Ignoring file extensions](#ignoring-file-extensions) and [Where files go in the container](#where-files-go-in-the-container)):
    - The source folder's own name becomes the top folder in the container (`-N` turns this off).
    - Each first-level subfolder becomes a folder below that, keeping everything below it.
    - Files sitting directly in the folder go into a `general/` folder.
@@ -653,7 +746,7 @@ phototools_upload_azure.sh -a ACCOUNT -u CONTAINER=DIR [-u CONTAINER=DIR ...] [o
   -N            do not use the name of DIR as a folder in the container
   -r RETRY      retry folder root (default: $PHOTO_UPLOAD_RETRY, else DIR/.upload-retry)
   -R            retry mode: upload only what is in the retry folders
-  -e EXTENSIONS comma-separated filename extensions to ignore (default: $PHOTO_UPLOAD_IGNORE_EXTENSIONS, else nef,crw,cr2,cr3,raf,rw2,orf,nrw,sr2,srf,arw,zip)
+  -e EXTENSIONS comma-separated filename extensions to ignore (default: $PHOTO_UPLOAD_IGNORE_EXTENSIONS, else nef,crw,cr2,cr3,raf,rw2,orf,nrw,sr2,srf,arw,3fr,dcr,dcs,drf,erf,fff,iiq,kdc,mef,mos,mrw,pef,raw,rwl,srw,zip)
   -I user|sp    who signs in: user = your az login, sp = a service principal (default: user)
   -i APP_ID     service principal application (client) ID
   -z TENANT     Entra tenant ID
@@ -670,7 +763,9 @@ phototools_upload_azure.sh -a ACCOUNT -u CONTAINER=DIR [-u CONTAINER=DIR ...] [o
 
 Exit status: `0` everything uploaded (or already there), `2` some files failed and were moved to the retry folder, `1` error (nothing uploaded).
 
-**Ignoring file extensions:** `.NEF`, `.CRW`, `.CR2`, `.CR3`, `.RAF`, `.RW2`, `.ORF`, `.NRW`, `.SR2`, `.SRF`, `.ARW` and `.ZIP` files are skipped by default, regardless of case, in both normal and retry runs. Set `PHOTO_UPLOAD_IGNORE_EXTENSIONS` or pass `-e` with a comma-separated list (extensions without dots) to change the list. An empty value disables filtering; for example, use `-e ''` to include all extensions or `-e nef` to ignore only NEF files.
+#### Ignoring file extensions
+
+The **Yes** raw formats in [Supported Cameras](#supported-cameras), excluding DNG, and `.ZIP` files are skipped by default, regardless of case, in both normal and retry runs. Partial formats are not ignored by default. Set `PHOTO_UPLOAD_IGNORE_EXTENSIONS` or pass `-e` with a comma-separated list (extensions without dots) to change the list. An empty value disables filtering; for example, use `-e ''` to include all extensions or `-e nef` to ignore only NEF files.
 
 **Choosing the storage account (`-a` / `PHOTO_AZ_ACCOUNT`):** this is the *name* of the Azure storage account that holds your category containers. It's the first part of the account's blob address `https://<name>.blob.core.windows.net`. Storage account names are 3–24 lowercase letters and digits and are unique across all of Azure. Use the bare name, not the URL, the resource group, or a container name. To find it:
 ```bash
@@ -694,7 +789,9 @@ export PHOTO_AZ_ACCOUNT=storageaccount
 
 Being *Owner* of the subscription is not enough for either one: Owner manages the account but can't read or write blobs. The pre-upload check (and `-n`) reports this before anything is uploaded.
 
-**Where files go in the container:** by default the name of the source folder itself becomes a folder in the container, and everything is placed inside it. Inside that folder, every first-level subfolder of the source folder keeps its name. Files directly in the source folder (not in a subfolder) go into a folder called `general`, which is created the first time and added to after that. For `-u grand-haven=~/Export/GrandHaven`:
+#### Where files go in the container
+
+By default the name of the source folder itself becomes a folder in the container, and everything is placed inside it. Inside that folder, every first-level subfolder of the source folder keeps its name. Files directly in the source folder (not in a subfolder) go into a folder called `general`, which is created the first time and added to after that. For `-u grand-haven=~/Export/GrandHaven`:
 
 | Local file                                  | Blob in `grand-haven`                  | With `-p 2026`                            | With `-N`                    |
 |---------------------------------------------|----------------------------------------|-------------------------------------------|------------------------------|
@@ -814,7 +911,7 @@ A service principal lets the upload run under its own identity instead of yours,
 | azcopy authorization   | `-A`   | `PHOTO_AZ_TRANSFER`                                         | `sas`                |
 | Missing containers     | `-c`   | `PHOTO_AZ_CREATE_CONTAINERS`                                | `ask`                |
 | Retry folder root      | `-r`   | `PHOTO_UPLOAD_RETRY`                                        | `DIR/.upload-retry`  |
-| Ignored extensions     | `-e`   | `PHOTO_UPLOAD_IGNORE_EXTENSIONS`                            | `nef,crw,cr2,cr3,raf,rw2,orf,nrw,sr2,srf,arw,zip` |
+| Ignored extensions     | `-e`   | `PHOTO_UPLOAD_IGNORE_EXTENSIONS`                            | `nef,crw,cr2,cr3,raf,rw2,orf,nrw,sr2,srf,arw,3fr,dcr,dcs,drf,erf,fff,iiq,kdc,mef,mos,mrw,pef,raw,rwl,srw,zip` |
 | Reports and logs       | —      | `PHOTO_UPLOAD_LOGS`                                         | `~/.photo-tools/upload-runs` |
 | Verbose output         | `-v`   | `PHOTO_UPLOAD_VERBOSE=1`                                    | off                  |
 
@@ -845,6 +942,56 @@ If both a certificate and a secret are set, the certificate is used.
 
 ---
 
+### `cloud/phototools_upload_aws.sh` — Upload photo folders to Amazon S3
+
+Uploads one local folder to an S3 bucket using `aws s3 sync`. The AWS CLI handles authentication and region selection using its standard configuration, environment variables, or IAM roles. No credentials are accepted on the command line.
+
+The source folder's contents are placed at the bucket root or under an optional prefix, retaining their relative paths. Camera RAW formats and ZIP files are excluded by default, matching the Azure uploader. Existing objects are not deleted; AWS CLI sync compares file size and modification time to decide what to upload. Use `-n` to preview changes before uploading.
+
+**Usage** (installed in `/usr/local/bin`):
+```bash
+phototools_upload_aws.sh -b BUCKET [-p PREFIX] [-e EXTENSIONS] [-n] [-v] DIR
+
+  -b BUCKET     S3 bucket (default: $AWS_BUCKET)
+  -p PREFIX     optional destination prefix inside the bucket
+  -e EXTENSIONS comma-separated filename extensions to ignore (default:
+                $PHOTO_UPLOAD_IGNORE_EXTENSIONS, else camera RAWs and ZIP)
+  -n            dry run: show what would be uploaded, without changing S3
+  -v            verbose: show the AWS CLI command being run
+```
+
+Configure AWS credentials and permissions using the AWS CLI's standard profile, environment, or IAM role mechanisms. The identity needs `s3:ListBucket` on the bucket and `s3:PutObject` on the destination objects; `s3:AbortMultipartUpload` is useful for cleaning up interrupted large uploads. The tool never requests deletion permissions or passes `--delete`.
+
+The uploader inherits these environment variables from the shell or GUI launcher:
+
+| Variable | Purpose |
+|---|---|
+| `AWS_ACCESS_KEY_ID` | Access key ID for AWS CLI authentication. |
+| `AWS_SECRET_ACCESS_KEY` | Secret key corresponding to the access key ID. |
+| `AWS_SESSION_TOKEN` | Session token required with temporary access keys. |
+| `AWS_DEFAULT_REGION` | Default AWS region, for example `us-east-1`. |
+| `AWS_PROFILE` | Named AWS CLI profile, for example an IAM Identity Center profile. |
+| `AWS_BUCKET` | Default bucket for this photo-tools uploader; overridden by `-b` or `-Bucket`. |
+
+Access key environment variables take precedence over profile credentials. An AWS username is not needed for access-key authentication. Alternatively, configure a profile with `aws configure` or sign in with `aws sso login --profile PROFILE`. Prefer temporary credentials or an IAM role; if using keys, set them only in the current session, avoid shell history and startup files, and never commit them. See the [AWS CLI environment variable documentation](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-envvars.html).
+
+```bash
+# Preview an event folder
+phototools_upload_aws.sh -b my-photo-bucket -p 2026 -n ~/Export/Trip
+
+# Upload it
+phototools_upload_aws.sh -b my-photo-bucket -p 2026 ~/Export/Trip
+
+# Use the standard AWS_PROFILE and AWS_BUCKET environment variables
+export AWS_PROFILE=photography
+export AWS_BUCKET=my-photo-bucket
+phototools_upload_aws.sh -p 2026 ~/Export/Trip
+```
+
+Use `-e ''` to include every extension or set `PHOTO_UPLOAD_IGNORE_EXTENSIONS` to customize the default RAW/ZIP exclusions. The tool returns the AWS CLI exit status; it does not create an Azure-style retry folder.
+
+---
+
 ## Graphical interface (macOS)
 
 `gui/phototools_gui.py` is a window that follows the [Workflow](#workflow) above, one tab per step. It builds the same commands you would type in Terminal and shows their output as they run, so the scripts remain the single source of truth.
@@ -861,21 +1008,38 @@ phototools_gui.command               # after install/install.sh
 |**1. Import**|`phototools_import_photos.sh`|Destination folder and event name (shared at the top), optional card mount point, copyright owner, photographer and date folder, and the `-k`, `-z`, `-V`, `-F`, `-x` options. Repeat for each SD card.|
 |**2. Rename DNGs**|`phototools_rename_dng.sh`|Pick the date folders (every `YYYYMMDD/DNG` under the destination is listed); run once all cards are imported.|
 |**3. Process**|—|A reminder to edit in Lightroom or similar, and a button that opens the destination in Finder.|
-|**4. Upload**|`phototools_upload_azure.sh`|Storage account, container, the whole event/date folder, optional prefix and tier. Tick **Retry failed files only** for `-R`.|
-|**Other**|NEF/JPG rename, Azure report, prune, archive, unarchive|Select a utility and fill in its fields.|
+|**4. Upload**|`phototools_upload_azure.sh` or `phototools_upload_aws.sh`|Choose Azure or AWS S3. For Azure, enter the storage account, container, folder, and optional prefix and tier; select **Retry failed files only** for `-R`. For S3, enter the existing bucket, folder, and optional prefix.|
+|**Other**|Raw/JPG rename, Azure report, prune, archive, unarchive|Select a utility and fill in its fields.|
 
-Where supported, **Preview (dry run)** uses `-n` to show what a script would do. **Stop** ends a script running in the GUI, **Exit** closes the window, and **Verbose** adds `-v`. Use **Stop** before exiting if you need to end a running script. The window remembers the destination, event, copyright owner, photographer, Azure account, container, prefix and tier in `~/.phototools_gui.json`, and takes first-run defaults from `PHOTO_IMPORT_DEST`, `PHOTO_COPYRIGHT_OWNER`, `PHOTO_PHOTOGRAPHER` and `PHOTO_AZ_ACCOUNT`.
+Where supported, **Preview (dry run)** uses `-n` to show what a script would do. **Stop** ends a script running in the GUI, **Exit** closes the window, and **Verbose** adds `-v`. Use **Stop** before exiting if you need to end a running script. The window remembers the destination, event, copyright owner, photographer, Azure account, container, prefix and tier, and S3 bucket and prefix in `~/.phototools_gui.json`. First-run defaults come from `PHOTO_IMPORT_DEST`, `PHOTO_COPYRIGHT_OWNER`, `PHOTO_PHOTOGRAPHER`, `PHOTO_AZ_ACCOUNT` and `AWS_BUCKET`.
 
 Notes:
 - Azure prune, archive and unarchive require confirmation in the GUI before running without the scripts' terminal prompt. Preview first to review the affected blobs; pruning can permanently delete them. A blank prune container means all containers in the account.
 - Azure reports run directly (there is no preview); leave the Excel file blank for a summary.
 - The scripts run with `/opt/homebrew/bin` and `/usr/local/bin` added to `PATH`, so Homebrew tools are found when the GUI is started from Finder.
 - Sign in with `az login` in Terminal before uploading. The GUI cannot answer prompts, so a missing container is created only if you set **Create missing container** to `yes`.
+- For S3, configure AWS CLI credentials before launching the GUI. The GUI inherits AWS environment variables and uses the CLI's normal credential chain; sign in first if using SSO. RAW and ZIP files are excluded by default; see [AWS upload](#cloudphototools_upload_awssh--upload-photo-folders-to-amazon-s3) for credentials and customization.
 - It needs Python 3 with tkinter (Tk 8.6 or newer). With Homebrew, run
   `brew install python-tk`, then start the `.command` launcher; it looks for
   a compatible Python, including versioned Homebrew executables. Running the
   Python file directly requires choosing a Python with a compatible tkinter;
   Apple's older Python/Tk can otherwise display a blank window.
+
+## Graphical interface (Windows 11)
+
+`gui\phototools_gui.py` provides the same tabbed workflow as the macOS GUI and runs the Windows PowerShell versions of the tools. It has tabs for importing photos, renaming DNGs, processing the event, uploading to Azure or S3, and other photo/Azure utilities.
+
+Run the launcher from the repository, or install the GUI with the tools:
+
+```powershell
+gui\phototools_gui.bat
+install\install.ps1
+phototools_gui.bat                 # after installation, in a new terminal
+```
+
+The GUI needs Python 3 with tkinter, which `install\install.ps1` installs if it is missing. The GUI uses only Python's standard library. The PowerShell execution policy and downloaded-file guidance in [Install (Windows)](#install-windows) also apply to the tool scripts.
+
+The tabs and safety features match the macOS GUI: **Preview (dry run)** where supported, **Stop**, **Verbose**, and confirmation before prune, archive, and unarchive operations. It remembers its settings in `%USERPROFILE%\.phototools_gui.json`. Sign in with `az login` in PowerShell before uploading to Azure; use **Create missing container** to control unattended creation. For S3, configure AWS CLI credentials before launching the GUI; it inherits AWS environment variables, uses the CLI's normal credential chain, and excludes RAW and ZIP files by default.
 
 ## Installation (macOS)
 
@@ -889,9 +1053,10 @@ Notes:
 | Azure CLI           | `phototools_upload_azure.sh`                  | `brew install azure-cli`                 |
 | azcopy              | `phototools_upload_azure.sh`                  | `brew install azcopy`                    |
 | jq                  | `phototools_upload_azure.sh`                  | included with macOS 15+, else `brew install jq` |
+| AWS CLI             | `phototools_upload_aws.sh`                    | `brew install awscli`                    |
 | Python 3            | `phototools_report_azure.sh`, `phototools_prune_raw.sh`, `phototools_archive_container.sh`, `phototools_unarchive_container.sh` | `brew install python`                    |
 
-The GUI additionally needs tkinter (`brew install python-tk`). `install/install.sh` requires `cloud/phototools_upload_azure.sh`, checks and installs missing prerequisites first, then copies the tool scripts. Azure CLI, azcopy, and jq are required to run `phototools_upload_azure.sh`; Azure CLI and Python 3 are required for `phototools_report_azure.sh`, `phototools_prune_raw.sh`, `phototools_archive_container.sh` and `phototools_unarchive_container.sh`. To check or install prerequisites on their own:
+The GUI additionally needs tkinter (`brew install python-tk`). `install/install.sh` requires `cloud/phototools_upload_azure.sh`, checks and installs missing prerequisites first, then copies the tool scripts. AWS CLI is required to run `phototools_upload_aws.sh`. Azure CLI, azcopy, and jq are required to run `phototools_upload_azure.sh`; Azure CLI and Python 3 are required for `phototools_report_azure.sh`, `phototools_prune_raw.sh`, `phototools_archive_container.sh` and `phototools_unarchive_container.sh`. To check or install prerequisites on their own:
 
 ```bash
 tools/phototools_prereqs.sh -n        # check only: report what's missing
@@ -906,6 +1071,8 @@ Add `-v` to `prereqs.sh`, `update.sh` or `install.sh` for verbose output (how ea
 - If exiftool is installed but not on your `PATH`, the script says so and shows the line to add to `~/.zprofile`.
 - If DNG Converter lives somewhere other than `/Applications`, set `DNG_CONVERTER` to its path; both `tools/phototools_prereqs.sh` and `phototools_import_photos.sh` use it.
 - Without DNG Converter, `phototools_import_photos.sh -k` still works (it copies and renames but makes no DNGs).
+
+The [`.zshrc.example`](.zshrc.example) template lists optional macOS environment settings. Copy only the settings you need into your existing `~/.zshrc`, fill them in, and uncomment them; do not overwrite an existing configuration. Unset settings keep their defaults. Keep credentials out of `~/.zshrc` and the repository; use an AWS credential provider, macOS Keychain, or the current shell session instead.
 
 ### Install to `/usr/local/bin`
 
@@ -962,6 +1129,7 @@ The `.ps1` scripts below are Windows PowerShell versions of the bash tools; ever
 | `workflow/phototools_rename_raw.sh`    | `workflow/phototools_rename_raw.ps1`    |
 | `workflow/phototools_rename_dng.sh`    | `workflow/phototools_rename_dng.ps1`    |
 | `cloud/phototools_upload_azure.sh`     | `cloud/phototools_upload_azure.ps1`     |
+| `cloud/phototools_upload_aws.sh`       | `cloud/phototools_upload_aws.ps1`       |
 | `cloud/phototools_report_azure.sh`     | `cloud/phototools_report_azure.ps1`     |
 | `cloud/phototools_prune_raw.sh`        | `cloud/phototools_prune_raw.ps1`        |
 | `cloud/phototools_archive_container.sh` | `cloud/phototools_archive_container.ps1` |
@@ -978,8 +1146,10 @@ PowerShell parameter names are not case-sensitive, so the one-letter bash flags 
 | Adobe DNG Converter | `phototools_import_photos.ps1`                    | `winget install Adobe.DNGConverter`                       |
 | Azure CLI           | `phototools_upload_azure.ps1`, `phototools_report_azure.ps1`, `phototools_prune_raw.ps1`, `phototools_archive_container.ps1`, `phototools_unarchive_container.ps1` | `winget install Microsoft.AzureCLI` |
 | azcopy              | `phototools_upload_azure.ps1`                     | `winget install Microsoft.Azure.AZCopy.10`                |
+| AWS CLI             | `phototools_upload_aws.ps1`                       | `winget install Amazon.AWSCLI`                            |
+| Python 3 with tkinter | `phototools_gui.py` | `winget install Python.Python.3.14` |
 
-There is no `jq`, `zip`/`unzip` or Python requirement on Windows: PowerShell reads JSON itself, and raw folders and Excel workbooks are zipped with .NET.
+There is no `jq` or `zip`/`unzip` requirement on Windows: PowerShell reads JSON itself, and raw folders and Excel workbooks are zipped with .NET. Python is required only for the GUI.
 
 ```powershell
 tools\phototools_prereqs.ps1 -CheckOnly   # check only: report what's missing
@@ -987,7 +1157,7 @@ tools\phototools_prereqs.ps1              # install anything missing
 tools\phototools_update.ps1               # install missing prerequisites and update winget-managed dependencies
 ```
 
-- Some installers (Adobe DNG Converter, Azure CLI) ask for administrator approval with a UAC prompt.
+- Some installers (Adobe DNG Converter, Azure CLI, AWS CLI) ask for administrator approval with a UAC prompt.
 - A program installed during the run may not be on `PATH` until you open a new PowerShell window; the script tells you when that is the case.
 - If DNG Converter is installed somewhere other than `C:\Program Files\Adobe\Adobe DNG Converter.exe`, set `DNG_CONVERTER` to the path of `Adobe DNG Converter.exe`; both `tools\phototools_prereqs.ps1` and `phototools_import_photos.ps1` use it.
 - Without DNG Converter, `phototools_import_photos.ps1 -SkipDng` still works (it copies and renames but makes no DNGs).
@@ -1017,6 +1187,7 @@ The installer:
 - runs `tools\phototools_prereqs.ps1` to install any missing prerequisites, and stops if one can't be installed;
 - copies every tool script, including `phototools_prereqs.ps1` and `phototools_update.ps1`, into `%LOCALAPPDATA%\photo-tools\bin`, creating it if needed (no administrator rights needed);
 - adds that folder to your **user** `PATH`, so the tools run by name from any new PowerShell window (`-NoPath` skips this).
+- installs `phototools_gui.py` and `phototools_gui.bat` alongside the tools for launching the graphical interface.
 
 Use `-Destination DIR` to install somewhere else. Install all scripts to the same folder, since `phototools_import_photos.ps1` needs `phototools_rename_raw.ps1` next to it. Re-run the installer after pulling updates; installed copies are replaced.
 
@@ -1029,7 +1200,7 @@ install\uninstall.ps1 -DryRun   # preview what would be removed
 install\uninstall.ps1           # remove the installed scripts
 ```
 
-`install\uninstall.ps1` removes every photo-tools script from `%LOCALAPPDATA%\photo-tools\bin` (use `-Destination DIR` if you installed somewhere else; `-VerboseLog` shows each decision). Other files in that folder are left alone. When the folder is left empty it is deleted and removed from your user `PATH` (`-KeepPath` leaves the `PATH` alone). Prerequisites are not removed.
+`install\uninstall.ps1` removes every photo-tools script and the GUI files from `%LOCALAPPDATA%\photo-tools\bin` (use `-Destination DIR` if you installed somewhere else; `-VerboseLog` shows each decision). Other files in that folder are left alone. When the folder is left empty it is deleted and removed from your user `PATH` (`-KeepPath` leaves the `PATH` alone). Prerequisites are not removed.
 
 ### Settings (Windows)
 
@@ -1048,7 +1219,7 @@ To set a variable only for the current PowerShell window, use `$env:NAME = 'valu
 
 ### `phototools_import_photos.ps1` — Import and organize photos from an SD card
 
-Works like [`phototools_import_photos.sh`](#workflowimport_photossh--import-and-organize-photos-from-an-sd-card): copy and verify, rename NEFs/CRWs/CR2s/CR3s/RAFs/RW2s/ORFs/NRWs/SR2s/SRFs/ARWs/DNGs/JPGs to capture time, convert NEF, CRW, CR2, CR3, RAF, RW2, ORF, NRW, SR2, SRF and ARW files to DNG (imported DNGs are renamed and stamped, not converted), stamp the copyright, and archive raw folders by extension. The archive layout includes `NEF.zip`, `CRW.zip`, `CR2.zip`, `CR3.zip`, `RAF.zip`, `RW2.zip`, `ORF.zip`, `NRW.zip`, `SR2.zip`, `JPG\`, `DNG\`, `prod\`, and other file-type folders.
+Works like [`phototools_import_photos.sh`](#workflowphototools_import_photossh--import-and-organize-photos-from-an-sd-card): copy and verify, rename and convert supported raw formats, tag imported and converted DNGs, and archive raw folders by extension. See [Supported Cameras](#supported-cameras) for format handling and the shell tool's archive layout.
 
 ```powershell
 phototools_import_photos.ps1 -EventName EVENT [options]
@@ -1105,10 +1276,10 @@ phototools_rename_raw.ps1 [-DryRun] [-Recurse] [-Extension EXT] DIRECTORY
   -DryRun      show what would be renamed, change nothing        (bash: -n)
   -Recurse     recurse into subdirectories                       (bash: -r)
   -Extension   rename files with this extension instead of NEF,  (bash: -e)
-               e.g. -Extension jpg, crw, cr2, cr3, raf, rw2, orf, nrw, sr2, srf or arw (case-insensitive; original case is kept)
+               e.g. -Extension jpg or -Extension cr2 (case-insensitive; original case is kept)
 ```
 
-Same naming rules as `phototools_rename_raw.sh`: `DSC_0143.NEF` becomes `2026101720184537.NEF`, `_1`, `_2`, … are added on clashes, `.xmp` sidecars are renamed with their photo, and files without a capture time are skipped. For Canon CRW, CR2 or CR3 files, use `-Extension crw`, `-Extension cr2` or `-Extension cr3`; for Fujifilm RAF files, use `-Extension raf`; for Panasonic RW2 files, use `-Extension rw2`; for Olympus ORF files, use `-Extension orf`; for Nikon Coolpix NRW files, use `-Extension nrw`; for Sony SR2 files, use `-Extension sr2`; for Sony SRF files, use `-Extension srf`; for Sony ARW files, use `-Extension arw`.
+Same naming rules as [`phototools_rename_raw.sh`](#workflowphototools_rename_rawsh--rename-raw-photos-by-capture-time): camera Make and Model are included by default, `_1`, `_2`, … are added on clashes, `.xmp` sidecars are renamed with their photo, and files without a capture time are skipped. Use `-Extension` to select the desired format.
 
 ### `phototools_rename_dng.ps1` — Rename DNG files by date, event, and serial
 
@@ -1164,7 +1335,7 @@ phototools_report_azure.ps1 -Account storageaccount -Detail $HOME\Desktop\storag
 
 ### `phototools_prune_raw.ps1` — Archive or delete unneeded RAW files in Azure Blob Storage
 
-Same rules and report as [`phototools_prune_raw.sh`](#cloudphototools_prune_rawsh--archive-or-delete-unneeded-raw-files-in-azure-blob-storage). The matching rules prune NEF, CRW, CR2, CR3, RAF, RW2, ORF, NRW, SR2, SRF, and ARW files with corresponding non-empty DNGs, plus NEF.zip, CRW.zip, CR2.zip, CR3.zip, RAF.zip, RW2.zip, ORF.zip, NRW.zip, SR2.zip, and SRF.zip archives. Nothing is changed by default: it lists what it found and asks once (it needs a console to ask on; without one use `-Yes`). Pruned blobs are moved to the Archive tier, or deleted permanently with `-Delete`. The identity needs the **Storage Blob Data Contributor** role.
+Uses the matching rules and report described for [`phototools_prune_raw.sh`](#cloudphototools_prune_rawsh--archive-or-delete-unneeded-raw-files-in-azure-blob-storage), except that PowerShell also selects CR3 archives for deletion with `-Delete`. Nothing is changed by default: it lists what it found and asks once (it needs a console to ask on; without one use `-Yes`). Pruned blobs are moved to the Archive tier, or deleted permanently with `-Delete`. The identity needs the **Storage Blob Data Contributor** role.
 
 ```powershell
 phototools_prune_raw.ps1 [-Account ACCOUNT] [-Container C[,C2 ...]] [-Prefix PREFIX] [-Delete] [-DryRun | -Yes] [-List]
@@ -1226,7 +1397,7 @@ phototools_unarchive_container.ps1 -Account storageaccount -Container charlevoix
 
 ### `phototools_upload_azure.ps1` — Upload photo folders to Azure Blob Storage
 
-Works exactly like [`phototools_upload_azure.sh`](#cloudupload_azuresh--upload-photo-folders-to-azure-blob-storage) (sign in, check every container, upload with `azcopy`, report and retry), including the container layout, `general/` folder, `report.txt`, `retry-manifest.tsv` and exit codes `0` / `1` / `2`.
+Works like [`phototools_upload_azure.sh`](#cloudphototools_upload_azuresh--upload-photo-folders-to-azure-blob-storage) (sign in, check every container, upload with `azcopy`, report and retry), including the container layout, `general/` folder, `report.txt`, `retry-manifest.tsv` and exit codes `0` / `1` / `2`.
 
 | macOS option   | Windows parameter                       | Environment variable                              |
 |----------------|-----------------------------------------|---------------------------------------------------|
@@ -1281,6 +1452,25 @@ Differences from the Mac version:
 - **Certificates:** the Mac version warns if other users can read the certificate file. Windows file permissions work differently, so keep the PEM in a folder only your account can read, such as `%USERPROFILE%\.photo-tools`.
 - **Logs and reports** go to `%USERPROFILE%\.photo-tools\upload-runs\<date-time>\` (change it with `PHOTO_UPLOAD_LOGS`).
 - **JSON** from `azcopy` is parsed by PowerShell, so `jq` is not needed.
+
+### `phototools_upload_aws.ps1` — Upload photo folders to Amazon S3
+
+Works like [`phototools_upload_aws.sh`](#cloudphototools_upload_awssh--upload-photo-folders-to-amazon-s3), including the environment variables listed there. Set them in PowerShell as `$env:VARIABLE_NAME` for the current session, or use an AWS CLI profile or IAM role. The identity needs `s3:ListBucket` and `s3:PutObject` for the target bucket and prefix.
+
+```powershell
+# Preview an event folder
+phototools_upload_aws.ps1 -Bucket my-photo-bucket -Source 'D:\Export\Trip' -Prefix 2026 -DryRun
+
+# Upload it
+phototools_upload_aws.ps1 -Bucket my-photo-bucket -Source 'D:\Export\Trip' -Prefix 2026
+
+# Use AWS_PROFILE and AWS_BUCKET from the environment
+$env:AWS_PROFILE = 'photography'
+$env:AWS_BUCKET = 'my-photo-bucket'
+phototools_upload_aws.ps1 -Source 'D:\Export\Trip' -Prefix 2026
+```
+
+Camera RAW formats and ZIP files are excluded by default. Use `-IgnoreExtensions ''` to include all extensions or set `PHOTO_UPLOAD_IGNORE_EXTENSIONS` to customize the list. Existing objects are not deleted, and the script returns the AWS CLI exit status.
 
 ### Windows tips
 
