@@ -60,7 +60,8 @@ PREFIX="${PREFIX#/}"
 while [ -n "$PREFIX" ] && [ "${PREFIX%/}" != "$PREFIX" ]; do PREFIX="${PREFIX%/}"; done
 [ -z "$PREFIX" ] || TARGET="$TARGET/$PREFIX"
 
-AWS_ARGS=(s3 sync "$SOURCE" "$TARGET" --no-progress --only-show-errors)
+AWS_ARGS=(s3 sync "$SOURCE" "$TARGET" --no-progress)
+[ "$DRY_RUN" -eq 1 ] || AWS_ARGS+=(--only-show-errors)
 if [ -n "$IGNORE_EXTENSIONS" ]; then
     IFS=',' read -r -a extensions <<< "$IGNORE_EXTENSIONS"
     for extension in "${extensions[@]}"; do
