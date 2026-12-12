@@ -88,7 +88,8 @@ $target = "s3://$Bucket"
 $cleanPrefix = if ($Prefix) { $Prefix.Trim('/').Replace('\', '/') } else { '' }
 if ($cleanPrefix) { $target += "/$cleanPrefix" }
 
-$awsArgs = @('s3', 'sync', $Source, $target, '--no-progress', '--only-show-errors')
+$awsArgs = @('s3', 'sync', $Source, $target, '--no-progress')
+if (-not $DryRun) { $awsArgs += '--only-show-errors' }
 foreach ($extension in $extensions) {
     $pattern = -join @($extension.ToCharArray() | ForEach-Object {
         if ([char]::IsLetter($_)) { '[' + $_.ToString().ToLowerInvariant() + $_.ToString().ToUpperInvariant() + ']' }
