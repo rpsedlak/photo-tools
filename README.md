@@ -14,6 +14,7 @@ Every tool also has a PowerShell version for Windows 11; see [Windows 11 (PowerS
 
 - [Note from the author](#note-from-the-author)
 - [Change history](#change-history)
+- [Known issues](#known-issues)
 - [Supported platforms](#supported-platforms)
 - [Supported cameras](#supported-cameras)
 - [Repository layout](#repository-layout)
@@ -69,17 +70,23 @@ I created this repository of tools to assist in my personal photography workflow
 
 ## Change history
 
-The entries below summarize the published releases and current 2.0 work. For individual changes and commits, see the linked release notes.
+The entries below summarize published releases, the 2.0 beta, and subsequent 2.0 work. For individual changes and commits, see the linked release notes.
 
-### 2.0 — in progress
+### 2.0 — in progress (after beta)
 
-The following changes are proposed for `release-2-0` and are not yet part of a published release:
+The following changes are on `release-2-0` but are not included in the published 2.0 beta:
+
+- Added a Windows 11 graphical interface for workflow and Azure tools, including a launcher, installation support, and Python prerequisite installation ([PR #83](https://github.com/rpsedlak/photo-tools/pull/83)).
+- Added macOS and Windows AWS S3 uploaders with dry runs, configurable RAW/ZIP exclusions, and AWS CLI prerequisite support; added Azure/AWS selection to the GUI ([PR #88](https://github.com/rpsedlak/photo-tools/pull/88)).
+- Added a macOS shell settings template and AWS credential and setup documentation.
+
+### [2.0 beta](https://github.com/rpsedlak/photo-tools/releases/tag/release_2_0_beta) — 2026-12-04
+
+This prerelease includes the following changes since 1.2:
 
 - Expanded automatic raw import, conversion, archiving, Azure pruning, and upload exclusions to 3FR, DCR, DCS, DRF, ERF, FFF, IIQ, KDC, MEF, MOS, MRW, PEF, RAW, RWL, and SRW.
 - Added archive-only import support for CS1, DC2, GPR, J6I, KC2, MDC, MFW, ORI, PTX, PXN, and STI, alongside the previously recognized archive-only formats.
 - Expanded the GUI raw-renaming choices and added format-specific tests and documentation.
-- Added a Windows 11 graphical interface for workflow and Azure tools, including a launcher, installation support, and setup and usage documentation ([PR #83](https://github.com/rpsedlak/photo-tools/pull/83)).
-- Added an AWS CLI uploader for Amazon S3, with dry runs and default camera RAW exclusions.
 
 ### [1.2](https://github.com/rpsedlak/photo-tools/releases/tag/release_1_2) — 2026-12-04
 
@@ -98,6 +105,18 @@ The following changes are proposed for `release-2-0` and are not yet part of a p
 - Added Azure upload with retry handling, container creation, source-folder naming, and raw-file exclusions; added storage reports, raw pruning, and container archive and selective unarchive tools.
 - Added macOS installation, prerequisite and dependency-update tools, Stream Deck launchers, a graphical interface, and PowerShell equivalents for Windows 11.
 - Added verbose output, large dry-run warnings, explicit import destinations, a 48-hour default Azure SAS lifetime, workflow documentation, supported-camera information, and the MIT license.
+
+---
+
+## Known issues
+
+The following bugs are open as of 2026-12-11:
+
+- **Windows 11 ARW conversion:** ARW files have failed to convert during import ([#84](https://github.com/rpsedlak/photo-tools/issues/84)).
+- **Windows 11 SR2 import:** SR2 files have failed DNG conversion during import ([#85](https://github.com/rpsedlak/photo-tools/issues/85)).
+- **Windows 11 SRF import:** SRF files have failed DNG conversion during import ([#86](https://github.com/rpsedlak/photo-tools/issues/86)).
+
+See the [open bug reports](https://github.com/rpsedlak/photo-tools/issues?q=is%3Aissue+is%3Aopen+label%3Abug) for current status.
 
 ---
 
