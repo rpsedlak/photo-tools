@@ -1019,11 +1019,12 @@ Notes:
 - The scripts run with `/opt/homebrew/bin` and `/usr/local/bin` added to `PATH`, so Homebrew tools are found when the GUI is started from Finder.
 - Sign in with `az login` in Terminal before uploading. The GUI cannot answer prompts, so a missing container is created only if you set **Create missing container** to `yes`.
 - For S3, configure AWS CLI credentials before launching the GUI. The GUI inherits AWS environment variables and uses the CLI's normal credential chain; sign in first if using SSO. RAW and ZIP files are excluded by default; see [AWS upload](#cloudphototools_upload_awssh--upload-photo-folders-to-amazon-s3) for credentials and customization.
-- It needs Python 3 with tkinter (Tk 8.6 or newer). With Homebrew, run
-  `brew install python-tk`, then start the `.command` launcher; it looks for
-  a compatible Python, including versioned Homebrew executables. Running the
-  Python file directly requires choosing a Python with a compatible tkinter;
-  Apple's older Python/Tk can otherwise display a blank window.
+- It needs Python 3 with tkinter (Tk 8.6 or newer). The macOS installer checks
+  for it and installs `python-tk` with Homebrew if needed. The `.command`
+  launcher looks for a compatible Python, including versioned Homebrew
+  executables. Running the Python file directly requires choosing a Python
+  with a compatible tkinter; Apple's older Python/Tk can otherwise display a
+  blank window.
 
 ## Graphical interface (Windows 11)
 
@@ -1055,8 +1056,9 @@ The tabs and safety features match the macOS GUI: **Preview (dry run)** where su
 | jq                  | `phototools_upload_azure.sh`                  | included with macOS 15+, else `brew install jq` |
 | AWS CLI             | `phototools_upload_aws.sh`                    | `brew install awscli`                    |
 | Python 3            | `phototools_report_azure.sh`, `phototools_prune_raw.sh`, `phototools_archive_container.sh`, `phototools_unarchive_container.sh` | `brew install python`                    |
+| tkinter (Tk 8.6+)   | `phototools_gui.py`                 | `brew install python-tk`                 |
 
-The GUI additionally needs tkinter (`brew install python-tk`). `install/install.sh` requires `cloud/phototools_upload_azure.sh`, checks and installs missing prerequisites first, then copies the tool scripts. AWS CLI is required to run `phototools_upload_aws.sh`. Azure CLI, azcopy, and jq are required to run `phototools_upload_azure.sh`; Azure CLI and Python 3 are required for `phototools_report_azure.sh`, `phototools_prune_raw.sh`, `phototools_archive_container.sh` and `phototools_unarchive_container.sh`. To check or install prerequisites on their own:
+`install/install.sh` requires `cloud/phototools_upload_azure.sh`, checks and installs missing prerequisites (including tkinter) first, then copies the tool scripts. AWS CLI is required to run `phototools_upload_aws.sh`. Azure CLI, azcopy, and jq are required to run `phototools_upload_azure.sh`; Azure CLI and Python 3 are required for `phototools_report_azure.sh`, `phototools_prune_raw.sh`, `phototools_archive_container.sh` and `phototools_unarchive_container.sh`. To check or install prerequisites on their own:
 
 ```bash
 tools/phototools_prereqs.sh -n        # check only: report what's missing
