@@ -48,6 +48,7 @@ SCRIPTS_TO_REMOVE=(
     "phototools_rename_raw.sh"
     "phototools_rename_dng.sh"
     "phototools_upload_azure.sh"
+    "phototools_upload_aws.sh"
     "phototools_report_azure.sh"
     "phototools_prune_raw.sh"
     # Previous prefixed names

@@ -1,0 +1,39 @@
+# Copy only the settings you need into ~/.zshrc, then fill them in and
+# uncomment them. Leaving them commented preserves the tools' defaults.
+# Do not put credentials in this file or commit personal settings.
+
+# Photo import
+# export PHOTO_IMPORT_DEST=""
+# export PHOTO_COPYRIGHT_OWNER=""
+# export PHOTO_PHOTOGRAPHER=""
+# export PHOTO_COMPRESS_RAW=""       # 0 disables raw archive compression
+# export DNG_CONVERTER=""           # path to Adobe DNG Converter
+# export DNG_OPTS=""                # converter options
+
+# Azure
+# export PHOTO_AZ_ACCOUNT=""
+# export PHOTO_AZ_AUTH=""           # user or sp
+# export PHOTO_AZ_CLIENT_ID=""
+# export PHOTO_AZ_TENANT_ID=""
+# export PHOTO_AZ_CERT_PATH=""
+# export PHOTO_AZ_KEYCHAIN_SERVICE=""
+# export PHOTO_AZ_TRANSFER=""       # sas or oauth
+# export PHOTO_AZ_CREATE_CONTAINERS="" # ask, yes, or no
+
+# AWS
+# export AWS_BUCKET=""
+# export AWS_PROFILE=""
+# export AWS_DEFAULT_REGION=""
+
+# Upload options shared by Azure and AWS, unless otherwise noted
+# export PHOTO_UPLOAD_IGNORE_EXTENSIONS="" # empty means include all extensions
+# export PHOTO_UPLOAD_RETRY=""       # Azure retry folder
+# export PHOTO_UPLOAD_LOGS=""        # Azure logs folder
+# export PHOTO_UPLOAD_VERBOSE=""     # Azure verbose output
+
+# Credentials: use a credential provider, keychain, or current shell session.
+# Do not uncomment or store these values in ~/.zshrc.
+# export AWS_ACCESS_KEY_ID=""
+# export AWS_SECRET_ACCESS_KEY=""
+# export AWS_SESSION_TOKEN=""
+# export PHOTO_AZ_CLIENT_SECRET=""

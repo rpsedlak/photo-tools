@@ -5,7 +5,7 @@
 #   exiftool             Homebrew formula  (import_photos.sh, rename_raw.sh)
 #   Adobe DNG Converter  Homebrew cask     (import_photos.sh)
 #
-# Azure CLI, azcopy, jq, Python 3   Homebrew formulas (installed if missing)
+# Azure CLI, azcopy, AWS CLI, jq, Python 3   Homebrew formulas (installed if missing)
 #
 # Anything missing is installed with Homebrew. Homebrew itself is not
 # installed automatically; if it's missing you're told how to get it.
@@ -122,8 +122,8 @@ if ! check_dng; then
     fi
 fi
 
-# ---------- Azure tools -------------------------------------------------------
-for t in "az:azure-cli:Azure CLI" "azcopy:azcopy:azcopy" "jq:jq:jq" "python3:python:Python 3"; do
+# ---------- Azure and AWS tools ----------------------------------------------
+for t in "az:azure-cli:Azure CLI" "azcopy:azcopy:azcopy" "aws:awscli:AWS CLI" "jq:jq:jq" "python3:python:Python 3"; do
     cmd="${t%%:*}"; rest="${t#*:}"; formula="${rest%%:*}"; label="${rest#*:}"
     vlog "looking for $cmd on PATH (Homebrew formula $formula)"
     if p=$(command -v "$cmd" 2>/dev/null); then

@@ -22,6 +22,7 @@ class PowerShellInstallationTest(unittest.TestCase):
                 shutil.copy2(ROOT / "gui" / name, root / "gui" / name)
             for relative in (
                 "cloud/phototools_upload_azure.ps1",
+                "cloud/phototools_upload_aws.ps1",
                 "cloud/phototools_prune_raw.ps1",
                 "tools/phototools_update.ps1",
                 "workflow/phototools_import_photos.ps1",
@@ -38,7 +39,7 @@ class PowerShellInstallationTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual(
                 {p.name for p in destination.glob("*.ps1")},
-                {"phototools_upload_azure.ps1", "phototools_update.ps1",
+                {"phototools_upload_azure.ps1", "phototools_upload_aws.ps1", "phototools_update.ps1",
                  "phototools_import_photos.ps1", "phototools_rename_raw.ps1",
                  "phototools_prune_raw.ps1",
                  "phototools_prereqs.ps1"},
