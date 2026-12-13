@@ -5,7 +5,8 @@
 #   exiftool             Homebrew formula  (import_photos.sh, rename_raw.sh)
 #   Adobe DNG Converter  Homebrew cask     (import_photos.sh)
 #
-# Azure CLI, azcopy, AWS CLI, jq, Python 3   Homebrew formulas (installed if missing)
+# Azure CLI, azcopy, AWS CLI, jq, Python 3 and tkinter   Homebrew formulas
+#                                                        (installed if missing)
 #
 # Anything missing is installed with Homebrew. Homebrew itself is not
 # installed automatically; if it's missing you're told how to get it.
@@ -137,6 +138,30 @@ for t in "az:azure-cli:Azure CLI" "azcopy:azcopy:azcopy" "aws:awscli:AWS CLI" "j
         fi
     fi
 done
+
+# ---------- tkinter (macOS GUI) ----------------------------------------------
+check_tkinter() {
+    local p folder
+    local -a folders
+    IFS=: read -r -a folders <<< "/opt/homebrew/bin:/usr/local/bin:$PATH"
+    vlog "checking tkinter with available Python interpreters"
+    for folder in "${folders[@]}"; do
+        for p in "${folder:-.}/python3" "${folder:-.}"/python3.[0-9]*; do
+            [ -x "$p" ] || continue
+            "$p" -c 'import tkinter, sys; sys.exit(0 if tkinter.TkVersion >= 8.6 else 1)' >/dev/null 2>&1 || continue
+            ok "Python 3 with tkinter  ($p)"
+            return 0
+        done
+    done
+    return 1
+}
+
+if ! check_tkinter; then
+    missing "Python 3 with tkinter (needed by the graphical interface)"
+    if brew_install "tkinter" "python-tk" && check_tkinter; then :; else
+        problems=$((problems + 1))
+    fi
+fi
 
 # ---------- summary ----------------------------------------------------------
 echo ""
