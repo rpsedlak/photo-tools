@@ -141,11 +141,19 @@ done
 
 # ---------- tkinter (macOS GUI) ----------------------------------------------
 check_tkinter() {
-    local p
-    vlog "checking tkinter with python3"
-    p=$(command -v python3 2>/dev/null) || return 1
-    "$p" -c 'import tkinter, sys; sys.exit(0 if tkinter.TkVersion >= 8.6 else 1)' >/dev/null 2>&1 || return 1
-    ok "Python 3 with tkinter  ($p)"
+    local p folder
+    local -a folders
+    IFS=: read -r -a folders <<< "/opt/homebrew/bin:/usr/local/bin:$PATH"
+    vlog "checking tkinter with available Python interpreters"
+    for folder in "${folders[@]}"; do
+        for p in "${folder:-.}/python3" "${folder:-.}"/python3.[0-9]*; do
+            [ -x "$p" ] || continue
+            "$p" -c 'import tkinter, sys; sys.exit(0 if tkinter.TkVersion >= 8.6 else 1)' >/dev/null 2>&1 || continue
+            ok "Python 3 with tkinter  ($p)"
+            return 0
+        done
+    done
+    return 1
 }
 
 if ! check_tkinter; then
