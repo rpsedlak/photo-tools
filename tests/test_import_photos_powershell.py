@@ -536,8 +536,10 @@ function Invoke-ExifTool {
 $valid = Test-DngOutput $env:DNG_PATH
 $env:DNG_VALIDATION = '2 Warnings (all minor)'
 $minor = Test-DngOutput $env:DNG_PATH
+$env:DNG_VALIDATION = '1 Warning (minor)'
+$singleMinor = Test-DngOutput $env:DNG_PATH
 $empty = Test-DngOutput $env:EMPTY_DNG_PATH
-@($valid, $minor, $empty) | ConvertTo-Json -Compress
+@($valid, $minor, $singleMinor, $empty) | ConvertTo-Json -Compress
 """,
                 {
                     "DNG_PATH": str(path),
@@ -548,7 +550,7 @@ $empty = Test-DngOutput $env:EMPTY_DNG_PATH
             )
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout), [True, True, False])
+        self.assertEqual(json.loads(result.stdout), [True, True, True, False])
 
     def test_dng_output_with_validation_errors_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
