@@ -780,7 +780,7 @@ phototools_upload_azure.sh -a ACCOUNT -u CONTAINER=DIR [-u CONTAINER=DIR ...] [o
   -K PEM        service principal certificate (PEM with private key + certificate)
   -A sas|oauth  azcopy uses a SAS this script creates, or signs in itself (default: sas)
   -c ask|yes|no missing container: ask before creating it, create it, or stop (default: ask)
-  -t HOURS      SAS lifetime, 1-167 (default 48)
+  -t HOURS      SAS lifetime, 1-167 (default 72)
   -T TIER       blob tier: Hot, Cool, Cold or Archive (default: the account's)
   -O            replace a blob when the local file is newer (default: never replace)
   -n            dry run: sign in and check access, show what would be uploaded
@@ -1479,7 +1479,7 @@ phototools_upload_azure.ps1 -Account storageaccount -Upload "charlevoix=D:\Expor
 
 Missing containers prompt by default; `-CreateContainers yes` creates them privately and `no` stops instead. A dry run reports missing containers without creating them or verifying creation permission, and retry mode never creates them. Creation requires the Storage Blob Data Contributor role at storage-account scope.
 
-`.NEF`, `.CRW`, `.CR2`, `.CR3`, `.RAF`, `.RW2`, `.ORF`, `.NRW`, `.SR2`, `.SRF`, `.ARW` and `.ZIP` files are ignored by default, including in retry mode. Use `-IgnoreExtensions 'nef'` to change the list or `-IgnoreExtensions ''` to include all extensions. The default SAS lifetime is 48 hours; override it with `-SasHours`.
+`.NEF`, `.CRW`, `.CR2`, `.CR3`, `.RAF`, `.RW2`, `.ORF`, `.NRW`, `.SR2`, `.SRF`, `.ARW` and `.ZIP` files are ignored by default, including in retry mode. Use `-IgnoreExtensions 'nef'` to change the list or `-IgnoreExtensions ''` to include all extensions. The default SAS lifetime is 72 hours; override it with `-SasHours`.
 
 Azure itself works the same way as on macOS: see [Access requirements (RBAC)](#access-requirements-rbac) for the role you need, and [Service principal setup](#service-principal-setup) for creating one (the `az` commands are identical; use `$ACCOUNT_ID = az storage account show ... --query id -o tsv` in PowerShell).
 
