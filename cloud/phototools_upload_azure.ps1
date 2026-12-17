@@ -101,7 +101,7 @@ containers are private. Dry runs only report what would be created; retry
 mode never creates containers.
 
 .PARAMETER SasHours
-SAS lifetime in hours, 1-167 (default 48).
+SAS lifetime in hours, 1-167 (default 72).
 
 .PARAMETER Tier
 Blob tier: Hot, Cool, Cold or Archive (default: the account's).
@@ -180,7 +180,7 @@ param(
     [string]$Transfer,
     [ValidateSet('ask', 'yes', 'no')]
     [string]$CreateContainers,
-    [int]$SasHours = 48,
+    [int]$SasHours = 72,
     [ValidateSet('Hot', 'Cool', 'Cold', 'Archive')]
     [string]$Tier,
     [switch]$Overwrite,
@@ -300,7 +300,7 @@ Usage:
   -ClientId, -TenantId, -CertificatePath   service principal settings (-Identity sp)
   -Transfer sas|oauth  how azcopy is authorized (default: sas)
   -CreateContainers ask|yes|no  what to do for missing containers (default: ask)
-  -SasHours HOURS    SAS lifetime, 1-167 (default 48)
+  -SasHours HOURS    SAS lifetime, 1-167 (default 72)
   -Tier TIER         Hot, Cool, Cold or Archive
   -Overwrite         replace a blob when the local file is newer
   -DryRun            sign in and check access, change nothing
