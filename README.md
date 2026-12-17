@@ -70,11 +70,19 @@ I created this repository of tools to assist in my personal photography workflow
 
 ## Change history
 
-The entries below summarize published releases and the 2.0 beta. For individual changes and commits, see the linked release notes.
+The entries below summarize this branch's proposed changes, other open work, and published releases. For individual changes and commits, see the linked release notes.
+
+### This branch — unreleased
+
+- Changed the Azure upload SAS lifetime default from 48 to 72 hours in the macOS and Windows scripts ([#99](https://github.com/rpsedlak/photo-tools/issues/99)).
+
+### Other proposed work — not included in this branch
+
+- [PR #87](https://github.com/rpsedlak/photo-tools/pull/87) proposes accepting a single minor ExifTool warning during Windows DNG validation. The reported ARW failure has not been reproduced with its actual validation output.
 
 ### [2.1](https://github.com/rpsedlak/photo-tools/releases/tag/release-2-1) — 2026-12-13 (UTC)
 
-- Updated macOS prerequisite installation to detect missing or outdated tkinter support across available Python interpreters and install it with Homebrew when needed, so the GUI is ready after installation ([PR #95](https://github.com/rpsedlak/photo-tools/pull/95)).
+- Updated macOS prerequisite checks to find compatible tkinter support across Python interpreters and install it through Homebrew when needed ([PR #95](https://github.com/rpsedlak/photo-tools/pull/95)).
 
 ### [2.0](https://github.com/rpsedlak/photo-tools/releases/tag/release_2_0) — 2026-12-12 (UTC)
 
