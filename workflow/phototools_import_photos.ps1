@@ -154,6 +154,9 @@ Eject the card when finished (only works when the source is a drive root).
 .PARAMETER DryRun
 Show what would happen, change nothing.
 
+.PARAMETER Timestamp
+Prefix each message with the date and time, e.g. [2026-10-17 20:18:45]. Off by default.
+
 .EXAMPLE
 .\phototools_import_photos.ps1 -EventName "Detroit Riverwalk" -Destination D:\Photos -CopyrightOwner "Photographer or Studio Name"
 
@@ -183,11 +186,28 @@ param(
     [switch]$NoCompress,
     [switch]$Force,
     [switch]$Eject,
-    [switch]$DryRun
+    [switch]$DryRun,
+    [switch]$Timestamp
 )
 
 # Native commands (exiftool) may write to stderr; that must never become a terminating error in 5.1.
 $ErrorActionPreference = 'Continue'
+
+# -Timestamp: prefix each message with the date and time (blank lines and in-place status lines are left alone).
+function Get-Stamp { if ($Timestamp) { '[' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '] ' } else { '' } }
+function Write-ErrLine { param([string]$Text) [Console]::Error.WriteLine($(if ($Text) { (Get-Stamp) + $Text } else { $Text })) }
+if ($Timestamp) {
+    function Write-Host {
+        param([Parameter(Position = 0, ValueFromRemainingArguments = $true)][object[]]$Object, [switch]$NoNewline)
+        $text = $Object -join ' '
+        if ($NoNewline -or -not $text) { Microsoft.PowerShell.Utility\Write-Host -NoNewline:$NoNewline $text }
+        else { Microsoft.PowerShell.Utility\Write-Host ((Get-Stamp) + $text) }
+    }
+    function Write-Output {
+        param([Parameter(Position = 0, ValueFromRemainingArguments = $true)][object[]]$InputObject)
+        foreach ($o in $InputObject) { if ($o -is [string] -and $o) { (Get-Stamp) + $o } else { $o } }
+    }
+}
 
 # ---------- settings ----------------------------------------------------------
 $onWindows = [Environment]::OSVersion.Platform -eq 'Win32NT'
@@ -251,7 +271,7 @@ try { Add-Type -AssemblyName System.IO.Compression.FileSystem } catch { Write-Ve
 
 # ---------- helpers -----------------------------------------------------------
 function Write-Line { param([string]$Text) Write-Host $Text }
-function Write-Err { param([string]$Text) [Console]::Error.WriteLine($Text) }
+function Write-Err { param([string]$Text) Write-ErrLine $Text }
 
 function Stop-Import {
     param([string]$Message)

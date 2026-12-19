@@ -60,6 +60,9 @@ $env:PHOTO_AZ_CERT_PATH, else $env:AZURE_CLIENT_CERTIFICATE_PATH).
 Show the Azure CLI commands being run (default: off). (This is not the common
 -Verbose parameter.)
 
+.PARAMETER Timestamp
+Prefix each message with the date and time, e.g. [2026-10-17 20:18:45]. Off by default.
+
 .EXAMPLE
 .\phototools_archive_container.ps1 -Account storageaccount -Container charlevoix -DryRun
 
@@ -78,17 +81,34 @@ param(
     [string]$ClientId,
     [string]$TenantId,
     [string]$CertificatePath,
-    [switch]$VerboseLog
+    [switch]$VerboseLog,
+    [switch]$Timestamp
 )
 
 $ErrorActionPreference = 'Continue'     # native stderr must never become a terminating error
+
+# -Timestamp: prefix each message with the date and time (blank lines and in-place status lines are left alone).
+function Get-Stamp { if ($Timestamp) { '[' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '] ' } else { '' } }
+function Write-ErrLine { param([string]$Text) [Console]::Error.WriteLine($(if ($Text) { (Get-Stamp) + $Text } else { $Text })) }
+if ($Timestamp) {
+    function Write-Host {
+        param([Parameter(Position = 0, ValueFromRemainingArguments = $true)][object[]]$Object, [switch]$NoNewline)
+        $text = $Object -join ' '
+        if ($NoNewline -or -not $text) { Microsoft.PowerShell.Utility\Write-Host -NoNewline:$NoNewline $text }
+        else { Microsoft.PowerShell.Utility\Write-Host ((Get-Stamp) + $text) }
+    }
+    function Write-Output {
+        param([Parameter(Position = 0, ValueFromRemainingArguments = $true)][object[]]$InputObject)
+        foreach ($o in $InputObject) { if ($o -is [string] -and $o) { (Get-Stamp) + $o } else { $o } }
+    }
+}
 $inv = [Globalization.CultureInfo]::InvariantCulture
 $Workers = 8
 $script:AzDir = ''
 $script:Bound = $PSBoundParameters
 
 # ---------- helpers -----------------------------------------------------------
-function Write-Err { param([string]$Text) [Console]::Error.WriteLine($Text) }
+function Write-Err { param([string]$Text) Write-ErrLine $Text }
 function Die {
     param([string]$Text)
     Write-Err "Error: $Text"

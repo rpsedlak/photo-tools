@@ -99,6 +99,7 @@
 #   -x           eject the card when finished
 #   -n           dry run: show what would happen, change nothing
 #                (over 500 files: warns it can take several minutes and asks to continue)
+#   -S           prefix every output line with the date and time (default: off)
 #   -v           verbose: show the settings and what is done with each file
 #                (default: off; not the same as -V)
 #
@@ -152,6 +153,8 @@ vlog()  {   # -v only: to stderr, keeping any status line on the screen tidy
     printf 'verbose: %s\n' "$*" >&2
 }
 
+TIMESTAMP=0
+ORIG_ARGS=("$@")
 # Extract the long option without interpreting option values as options.
 args=()
 while [ $# -gt 0 ]; do
@@ -167,7 +170,7 @@ while [ $# -gt 0 ]; do
 done
 set -- ${args[@]+"${args[@]}"}
 
-while getopts ":e:c:p:s:d:D:VkzFmxnvh" opt; do
+while getopts ":Se:c:p:s:d:D:VkzFmxnvh" opt; do
     case "$opt" in
         e) EVENT_RAW="$OPTARG" ;;
         c) COPYRIGHT_OWNER="$OPTARG" ;;
@@ -183,10 +186,22 @@ while getopts ":e:c:p:s:d:D:VkzFmxnvh" opt; do
         x) EJECT=1 ;;
         n) DRY_RUN=1 ;;
         v) VERBOSE=1 ;;
+        S) TIMESTAMP=1 ;;
         *) usage ;;
     esac
 done
 shift $((OPTIND - 1))
+
+# -S: prefix every output line with the date and time. Run this script again
+# with its stdout and stderr (merged, so the lines stay in order) piped
+# through a filter that stamps each line; the second run does the real work.
+if [ "$TIMESTAMP" -eq 1 ] && [ -z "${PHOTOTOOLS_TIMESTAMPING:-}" ]; then
+    export PHOTOTOOLS_TIMESTAMPING=1 PYTHONUNBUFFERED=1
+    "$BASH" "$0" ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"} 2>&1 | while IFS= read -r line || [ -n "$line" ]; do
+        if [ -n "$line" ]; then printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$line"; else echo; fi
+    done
+    exit "${PIPESTATUS[0]}"
+fi
 [ $# -eq 0 ] || usage
 
 # ---------- portable helpers (macOS/BSD and GNU) ------------------------------
@@ -222,6 +237,7 @@ confirm_large_dry_run() {   # $1 = number of files
     echo "Warning: $1 files found. A dry run can take several minutes to complete." >&2
     if [ -t 0 ]; then
         printf 'Continue? [y/N] ' >&2
+        [ "$TIMESTAMP" -eq 0 ] || echo >&2   # end the line so the timestamp filter shows the prompt
         read -r reply
         case "$reply" in
             [yY]|[yY][eE][sS]) ;;

@@ -32,6 +32,9 @@ Recurse into subdirectories.
 Rename files with this extension instead of NEF, e.g. -Extension jpg, crw, cr2, cr3, raf, rw2, orf, nrw, sr2, srf, arw, 3fr, dcr, dcs, drf, erf, fff, iiq, kdc, mef, mos, mrw, pef, raw, rwl or srw
 (matches upper and lower case; the extension's case is kept).
 
+.PARAMETER Timestamp
+Prefix each message with the date and time, e.g. [2026-10-17 20:18:45]. Off by default.
+
 .EXAMPLE
 phototools_rename_raw.ps1 D:\Photos\20261017\NEF
 
@@ -44,16 +47,33 @@ param(
     [string]$Directory,
     [switch]$DryRun,
     [switch]$Recurse,
-    [string]$Extension = 'NEF'
+    [string]$Extension = 'NEF',
+    [switch]$Timestamp
 )
 
 $ErrorActionPreference = 'Continue'
 
+# -Timestamp: prefix each message with the date and time (blank lines and in-place status lines are left alone).
+function Get-Stamp { if ($Timestamp) { '[' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '] ' } else { '' } }
+function Write-ErrLine { param([string]$Text) [Console]::Error.WriteLine($(if ($Text) { (Get-Stamp) + $Text } else { $Text })) }
+if ($Timestamp) {
+    function Write-Host {
+        param([Parameter(Position = 0, ValueFromRemainingArguments = $true)][object[]]$Object, [switch]$NoNewline)
+        $text = $Object -join ' '
+        if ($NoNewline -or -not $text) { Microsoft.PowerShell.Utility\Write-Host -NoNewline:$NoNewline $text }
+        else { Microsoft.PowerShell.Utility\Write-Host ((Get-Stamp) + $text) }
+    }
+    function Write-Output {
+        param([Parameter(Position = 0, ValueFromRemainingArguments = $true)][object[]]$InputObject)
+        foreach ($o in $InputObject) { if ($o -is [string] -and $o) { (Get-Stamp) + $o } else { $o } }
+    }
+}
+
 function Show-Usage {
-    [Console]::Error.WriteLine('Usage: phototools_rename_raw.ps1 [-DryRun] [-Recurse] [-Extension EXT] DIRECTORY')
-    [Console]::Error.WriteLine('  -DryRun      dry run (show changes only)')
-    [Console]::Error.WriteLine('  -Recurse     recurse into subdirectories')
-    [Console]::Error.WriteLine('  -Extension   rename this file type instead of NEF (e.g. jpg, crw, cr2, cr3, raf, rw2, orf, nrw, sr2, srf, arw, 3fr, dcr, dcs, drf, erf, fff, iiq, kdc, mef, mos, mrw, pef, raw, rwl or srw)')
+    Write-ErrLine 'Usage: phototools_rename_raw.ps1 [-DryRun] [-Recurse] [-Extension EXT] DIRECTORY'
+    Write-ErrLine '  -DryRun      dry run (show changes only)'
+    Write-ErrLine '  -Recurse     recurse into subdirectories'
+    Write-ErrLine '  -Extension   rename this file type instead of NEF (e.g. jpg, crw, cr2, cr3, raf, rw2, orf, nrw, sr2, srf, arw, 3fr, dcr, dcs, drf, erf, fff, iiq, kdc, mef, mos, mrw, pef, raw, rwl or srw)'
     exit 1
 }
 
@@ -63,15 +83,15 @@ $nameComparer = if ($onWindows) { [StringComparer]::OrdinalIgnoreCase } else { [
 if (-not $Directory) { Show-Usage }
 $Extension = $Extension.TrimStart('.')
 if ($Extension -notmatch '^[A-Za-z0-9]+$') {
-    [Console]::Error.WriteLine("Error: -Extension takes a file extension such as jpg, got '$Extension'")
+    Write-ErrLine "Error: -Extension takes a file extension such as jpg, got '$Extension'"
     exit 1
 }
 if (-not (Test-Path -LiteralPath $Directory -PathType Container)) {
-    [Console]::Error.WriteLine("Error: '$Directory' is not a directory")
+    Write-ErrLine "Error: '$Directory' is not a directory"
     exit 1
 }
 if (-not (Get-Command exiftool -ErrorAction SilentlyContinue)) {
-    [Console]::Error.WriteLine("Error: exiftool not found. Install it (e.g. 'winget install OliverBetz.ExifTool').")
+    Write-ErrLine "Error: exiftool not found. Install it (e.g. 'winget install OliverBetz.ExifTool')."
     exit 1
 }
 $Directory = (Resolve-Path -LiteralPath $Directory).ProviderPath

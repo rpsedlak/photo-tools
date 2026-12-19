@@ -13,7 +13,7 @@
 #
 # Usage:
 #   phototools_archive_container.sh [-a ACCOUNT] -c CONTAINER [-n | -y] [-l]
-#                        [-I user|sp] [-i APP_ID] [-z TENANT] [-K PEM] [-v]
+#                        [-I user|sp] [-i APP_ID] [-z TENANT] [-K PEM] [-v] [-S]
 #
 #   -a ACCOUNT    storage account name (default: $PHOTO_AZ_ACCOUNT)
 #   -c CONTAINER  the container to archive (required)
@@ -25,6 +25,7 @@
 #   -z TENANT     tenant ID (default: $PHOTO_AZ_TENANT_ID, else $AZURE_TENANT_ID)
 #   -K PEM        service principal certificate (default: $PHOTO_AZ_CERT_PATH,
 #                 else $AZURE_CLIENT_CERTIFICATE_PATH)
+#   -S            prefix every output line with the date and time (default: off)
 #   -v            show the Azure CLI commands being run (default: off)
 #
 #   Sign-in is the same as upload_azure.sh: your 'az login', or a service
@@ -61,7 +62,9 @@ VERBOSE=0
 usage() { sed -n '/^# Usage:/,/^# Environment/p' "$0" | sed -e 's/^# \{0,1\}//' -e '$d' >&2; exit 1; }
 die() { echo "Error: $*" >&2; exit 1; }
 
-while getopts ":a:c:nylvhI:i:z:K:" opt; do
+TIMESTAMP=0
+ORIG_ARGS=("$@")
+while getopts ":Sa:c:nylvhI:i:z:K:" opt; do
     case "$opt" in
         a) ACCOUNT="$OPTARG" ;;
         c) CONTAINER="$OPTARG" ;;
@@ -73,10 +76,22 @@ while getopts ":a:c:nylvhI:i:z:K:" opt; do
         i) CLIENT_ID="$OPTARG" ;;
         z) TENANT_ID="$OPTARG" ;;
         K) CERT_PATH="$OPTARG" ;;
+        S) TIMESTAMP=1 ;;
         *) usage ;;
     esac
 done
 shift $((OPTIND - 1))
+
+# -S: prefix every output line with the date and time. Run this script again
+# with its stdout and stderr (merged, so the lines stay in order) piped
+# through a filter that stamps each line; the second run does the real work.
+if [ "$TIMESTAMP" -eq 1 ] && [ -z "${PHOTOTOOLS_TIMESTAMPING:-}" ]; then
+    export PHOTOTOOLS_TIMESTAMPING=1 PYTHONUNBUFFERED=1
+    "$BASH" "$0" ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"} 2>&1 | while IFS= read -r line || [ -n "$line" ]; do
+        if [ -n "$line" ]; then printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$line"; else echo; fi
+    done
+    exit "${PIPESTATUS[0]}"
+fi
 [ $# -eq 0 ] || usage
 
 [ -n "$ACCOUNT" ] || die "storage account is required; pass -a or set PHOTO_AZ_ACCOUNT."
@@ -144,6 +159,7 @@ HAVE_TTY=0; [ -t 0 ] && HAVE_TTY=1
 PY=""
 read -r -d '' PY <<'PY' || true
 import json
+import os
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -259,7 +275,7 @@ def main():
             return 1
         question = "Move {} blob(s) ({:.3f} GB) in '{}' to the Archive tier? They take hours to read again. [y/N] "
         try:
-            answer = input(question.format(len(plan), gigabytes(total_bytes), CONTAINER))
+            answer = input(question.format(len(plan), gigabytes(total_bytes), CONTAINER) + ("\n" if os.environ.get("PHOTOTOOLS_TIMESTAMPING") else ""))
         except EOFError:
             answer = ""
         if answer.strip().lower() not in ("y", "yes"):
