@@ -1,3 +1,4 @@
+import datetime
 import importlib.util
 import json
 import os
@@ -302,6 +303,18 @@ class SettingsTest(unittest.TestCase):
             loaded = gui.load_settings(path, env)
             self.assertEqual(loaded["dest"], "/Volumes/photos")
             self.assertNotIn("unknown", loaded)
+
+
+class StampLineTest(unittest.TestCase):
+    def test_prefixes_the_date_and_time(self):
+        now = datetime.datetime(2026, 10, 17, 20, 18, 45)
+        self.assertEqual(gui.stamp_line("Copied 3 files", now), "[2026-10-17 20:18:45] Copied 3 files")
+
+    def test_leaves_blank_lines_alone(self):
+        self.assertEqual(gui.stamp_line(""), "")
+
+    def test_defaults_to_the_current_time(self):
+        self.assertRegex(gui.stamp_line("x"), r"^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\] x$")
 
 
 class RunnerTest(unittest.TestCase):

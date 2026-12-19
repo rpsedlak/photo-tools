@@ -14,11 +14,12 @@
 # the timestamp-only name is used with a warning.
 #
 # Usage:
-#   ./phototools_rename_raw.sh [-n] [-r] [-m] [-v] [-e EXT] DIRECTORY
+#   ./phototools_rename_raw.sh [-n] [-r] [-m] [-v] [-S] [-e EXT] DIRECTORY
 #     -n       dry run: show what would be renamed, change nothing
 #              (over 500 files: warns it can take several minutes and asks to continue)
 #     -r       recurse into subdirectories
 #     -m       explicitly include the camera Make and Model (default: on)
+#     -S       prefix every output line with the date and time (default: off)
 #     -v       verbose: show the settings and, for each file, the metadata
 #              it was named from and why it was skipped (default: off)
 #     -e EXT   rename files with this extension instead of NEF, e.g. -e jpg, -e crw, -e cr2, -e cr3, -e raf, -e rw2, -e orf, -e nrw, -e sr2, -e srf, -e arw, -e 3fr, -e dcr, -e dcs, -e drf, -e erf, -e fff, -e iiq, -e kdc, -e mef, -e mos, -e mrw, -e pef, -e raw, -e rwl or -e srw
@@ -47,6 +48,7 @@ confirm_large_dry_run() {   # $1 = number of files
     echo "Warning: $1 files found. A dry run can take several minutes to complete." >&2
     if [ -t 0 ]; then
         printf 'Continue? [y/N] ' >&2
+        [ "$TIMESTAMP" -eq 0 ] || echo >&2   # end the line so the timestamp filter shows the prompt
         read -r reply
         case "$reply" in
             [yY]|[yY][eE][sS]) ;;
@@ -56,26 +58,41 @@ confirm_large_dry_run() {   # $1 = number of files
 }
 
 usage() {
-    echo "Usage: $(basename "$0") [-n] [-r] [-m] [-v] [-e EXT] DIRECTORY" >&2
+    echo "Usage: $(basename "$0") [-n] [-r] [-m] [-v] [-S] [-e EXT] DIRECTORY" >&2
     echo "  -n      dry run (show changes only)" >&2
     echo "  -r      recurse into subdirectories" >&2
     echo "  -m      include the camera Make and Model (default: on)" >&2
+    echo "  -S      prefix every output line with the date and time (default: off)" >&2
     echo "  -v      verbose: show what is happening (default: off)" >&2
     echo "  -e EXT  rename this file type instead of NEF (e.g. jpg)" >&2
     exit 1
 }
 
-while getopts ":nmrve:h" opt; do
+TIMESTAMP=0
+ORIG_ARGS=("$@")
+while getopts ":Snmrve:h" opt; do
     case "$opt" in
         n) DRY_RUN=1 ;;
         r) RECURSE="-r" ;;
         m) CAMERA_NAME=1 ;;
         v) VERBOSE=1 ;;
         e) EXT="${OPTARG#.}" ;;
+        S) TIMESTAMP=1 ;;
         *) usage ;;
     esac
 done
 shift $((OPTIND - 1))
+
+# -S: prefix every output line with the date and time. Run this script again
+# with its stdout and stderr (merged, so the lines stay in order) piped
+# through a filter that stamps each line; the second run does the real work.
+if [ "$TIMESTAMP" -eq 1 ] && [ -z "${PHOTOTOOLS_TIMESTAMPING:-}" ]; then
+    export PHOTOTOOLS_TIMESTAMPING=1 PYTHONUNBUFFERED=1
+    "$BASH" "$0" ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"} 2>&1 | while IFS= read -r line || [ -n "$line" ]; do
+        if [ -n "$line" ]; then printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$line"; else echo; fi
+    done
+    exit "${PIPESTATUS[0]}"
+fi
 
 [ $# -eq 1 ] || usage
 case "$EXT" in
