@@ -84,6 +84,58 @@ $latin1 = [Text.Encoding]::GetEncoding(28591)
             stub.write_text("#!/bin/sh\nexit 0\n")
             stub.chmod(0o755)
 
+    @unittest.skipIf(os.name == "nt", "uses executable shell stubs")
+    def test_eject_before_processing_and_import_replacement(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.make_import_root(root)
+            (root / "card/DCIM/one.CR2").write_bytes(b"first")
+            script = IMPORT_SCRIPT.read_text(encoding="utf-8")
+            start = script.index("function Invoke-DateStep ")
+            end = script.index("# ---------- main", start)
+            script = script[:start] + r"""
+function Invoke-DateStep {
+    param($Day, $RawType)
+    if ($RawType -ne 'CR2') { return }
+    $incoming = Join-Path $DestRoot "$Day/CR2/.incoming"
+    if (-not [IO.Directory]::Exists($incoming)) { return }
+    [IO.File]::AppendAllText($env:ORDER, "convert`n")
+    [IO.Directory]::Delete($incoming, $true)
+    if (-not [IO.File]::Exists($env:SWAPPED)) {
+        [IO.File]::WriteAllText($env:SWAPPED, '')
+        $null = [IO.Directory]::CreateDirectory((Join-Path $Source 'DCIM'))
+        [IO.File]::WriteAllText((Join-Path $Source 'DCIM/two.CR2'), 'second')
+    }
+}
+function Invoke-EjectCard {
+    [IO.File]::AppendAllText($env:ORDER, "eject`n")
+    [IO.Directory]::Delete($Source, $true)
+    return $true
+}
+""" + script[end:]
+            importer = root / "phototools_import_photos.ps1"
+            importer.write_text(script, encoding="utf-8")
+            shutil.copy2(IMPORT_SCRIPT.parent / "phototools_rename_raw.ps1", root)
+            env = os.environ.copy()
+            env.update({
+                "PATH": str(root / "bin") + os.pathsep + env["PATH"],
+                "DNG_CONVERTER": str(root / "bin/converter"),
+                "ORDER": str(root / "order"),
+                "SWAPPED": str(root / "swapped"),
+            })
+            result = subprocess.run(
+                [PWSH, "-NoLogo", "-NoProfile", "-File", str(importer),
+                 "-EventName", "test", "-Source", str(root / "card"),
+                 "-Destination", str(root / "dest"), "-Date", "20261017",
+                 "-Eject", "-Force", "-NoCompress"],
+                capture_output=True, text=True, env=env, timeout=30,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual((root / "order").read_text().splitlines(),
+                             ["eject", "convert", "eject", "convert"])
+            self.assertIn("Checking replacement card", result.stdout)
+            self.assertEqual(len((root / "dest/.photo-import-manifest.tsv").read_text().splitlines()), 2)
+
     def test_recognized_extensions_match_shared_list(self):
         result = self.run_function(
             "Get-ExtOf",

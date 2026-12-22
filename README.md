@@ -396,7 +396,8 @@ Options:
   -z           do not zip raw folders afterwards (default: zip them)
   -F           force: ignore the manifest and copy everything again
                (identical photos are still never converted twice)
-  -x           eject the card when finished
+  -x           eject after copying; check for another card after processing
+  -w           with -x, wait for confirmation before checking for another card
   -n           dry run: show what would happen, change nothing
                (with more than 500 files it warns that this can take several
                minutes and asks whether to continue)
@@ -414,6 +415,12 @@ Environment overrides:
                  (default: /Applications/Adobe DNG Converter.app/Contents/MacOS/Adobe DNG Converter)
   DNG_OPTS       converter options (default: "-c -p1" = lossless compressed, medium preview)
 ```
+
+With `-x`, a successfully copied card is ejected before conversion and metadata
+processing. Insert the next card while processing continues; the script checks
+once afterward and imports new files. Use `-x -w` to wait for confirmation
+before that check. With `-s`, the replacement must use the same mount point.
+Copy failures prevent ejection. Dry runs never eject or wait.
 
 **Examples:**
 ```bash
@@ -1255,7 +1262,8 @@ phototools_import_photos.ps1 -EventName EVENT [options]
   -SkipDng               copy and rename only; skip DNG conversion and raw compression
   -NoCompress            do not zip raw folders afterwards
   -Force                 ignore the manifest and copy everything again
-  -Eject                 eject the card when finished
+  -Eject                 eject after copying; check for another card after processing
+  -WaitForCard           with -Eject, wait for confirmation before checking
   -DryRun                show what would happen, change nothing
 ```
 
@@ -1266,7 +1274,7 @@ phototools_import_photos.ps1 -EventName EVENT [options]
 | `-p NAME`    | `-Photographer`   | | `-n`         | `-DryRun`         |
 | `-s SOURCE`  | `-Source`         | | `-V`         | `-VerifyBytes`    |
 | `-d DEST`    | `-Destination`    | | `-k`         | `-SkipDng`        |
-| `-D YYYYMMDD`| `-Date`           | |              |                   |
+| `-D YYYYMMDD`| `-Date`           | | `-w`         | `-WaitForCard`    |
 | `-z`         | `-NoCompress`     | |              |                   |
 
 Environment overrides are `PHOTO_IMPORT_DEST`, `PHOTO_COPYRIGHT_OWNER`, `PHOTO_PHOTOGRAPHER`, `PHOTO_COMPRESS_RAW` (`PHOTO_COMPRESS_NEF` is a legacy fallback), `DNG_CONVERTER` (default `C:\Program Files\Adobe\Adobe DNG Converter.exe`) and `DNG_OPTS` (default `-c -p1`).
@@ -1285,6 +1293,7 @@ phototools_import_photos.ps1 -EventName "My Event" -Source F:\ -Eject
 Differences from the Mac version:
 - The card is found by looking for a ready drive with a `DCIM` folder in its root (the destination's drive is ignored). With two cards inserted, name the one to import with `-Source`.
 - `-Eject` uses Windows' own *Eject* for removable drives. If the card is not a drive root, eject it in File Explorer.
+- `-Eject` checks for a replacement after processing without waiting; `-WaitForCard` waits for confirmation. An explicit `-Source` is rechecked at the same path. Copy failures prevent ejection; dry runs never eject or wait.
 - Adobe DNG Converter opens as a Windows program while it works; the script waits for it and shows the conversion progress.
 - The copyright sign and any non-ASCII owner name or folder name are handled in UTF-8.
 

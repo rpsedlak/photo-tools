@@ -119,6 +119,65 @@ class ImportCr2ConversionTest(unittest.TestCase):
         with zipfile.ZipFile(self.archive(ext)) as archive:
             return {name: archive.read(name) for name in archive.namelist()}
 
+    def test_eject_before_conversion_and_import_replacement(self):
+        fake_bin = Path(self.env["DNG_CONVERTER"]).parent
+        log = fake_bin / "order"
+        diskutil = fake_bin / "diskutil"
+        diskutil.write_text(
+            "#!/usr/bin/env python3\n"
+            "import pathlib, shutil, sys\n"
+            f"pathlib.Path({str(log)!r}).open('a').write('eject\\n')\n"
+            "shutil.rmtree(sys.argv[2])\n"
+        )
+        diskutil.chmod(0o755)
+        converter = Path(self.env["DNG_CONVERTER"])
+        text = converter.read_text()
+        text = text.replace(
+            "args = sys.argv[1:]\n",
+            f"log = pathlib.Path({str(log)!r})\n"
+            "log.open('a').write('convert\\n')\n"
+            f"card = pathlib.Path({str(self.dcim)!r})\n"
+            "if log.read_text().count('convert') == 1:\n"
+            " card.mkdir(parents=True)\n"
+            " (card / 'IMG_0002.CR2').write_bytes(b'other raw')\n"
+            "args = sys.argv[1:]\n",
+        )
+        converter.write_text(text)
+        result = self.run_import("-x", "-F")
+        self.assertEqual(log.read_text().splitlines(), ["eject", "convert", "eject", "convert"])
+        self.assertIn("Checking replacement card", result.stdout)
+        self.assertEqual(len(list((self.destination / "20261017/DNG").glob("*.dng"))), 2)
+
+    def test_eject_is_skipped_for_dry_run_and_copy_failure(self):
+        fake_bin = Path(self.env["DNG_CONVERTER"]).parent
+        marker = fake_bin / "ejected"
+        diskutil = fake_bin / "diskutil"
+        diskutil.write_text(f"#!/bin/sh\ntouch {marker}\n")
+        diskutil.chmod(0o755)
+        self.run_import("-x", "-n")
+        self.assertFalse(marker.exists())
+        cp = fake_bin / "cp"
+        cp.write_text("#!/bin/sh\nexit 1\n")
+        cp.chmod(0o755)
+        result = self.run_import("-x", expected=2)
+        self.assertIn("FAIL  copy", result.stderr)
+        self.assertFalse(marker.exists())
+        self.assertTrue(self.card.exists())
+
+    def test_wait_for_card_is_optional_and_quit_is_respected(self):
+        fake_bin = Path(self.env["DNG_CONVERTER"]).parent
+        diskutil = fake_bin / "diskutil"
+        diskutil.write_text("#!/bin/sh\nexit 0\n")
+        diskutil.chmod(0o755)
+        result = subprocess.run(
+            [BASH, str(IMPORT_SCRIPT), "-e", "Event", "-s", str(self.card),
+             "-d", str(self.destination), "-x", "-w", "-k"],
+            input="q\n", capture_output=True, text=True, env=self.env, timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("press Enter", result.stdout)
+        self.assertNotIn("Checking replacement card", result.stdout)
+
     def test_cr2_and_generic_raw_archive_repeated_imports_and_dng_exclusion(self):
         (self.dcim / "photo.X3f").write_bytes(b"sony one")
         (self.dcim / "image.dNg").write_bytes(b"original dng")
