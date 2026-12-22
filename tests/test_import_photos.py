@@ -177,6 +177,52 @@ class ImportCr2ConversionTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("press Enter", result.stdout)
         self.assertNotIn("Checking replacement card", result.stdout)
+        result = subprocess.run(
+            [BASH, str(IMPORT_SCRIPT), "-e", "Event", "-s", str(self.card),
+             "-d", str(self.destination), "-x", "-w", "-k", "-F"],
+            input="\n", capture_output=True, text=True, env=self.env, timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Checking replacement card", result.stdout)
+        self.assertIn("Nothing new to import.", result.stdout)
+        self.assertEqual(result.stdout.count("Copied "), 1)
+
+    def test_failed_eject_does_not_repeat_an_unchanged_forced_import(self):
+        fake_bin = Path(self.env["DNG_CONVERTER"]).parent
+        diskutil = fake_bin / "diskutil"
+        diskutil.write_text("#!/bin/sh\nexit 1\n")
+        diskutil.chmod(0o755)
+        result = self.run_import("-x", "-k", "-F")
+        self.assertIn("eject it in Finder before switching", result.stdout)
+        self.assertIn("Nothing new to import.", result.stdout)
+        self.assertEqual(result.stdout.count("Copied "), 1)
+
+    def test_auto_detects_replacement_at_a_different_mount_point(self):
+        root = self.card.parent
+        volumes = root / "volumes"
+        volumes.mkdir()
+        self.card.rename(volumes / "first")
+        fake_bin = Path(self.env["DNG_CONVERTER"]).parent
+        diskutil = fake_bin / "diskutil"
+        diskutil.write_text(
+            "#!/usr/bin/env python3\n"
+            "import pathlib, shutil, sys\n"
+            "card = pathlib.Path(sys.argv[2])\n"
+            "shutil.rmtree(card)\n"
+            "if card.name == 'first':\n"
+            " next_card = card.parent / 'second' / 'DCIM'\n"
+            " next_card.mkdir(parents=True)\n"
+            " (next_card / 'other.X3F').write_bytes(b'other')\n"
+        )
+        diskutil.chmod(0o755)
+        self.env["VOLUMES_DIR"] = str(volumes)
+        result = subprocess.run(
+            [BASH, str(IMPORT_SCRIPT), "-e", "Event", "-d", str(self.destination),
+             "-x", "-k"], capture_output=True, text=True, env=self.env, timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f"Checking replacement card: {volumes / 'second'}", result.stdout)
+        self.assertEqual((self.destination / "20261017/X3F/other.X3F").read_bytes(), b"other")
 
     def test_cr2_and_generic_raw_archive_repeated_imports_and_dng_exclusion(self):
         (self.dcim / "photo.X3f").write_bytes(b"sony one")
