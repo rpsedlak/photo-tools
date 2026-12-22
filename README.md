@@ -419,8 +419,8 @@ Environment overrides:
 With `-x`, a successfully copied card is ejected before conversion and metadata
 processing. Insert the next card while processing continues; the script checks
 once afterward and imports new files. Use `-x -w` to wait for confirmation
-before that check. With `-s`, the replacement must use the same mount point.
-Copy failures prevent ejection. Dry runs never eject or wait.
+before that check. A source folder outside `/Volumes` is rechecked at the same
+path. Copy failures prevent ejection. Dry runs never eject or wait.
 
 **Examples:**
 ```bash
@@ -1293,7 +1293,7 @@ phototools_import_photos.ps1 -EventName "My Event" -Source F:\ -Eject
 Differences from the Mac version:
 - The card is found by looking for a ready drive with a `DCIM` folder in its root (the destination's drive is ignored). With two cards inserted, name the one to import with `-Source`.
 - `-Eject` uses Windows' own *Eject* for removable drives. If the card is not a drive root, eject it in File Explorer.
-- `-Eject` checks for a replacement after processing without waiting; `-WaitForCard` waits for confirmation. An explicit `-Source` is rechecked at the same path. Copy failures prevent ejection; dry runs never eject or wait.
+- `-Eject` checks for a replacement after processing without waiting; `-WaitForCard` waits for confirmation. A `-Source` that is not a drive root is rechecked at the same path. Copy failures prevent ejection; dry runs never eject or wait.
 - Adobe DNG Converter opens as a Windows program while it works; the script waits for it and shows the conversion progress.
 - The copyright sign and any non-ASCII owner name or folder name are handled in UTF-8.
 

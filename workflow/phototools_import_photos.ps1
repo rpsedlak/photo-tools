@@ -1321,6 +1321,20 @@ try {
     if (-not (Test-Path -LiteralPath $Source -PathType Container)) { Stop-Import "source '$Source' not found." }
     $Source = Get-CleanPath (Resolve-Path -LiteralPath $Source).ProviderPath
 
+    # Ignore other cards that were already present when an explicit drive was selected.
+    $scanDrives = $autoSource -or ($onWindows -and $Source -match '^[A-Za-z]:\\?$')
+    $otherCards = New-Object 'System.Collections.Generic.HashSet[string]' $nameComparer
+    if ($scanDrives) {
+        foreach ($drv in [IO.DriveInfo]::GetDrives()) {
+            try {
+                if (-not $drv.IsReady) { continue }
+                $root = Get-CleanPath $drv.RootDirectory.FullName
+                if (-not [IO.Directory]::Exists((Join-Path $root 'DCIM'))) { continue }
+                if (-not $root.Equals($Source, $nameCompare)) { $null = $otherCards.Add($root) }
+            } catch { continue }
+        }
+    }
+
     $Manifest = Join-Path $DestRoot '.photo-import-manifest.tsv'
     if (-not [IO.File]::Exists($Manifest) -and -not $DryRun) { [IO.File]::WriteAllText($Manifest, '', $utf8NoBom) }
     $ManifestSet = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
@@ -1701,7 +1715,7 @@ try {
         if ($null -eq $reply -or $reply -eq 'q') { $script:Finished = $true; exit 0 }
     }
     $nextSource = $null
-    if ($autoSource) {
+    if ($scanDrives) {
         $candidates = @(
             foreach ($drv in [IO.DriveInfo]::GetDrives()) {
                 try {
@@ -1709,6 +1723,7 @@ try {
                     $root = $drv.RootDirectory.FullName
                     if (-not [IO.Directory]::Exists((Join-Path $root 'DCIM'))) { continue }
                     if ((Get-CleanPath $root).Equals((Get-CleanPath ([IO.Path]::GetPathRoot($DestRoot))), $nameCompare)) { continue }
+                    if ($otherCards.Contains((Get-CleanPath $root))) { continue }
                     $root
                 } catch { continue }
             }

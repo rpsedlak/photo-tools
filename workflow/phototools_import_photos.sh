@@ -316,6 +316,22 @@ fi
 [ -d "$SOURCE" ] || die "source '$SOURCE' not found."
 SOURCE=$(cd "$SOURCE" && pwd)
 
+# Remember other cards already mounted, so selecting one explicitly never
+# causes an unrelated existing card to be imported on a later pass.
+SCAN_VOLUMES="$AUTO_SOURCE"
+other_cards=()
+if [ -d "$VOLUMES_DIR" ]; then
+    volumes_path=$(cd "$VOLUMES_DIR" && pwd)
+    if [ "$(dirname "$SOURCE")" = "$volumes_path" ]; then SCAN_VOLUMES=1; fi
+    if [ "$SCAN_VOLUMES" -eq 1 ]; then
+        for v in "$VOLUMES_DIR"/*; do
+            [ -d "$v/DCIM" ] || continue
+            card_path=$(cd "$v" && pwd)
+            [ "$card_path" = "$SOURCE" ] || other_cards+=("$card_path")
+        done
+    fi
+fi
+
 MANIFEST="$DEST_ROOT/.photo-import-manifest.tsv"
 [ -e "$MANIFEST" ] || [ "$DRY_RUN" -eq 1 ] || : > "$MANIFEST"
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/photo-import.XXXXXX") || die "cannot create a temp folder"
@@ -1095,11 +1111,17 @@ if [ "$WAIT_CARD" -eq 1 ]; then
     case "$reply" in q|Q) exit 0 ;; esac
 fi
 next_source=""
-if [ "$AUTO_SOURCE" -eq 1 ]; then
+if [ "$SCAN_VOLUMES" -eq 1 ]; then
     found=0
     for v in "$VOLUMES_DIR"/*; do
         [ -d "$v/DCIM" ] || continue
-        [ "$(cd "$v" && pwd)" = "$DEST_ROOT" ] && continue
+        card_path=$(cd "$v" && pwd)
+        [ "$card_path" = "$DEST_ROOT" ] && continue
+        skip_card=0
+        for other_card in ${other_cards[@]+"${other_cards[@]}"}; do
+            [ "$card_path" = "$other_card" ] && skip_card=1
+        done
+        [ "$skip_card" -eq 0 ] || continue
         next_source="$v"; found=$((found + 1))
     done
     if [ "$found" -gt 1 ]; then

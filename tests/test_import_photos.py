@@ -223,6 +223,21 @@ class ImportCr2ConversionTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn(f"Checking replacement card: {volumes / 'second'}", result.stdout)
         self.assertEqual((self.destination / "20261017/X3F/other.X3F").read_bytes(), b"other")
+        (volumes / "first/DCIM").mkdir(parents=True)
+        (volumes / "first/DCIM/first.X3F").write_bytes(b"first")
+        (volumes / "unrelated/DCIM").mkdir(parents=True)
+        (volumes / "unrelated/DCIM/leave.X3F").write_bytes(b"unrelated")
+        second_dest = root / "second-destination"
+        second_dest.mkdir()
+        result = subprocess.run(
+            [BASH, str(IMPORT_SCRIPT), "-e", "Event", "-s", str(volumes / "first"),
+             "-d", str(second_dest), "-x", "-k"],
+            capture_output=True, text=True, env=self.env, timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f"Checking replacement card: {volumes / 'second'}", result.stdout)
+        self.assertEqual((second_dest / "20261017/X3F/other.X3F").read_bytes(), b"other")
+        self.assertFalse((second_dest / "20261017/X3F/leave.X3F").exists())
 
     def test_cr2_and_generic_raw_archive_repeated_imports_and_dng_exclusion(self):
         (self.dcim / "photo.X3f").write_bytes(b"sony one")
