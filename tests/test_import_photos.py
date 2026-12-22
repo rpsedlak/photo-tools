@@ -1,7 +1,9 @@
 import shutil
 import subprocess
 import os
+import select
 import tempfile
+import time
 import unittest
 import zipfile
 from pathlib import Path
@@ -171,7 +173,7 @@ class ImportCr2ConversionTest(unittest.TestCase):
         diskutil.chmod(0o755)
         result = subprocess.run(
             [BASH, str(IMPORT_SCRIPT), "-e", "Event", "-s", str(self.card),
-             "-d", str(self.destination), "-x", "-w", "-k"],
+             "-d", str(self.destination), "-x", "-w", "-k", "-S"],
             input="q\n", capture_output=True, text=True, env=self.env, timeout=30,
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -196,6 +198,35 @@ class ImportCr2ConversionTest(unittest.TestCase):
         self.assertIn("eject it in Finder before switching", result.stdout)
         self.assertIn("Nothing new to import.", result.stdout)
         self.assertEqual(result.stdout.count("Copied "), 1)
+
+    @unittest.skipIf(os.name == "nt", "select on pipes requires Unix")
+    def test_timestamped_wait_shows_prompt_before_input(self):
+        diskutil = Path(self.env["DNG_CONVERTER"]).parent / "diskutil"
+        diskutil.write_text("#!/bin/sh\nexit 0\n")
+        diskutil.chmod(0o755)
+        process = subprocess.Popen(
+            [BASH, str(IMPORT_SCRIPT), "-e", "Event", "-s", str(self.card),
+             "-d", str(self.destination), "-x", "-w", "-k", "-S"],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=self.env,
+        )
+        try:
+            output = b""
+            deadline = time.monotonic() + 30
+            while b"press Enter" not in output and time.monotonic() < deadline:
+                ready, _, _ = select.select([process.stdout], [], [], max(0, deadline - time.monotonic()))
+                if not ready:
+                    break
+                chunk = os.read(process.stdout.fileno(), 4096)
+                if not chunk:
+                    break
+                output += chunk
+            self.assertIn(b"press Enter", output)
+            remaining, _ = process.communicate(b"q\n", timeout=30)
+            self.assertEqual(process.returncode, 0, (output + remaining).decode(errors="replace"))
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.communicate()
 
     def test_auto_detects_replacement_at_a_different_mount_point(self):
         root = self.card.parent

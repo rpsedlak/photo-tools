@@ -1106,7 +1106,7 @@ fi
 
 [ "$check_card" -eq 1 ] || exit 0
 if [ "$WAIT_CARD" -eq 1 ]; then
-    printf 'Insert another card and press Enter to check, or enter q to finish: '
+    log "Insert another card and press Enter to check, or enter q to finish:"
     IFS= read -r reply || exit 0
     case "$reply" in q|Q) exit 0 ;; esac
 fi
