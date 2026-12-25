@@ -119,6 +119,9 @@ az/azcopy command (secrets hidden) with its exit code and time, and full error
 messages; azcopy logs at INFO level. Also saved to debug.log in the run folder
 (except with -DryRun). (This is not the common -Verbose parameter.)
 
+.PARAMETER Timestamp
+Prefix each message with the date and time, e.g. [2026-10-17 20:18:45]. Off by default.
+
 .EXAMPLE
 .\phototools_upload_azure.ps1 -Account storageaccount -Upload 'raw=D:\Photos\Raw','edits=D:\Photos\Edits'
 
@@ -185,11 +188,28 @@ param(
     [string]$Tier,
     [switch]$Overwrite,
     [switch]$DryRun,
-    [switch]$VerboseLog
+    [switch]$VerboseLog,
+    [switch]$Timestamp
 )
 
 Set-StrictMode -Version 1.0
 $ErrorActionPreference = 'Continue'     # native stderr must never become a terminating error
+
+# -Timestamp: prefix each message with the date and time (blank lines and in-place status lines are left alone).
+function Get-Stamp { if ($Timestamp) { '[' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '] ' } else { '' } }
+function Write-ErrLine { param([string]$Text) [Console]::Error.WriteLine($(if ($Text) { (Get-Stamp) + $Text } else { $Text })) }
+if ($Timestamp) {
+    function Write-Host {
+        param([Parameter(Position = 0, ValueFromRemainingArguments = $true)][object[]]$Object, [switch]$NoNewline)
+        $text = $Object -join ' '
+        if ($NoNewline -or -not $text) { Microsoft.PowerShell.Utility\Write-Host -NoNewline:$NoNewline $text }
+        else { Microsoft.PowerShell.Utility\Write-Host ((Get-Stamp) + $text) }
+    }
+    function Write-Output {
+        param([Parameter(Position = 0, ValueFromRemainingArguments = $true)][object[]]$InputObject)
+        foreach ($o in $InputObject) { if ($o -is [string] -and $o) { (Get-Stamp) + $o } else { $o } }
+    }
+}
 $script:Bound = $PSBoundParameters
 $IsWin = ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT)
 $Sep = [string][IO.Path]::DirectorySeparatorChar
@@ -270,7 +290,7 @@ function Format-Now {
     return [DateTime]::Now.ToString($Format, $Inv)
 }
 function Write-Out { param([string]$Text) Write-Host $Text }
-function Write-Err { param([string]$Text) [Console]::Error.WriteLine($Text) }
+function Write-Err { param([string]$Text) Write-ErrLine $Text }
 function Write-LogLine { param([string]$Text) Write-Host $Text }
 function Write-Warn { param([string]$Text) Write-Err "Warning: $Text" }
 function Exit-Script {

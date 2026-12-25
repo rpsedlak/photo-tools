@@ -79,6 +79,7 @@
 #                 (default: never replace a blob that is already there)
 #   -n            dry run: sign in and check access, show what would be
 #                 uploaded, change nothing
+#   -S            prefix every output line with the date and time (default: off)
 #   -v            verbose, for debugging: show each setting and where it came
 #                 from, every az/azcopy command (secrets hidden) with its exit
 #                 code and time, and full error messages; azcopy logs at INFO
@@ -179,7 +180,9 @@ trace() {         # run a command; with -v log it (secrets hidden), its exit cod
 NL='
 '
 
-while getopts ":a:u:m:p:Nr:e:RI:i:z:K:A:c:t:T:Onvh" opt; do
+TIMESTAMP=0
+ORIG_ARGS=("$@")
+while getopts ":Sa:u:m:p:Nr:e:RI:i:z:K:A:c:t:T:Onvh" opt; do
     OPTS_GIVEN="$OPTS_GIVEN$opt"
     case "$opt" in
         a) ACCOUNT="$OPTARG" ;;
@@ -202,10 +205,22 @@ while getopts ":a:u:m:p:Nr:e:RI:i:z:K:A:c:t:T:Onvh" opt; do
         O) OVERWRITE=1 ;;
         n) DRY_RUN=1 ;;
         v) VERBOSE=1 ;;
+        S) TIMESTAMP=1 ;;
         *) usage ;;
     esac
 done
 shift $((OPTIND - 1))
+
+# -S: prefix every output line with the date and time. Run this script again
+# with its stdout and stderr (merged, so the lines stay in order) piped
+# through a filter that stamps each line; the second run does the real work.
+if [ "$TIMESTAMP" -eq 1 ] && [ -z "${PHOTOTOOLS_TIMESTAMPING:-}" ]; then
+    export PHOTOTOOLS_TIMESTAMPING=1 PYTHONUNBUFFERED=1
+    "$BASH" "$0" ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"} 2>&1 | while IFS= read -r line || [ -n "$line" ]; do
+        if [ -n "$line" ]; then printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$line"; else echo; fi
+    done
+    exit "${PIPESTATUS[0]}"
+fi
 [ $# -eq 0 ] || usage
 
 # ---------- progress display (same as import_photos.sh) -----------------------
@@ -457,6 +472,7 @@ confirm_create() {
     fi
     local ans
     printf "Container '%s' does not exist in storage account '%s'. Create it (private)? [y/N] " "$1" "$ACCOUNT" >&2
+    [ "$TIMESTAMP" -eq 0 ] || echo >&2   # end the line so the timestamp filter shows the prompt
     read -r ans || ans=""
     case "$ans" in [Yy]|[Yy][Ee][Ss]) return 0 ;; esac
     return 1

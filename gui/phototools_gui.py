@@ -28,6 +28,7 @@ import signal
 import subprocess
 import sys
 import threading
+from datetime import datetime
 from pathlib import Path
 
 try:
@@ -379,6 +380,17 @@ def save_settings(settings, path=CONFIG_PATH):
         pass   # settings are a convenience; never block a run
 
 
+# ---------- timestamps --------------------------------------------------------
+
+def stamp_line(line, now=None):
+    """`line` prefixed with the date and time, e.g. "[2026-10-17 20:18:45] ...";
+    blank lines are left alone."""
+    if not line:
+        return line
+    now = now or datetime.now()
+    return f"[{now:%Y-%m-%d %H:%M:%S}] {line}"
+
+
 # ---------- running commands --------------------------------------------------
 
 class Runner:
@@ -481,6 +493,7 @@ class App:
         self.upload_dir = tk.StringVar()
         self.create = tk.StringVar(value="no")
         self.verbose = tk.BooleanVar(value=False)
+        self.timestamps = tk.BooleanVar(value=True)
         self.flags = {name: tk.BooleanVar(value=False)
                       for name in ("skip_dng", "no_zip", "verify", "force", "eject",
                                    "overwrite", "retry")}
@@ -717,6 +730,7 @@ class App:
         bar = ttk.Frame(frame)
         bar.pack(fill="x")
         ttk.Checkbutton(bar, text="Verbose (-v)", variable=self.verbose).pack(side="left")
+        ttk.Checkbutton(bar, text="Timestamps", variable=self.timestamps).pack(side="left", padx=8)
         ttk.Button(bar, text="Exit", command=self.root.destroy).pack(side="right")
         ttk.Button(bar, text="Clear", command=self.clear_output).pack(side="right")
         self.stop_button = ttk.Button(bar, text="Stop", command=self.stop, state="disabled")
@@ -829,9 +843,13 @@ class App:
         self._set_busy(True)
         self.status.set(f"{title} running…")
         self._append(f"=== {title} ===")
+        stamp = self.timestamps.get()
+
+        def emit(line):   # stamped when the line arrives, not when it is drawn
+            self.output_queue.put(stamp_line(line) if stamp else line)
 
         def work():
-            code = runner.run(commands, self.output_queue.put)
+            code = runner.run(commands, emit)
             self.output_queue.put((code, title, refresh))
 
         threading.Thread(target=work, daemon=True).start()
@@ -846,7 +864,9 @@ class App:
             button.configure(state=state)
         self.stop_button.configure(state="normal" if busy else "disabled")
 
-    def _append(self, line):
+    def _append(self, line, stamp=True):
+        if stamp and self.timestamps.get():
+            line = stamp_line(line)
         self.output.configure(state="normal")
         self.output.insert("end", line + "\n")
         self.output.see("end")
@@ -864,7 +884,7 @@ class App:
                 if isinstance(item, tuple):
                     self._finished(*item)
                 else:
-                    self._append(item)
+                    self._append(item, stamp=False)
         except queue.Empty:
             pass
         self.root.after(100, self._drain_output)

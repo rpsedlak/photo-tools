@@ -36,6 +36,9 @@ Recurse into subdirectories.
 Verbose: show the settings and, for each file, where its date came from and why
 it was skipped. (This is not the common -Verbose parameter.)
 
+.PARAMETER Timestamp
+Prefix each message with the date and time, e.g. [2026-10-17 20:18:45]. Off by default.
+
 .EXAMPLE
 phototools_rename_dng.ps1 -DryRun -EventName "Detroit Riverwalk" D:\Photos\20261017\DNG
 
@@ -49,27 +52,44 @@ param(
     [string]$EventName,
     [switch]$DryRun,
     [switch]$Recurse,
-    [switch]$VerboseLog
+    [switch]$VerboseLog,
+    [switch]$Timestamp
 )
 
 $ErrorActionPreference = 'Continue'
 
+# -Timestamp: prefix each message with the date and time (blank lines and in-place status lines are left alone).
+function Get-Stamp { if ($Timestamp) { '[' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '] ' } else { '' } }
+function Write-ErrLine { param([string]$Text) [Console]::Error.WriteLine($(if ($Text) { (Get-Stamp) + $Text } else { $Text })) }
+if ($Timestamp) {
+    function Write-Host {
+        param([Parameter(Position = 0, ValueFromRemainingArguments = $true)][object[]]$Object, [switch]$NoNewline)
+        $text = $Object -join ' '
+        if ($NoNewline -or -not $text) { Microsoft.PowerShell.Utility\Write-Host -NoNewline:$NoNewline $text }
+        else { Microsoft.PowerShell.Utility\Write-Host ((Get-Stamp) + $text) }
+    }
+    function Write-Output {
+        param([Parameter(Position = 0, ValueFromRemainingArguments = $true)][object[]]$InputObject)
+        foreach ($o in $InputObject) { if ($o -is [string] -and $o) { (Get-Stamp) + $o } else { $o } }
+    }
+}
+
 function Show-Usage {
-    [Console]::Error.WriteLine('Usage: phototools_rename_dng.ps1 [-DryRun] [-Recurse] [-VerboseLog] -EventName EVENT DIRECTORY')
-    [Console]::Error.WriteLine('  -DryRun      dry run (show changes only)')
-    [Console]::Error.WriteLine('  -Recurse     recurse into subdirectories')
-    [Console]::Error.WriteLine('  -VerboseLog  verbose: show what is happening (default: off)')
-    [Console]::Error.WriteLine('  -EventName   event name, e.g. "Detroit Riverwalk"')
+    Write-ErrLine 'Usage: phototools_rename_dng.ps1 [-DryRun] [-Recurse] [-VerboseLog] -EventName EVENT DIRECTORY'
+    Write-ErrLine '  -DryRun      dry run (show changes only)'
+    Write-ErrLine '  -Recurse     recurse into subdirectories'
+    Write-ErrLine '  -VerboseLog  verbose: show what is happening (default: off)'
+    Write-ErrLine '  -EventName   event name, e.g. "Detroit Riverwalk"'
     exit 1
 }
 function Stop-Script {
     param([string]$Message)
-    [Console]::Error.WriteLine("Error: $Message")
+    Write-ErrLine "Error: $Message"
     exit 1
 }
 function Write-VLog {
     param([string]$Message)
-    if ($VerboseLog) { [Console]::Error.WriteLine("verbose: $Message") }
+    if ($VerboseLog) { Write-ErrLine "verbose: $Message" }
 }
 
 $onWindows = [Environment]::OSVersion.Platform -eq 'Win32NT'
@@ -134,12 +154,12 @@ $dryRunWarnFiles = 500
 function Confirm-LargeDryRun {
     param([int]$Count)
     if (-not $DryRun -or $Count -le $dryRunWarnFiles) { return }
-    [Console]::Error.WriteLine("Warning: $Count files found. A dry run can take several minutes to complete.")
+    Write-ErrLine "Warning: $Count files found. A dry run can take several minutes to complete."
     if (-not [Console]::IsInputRedirected) {
         [Console]::Error.Write('Continue? [y/N] ')
         $reply = [Console]::In.ReadLine()
         if ($reply -notmatch '^(y|yes)$') {
-            [Console]::Error.WriteLine('Cancelled - nothing was changed.')
+            Write-ErrLine 'Cancelled - nothing was changed.'
             exit 0
         }
     }
@@ -184,13 +204,13 @@ foreach ($line in $lines) {
         Write-VLog "$src has no DateTimeOriginal; using its modification date"
         try { $date = [IO.File]::GetLastWriteTime($src).ToString('yyyyMMdd', $inv) }
         catch {
-            [Console]::Error.WriteLine("SKIP  $src (cannot read modification date)")
+            Write-ErrLine "SKIP  $src (cannot read modification date)"
             $skipped++
             continue
         }
     }
     if (-not (Test-Ymd $date)) {
-        [Console]::Error.WriteLine("SKIP  $src (invalid capture date '$date')")
+        Write-ErrLine "SKIP  $src (invalid capture date '$date')"
         $skipped++
         continue
     }
@@ -245,7 +265,7 @@ foreach ($line in $lines) {
             Write-Output "OK    $src -> $new.dng"
             $renamed++
         } catch {
-            [Console]::Error.WriteLine("FAIL  $src")
+            Write-ErrLine "FAIL  $src"
             $failed++
             continue
         }
@@ -261,7 +281,7 @@ foreach ($line in $lines) {
                 [IO.File]::Move($sidecar.Path, $sidecar.Target)
                 Write-Output "      + $sideName -> $sideTargetName"
             } catch {
-                [Console]::Error.WriteLine("FAIL  $($sidecar.Path)")
+                Write-ErrLine "FAIL  $($sidecar.Path)"
                 $failed++
             }
         }

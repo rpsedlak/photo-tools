@@ -241,6 +241,7 @@ photo-tools/
 ### Adding new tools
 
 - Give each tool a `-v` option that shows what it is doing; it is off by default.
+- Give each tool a `-S` option (`-Timestamp` in PowerShell) that prefixes its console messages with the date and time; it is off by default.
 - Put each tool in a top-level directory named for its purpose (e.g. `workflow/`). Create a new directory when a tool doesn't fit an existing one.
 - `install/install.sh` picks up every `*.sh` one level down and every `stream-deck/*.command`; `install/install.ps1` picks up every `*.ps1` one level down. Script names must be unique within each destination.
 - Keep scripts that call each other in the same directory — `phototools_import_photos.sh` finds `phototools_rename_raw.sh` by looking next to itself, as does the PowerShell version.
@@ -354,6 +355,8 @@ prerequisites, and Azure authentication details.
 > card. It calls `phototools_rename_raw.sh` automatically; see the [Workflow](#workflow)
 > section for the complete import-to-cloud procedure.
 
+**Date and time stamps.** Every tool takes `-S` (PowerShell: `-Timestamp`) to prefix each line it prints with the date and time, for example `[2026-10-17 20:18:45] Copied 120 file(s)`. It is off by default, so output stays the same for scripts that read it. With `-S` the bash tools send errors and normal output to the same stream so the lines stay in order, and show no live progress line. A confirmation prompt is shown on a line of its own. Blank lines are left unstamped, and help text printed for a mistyped option (such as `-h`) is not stamped. The graphical interface has a **Timestamps** checkbox for the same purpose.
+
 ### `workflow/phototools_import_photos.sh` — Import and organize photos from an SD card
 
 **Workflow:**
@@ -397,6 +400,7 @@ Options:
   -n           dry run: show what would happen, change nothing
                (with more than 500 files it warns that this can take several
                minutes and asks whether to continue)
+  -S           prefix every output line with the date and time (default: off)
   -v           verbose: show the settings and what is done with each file
                (default: off; not the same as -V)
 
@@ -525,12 +529,13 @@ DSC00145.ARW -> 2026101720184539-Sony-ILCE-7M3.ARW (with -e arw)
 
 **Usage** (installed in `/usr/local/bin`):
 ```bash
-phototools_rename_raw.sh [-n] [-r] [-m] [-v] [-e EXT] DIRECTORY
+phototools_rename_raw.sh [-n] [-r] [-m] [-v] [-S] [-e EXT] DIRECTORY
   -n       dry run: show what would be renamed, change nothing
            (with more than 500 files it warns that this can take several
            minutes and asks whether to continue)
   -r       recurse into subdirectories
   -m       explicitly include the camera Make and Model (default: on)
+  -S       prefix every output line with the date and time (default: off)
   -v       verbose: show the metadata each file is named from and why files are
            skipped (default: off)
   -e EXT   rename files with this extension instead of NEF, e.g. -e jpg or -e cr2
@@ -547,11 +552,12 @@ Renames DNG files to `YYYYMMDD-event-NNNNN.dng`. The event is normalized like `p
 
 **Usage** (installed in `/usr/local/bin`):
 ```bash
-phototools_rename_dng.sh [-n] [-r] [-v] -e EVENT DIRECTORY
+phototools_rename_dng.sh [-n] [-r] [-v] [-S] -e EVENT DIRECTORY
   -n       dry run: show what would be renamed, change nothing
            (with more than 500 files it warns that this can take several
            minutes and asks whether to continue)
   -r       recurse into subdirectories
+  -S       prefix every output line with the date and time (default: off)
   -v       verbose: show where each file's date came from and why files are
            skipped (default: off)
   -e EVENT event name, e.g. "My Event"
@@ -569,7 +575,7 @@ Reports blob counts and total sizes for every container in a storage account. Si
 
 **Usage** (installed in `/usr/local/bin`):
 ```bash
-phototools_report_azure.sh -a ACCOUNT [-I user|sp] [-i APP_ID] [-z TENANT] [-K PEM] [-s | -d FILE.xlsx] [-v]
+phototools_report_azure.sh -a ACCOUNT [-I user|sp] [-i APP_ID] [-z TENANT] [-K PEM] [-s | -d FILE.xlsx] [-v] [-S]
 
   -a ACCOUNT  storage account name (default: $PHOTO_AZ_ACCOUNT)
   -I user|sp  Azure identity (default: $PHOTO_AZ_AUTH, else user)
@@ -578,6 +584,7 @@ phototools_report_azure.sh -a ACCOUNT [-I user|sp] [-i APP_ID] [-z TENANT] [-K P
   -K PEM      service principal certificate (PHOTO_AZ_CERT_PATH or AZURE_CLIENT_CERTIFICATE_PATH)
   -s          print a summary (default)
   -d FILE     write an Excel workbook with a summary and one tab per container
+  -S          prefix every output line with the date and time (default: off)
   -v          show the Azure CLI commands being run
 ```
 
@@ -614,7 +621,7 @@ The report shows, for each container, each folder with the number of raw `.zip` 
 
 **Usage** (installed in `/usr/local/bin`):
 ```bash
-phototools_prune_raw.sh [-a ACCOUNT] [-c CONTAINER ...] [-p PREFIX] [-D] [-n | -y] [-l] [-I user|sp] [-i APP_ID] [-z TENANT] [-K PEM] [-v]
+phototools_prune_raw.sh [-a ACCOUNT] [-c CONTAINER ...] [-p PREFIX] [-D] [-n | -y] [-l] [-I user|sp] [-i APP_ID] [-z TENANT] [-K PEM] [-v] [-S]
 
   -a ACCOUNT    storage account name (default: $PHOTO_AZ_ACCOUNT)
   -c CONTAINER  only this container; repeat for several (default: all)
@@ -624,6 +631,7 @@ phototools_prune_raw.sh [-a ACCOUNT] [-c CONTAINER ...] [-p PREFIX] [-D] [-n | -
   -y            do not ask; archive (or with -D, delete) right away
   -l            list every blob, not just counts
   -I, -i, -z, -K  service principal options, as for phototools_upload_azure.sh
+  -S            prefix every output line with the date and time (default: off)
   -v            show the Azure CLI commands being run
 ```
 
@@ -652,7 +660,7 @@ Saves storage cost by moving every blob in one named container to the **Archive*
 
 **Usage** (installed in `/usr/local/bin`):
 ```bash
-phototools_archive_container.sh [-a ACCOUNT] -c CONTAINER [-n | -y] [-l] [-I user|sp] [-i APP_ID] [-z TENANT] [-K PEM] [-v]
+phototools_archive_container.sh [-a ACCOUNT] -c CONTAINER [-n | -y] [-l] [-I user|sp] [-i APP_ID] [-z TENANT] [-K PEM] [-v] [-S]
 
   -a ACCOUNT    storage account name (default: $PHOTO_AZ_ACCOUNT)
   -c CONTAINER  the container to archive (required)
@@ -660,6 +668,7 @@ phototools_archive_container.sh [-a ACCOUNT] -c CONTAINER [-n | -y] [-l] [-I use
   -y            do not ask; archive right away
   -l            list every blob, not just counts
   -I, -i, -z, -K  service principal options, as for phototools_upload_azure.sh
+  -S            prefix every output line with the date and time (default: off)
   -v            show the Azure CLI commands being run
 ```
 
@@ -687,7 +696,7 @@ The reverse of `phototools_archive_container.sh`: moves every blob in one named 
 
 **Usage** (installed in `/usr/local/bin`):
 ```bash
-phototools_unarchive_container.sh [-a ACCOUNT] -c CONTAINER [-p PATH]... [-t TIER] [-n | -y] [-l] [-I user|sp] [-i APP_ID] [-z TENANT] [-K PEM] [-v]
+phototools_unarchive_container.sh [-a ACCOUNT] -c CONTAINER [-p PATH]... [-t TIER] [-n | -y] [-l] [-I user|sp] [-i APP_ID] [-z TENANT] [-K PEM] [-v] [-S]
 
   -a ACCOUNT    storage account name (default: $PHOTO_AZ_ACCOUNT)
   -c CONTAINER  the container to unarchive (required)
@@ -697,6 +706,7 @@ phototools_unarchive_container.sh [-a ACCOUNT] -c CONTAINER [-p PATH]... [-t TIE
   -y            do not ask; unarchive right away
   -l            list every blob, not just counts
   -I, -i, -z, -K  service principal options, as for phototools_upload_azure.sh
+  -S            prefix every output line with the date and time (default: off)
   -v            show the Azure CLI commands being run
 ```
 
@@ -762,6 +772,7 @@ phototools_upload_azure.sh -a ACCOUNT -u CONTAINER=DIR [-u CONTAINER=DIR ...] [o
   -O            replace a blob when the local file is newer (default: never replace)
   -n            dry run: sign in and check access, show what would be uploaded
                 (and which containers would be created); nothing is created
+  -S            prefix every output line with the date and time (default: off)
   -v            verbose: show settings, every az/azcopy command and full errors (for debugging)
 ```
 
@@ -918,6 +929,7 @@ A service principal lets the upload run under its own identity instead of yours,
 | Ignored extensions     | `-e`   | `PHOTO_UPLOAD_IGNORE_EXTENSIONS`                            | `nef,crw,cr2,cr3,raf,rw2,orf,nrw,sr2,srf,arw,3fr,dcr,dcs,drf,erf,fff,iiq,kdc,mef,mos,mrw,pef,raw,rwl,srw,zip` |
 | Reports and logs       | —      | `PHOTO_UPLOAD_LOGS`                                         | `~/.photo-tools/upload-runs` |
 | Verbose output         | `-v`   | `PHOTO_UPLOAD_VERBOSE=1`                                    | off                  |
+| Date/time on each line | `-S`   |                                                             | off                  |
 
 If both a certificate and a secret are set, the certificate is used.
 
@@ -954,13 +966,14 @@ The source folder's contents are placed at the bucket root or under an optional 
 
 **Usage** (installed in `/usr/local/bin`):
 ```bash
-phototools_upload_aws.sh -b BUCKET [-p PREFIX] [-e EXTENSIONS] [-n] [-v] DIR
+phototools_upload_aws.sh -b BUCKET [-p PREFIX] [-e EXTENSIONS] [-n] [-v] [-S] DIR
 
   -b BUCKET     S3 bucket (default: $AWS_BUCKET)
   -p PREFIX     optional destination prefix inside the bucket
   -e EXTENSIONS comma-separated filename extensions to ignore (default:
                 $PHOTO_UPLOAD_IGNORE_EXTENSIONS, else camera RAWs and ZIP)
   -n            dry run: show what would be uploaded, without changing S3
+  -S            prefix every output line with the date and time (default: off)
   -v            verbose: show the AWS CLI command being run
 ```
 
@@ -1015,7 +1028,7 @@ phototools_gui.command               # after install/install.sh
 |**4. Upload**|`phototools_upload_azure.sh` or `phototools_upload_aws.sh`|Choose Azure or AWS S3. For Azure, enter the storage account, container, folder, and optional prefix and tier; select **Retry failed files only** for `-R`. For S3, enter the existing bucket, folder, and optional prefix.|
 |**Other**|Raw/JPG rename, Azure report, prune, archive, unarchive|Select a utility and fill in its fields.|
 
-Where supported, **Preview (dry run)** uses `-n` to show what a script would do. **Stop** ends a script running in the GUI, **Exit** closes the window, and **Verbose** adds `-v`. Use **Stop** before exiting if you need to end a running script. The window remembers the destination, event, copyright owner, photographer, Azure account, container, prefix and tier, and S3 bucket and prefix in `~/.phototools_gui.json`. First-run defaults come from `PHOTO_IMPORT_DEST`, `PHOTO_COPYRIGHT_OWNER`, `PHOTO_PHOTOGRAPHER`, `PHOTO_AZ_ACCOUNT` and `AWS_BUCKET`.
+Where supported, **Preview (dry run)** uses `-n` to show what a script would do. **Stop** ends a script running in the GUI, **Exit** closes the window, and **Verbose** adds `-v`. **Timestamps** (on by default) puts the date and time before every line in the output pane. Use **Stop** before exiting if you need to end a running script. The window remembers the destination, event, copyright owner, photographer, Azure account, container, prefix and tier, and S3 bucket and prefix in `~/.phototools_gui.json`. First-run defaults come from `PHOTO_IMPORT_DEST`, `PHOTO_COPYRIGHT_OWNER`, `PHOTO_PHOTOGRAPHER`, `PHOTO_AZ_ACCOUNT` and `AWS_BUCKET`.
 
 Notes:
 - Azure prune, archive and unarchive require confirmation in the GUI before running without the scripts' terminal prompt. Preview first to review the affected blobs; pruning can permanently delete them. A blank prune container means all containers in the account.
@@ -1044,7 +1057,7 @@ phototools_gui.bat                 # after installation, in a new terminal
 
 The GUI needs Python 3 with tkinter, which `install\install.ps1` installs if it is missing. The GUI uses only Python's standard library. The PowerShell execution policy and downloaded-file guidance in [Install (Windows)](#install-windows) also apply to the tool scripts.
 
-The tabs and safety features match the macOS GUI: **Preview (dry run)** where supported, **Stop**, **Verbose**, and confirmation before prune, archive, and unarchive operations. It remembers its settings in `%USERPROFILE%\.phototools_gui.json`. Sign in with `az login` in PowerShell before uploading to Azure; use **Create missing container** to control unattended creation. For S3, configure AWS CLI credentials before launching the GUI; it inherits AWS environment variables, uses the CLI's normal credential chain, and excludes RAW and ZIP files by default.
+The tabs and safety features match the macOS GUI: **Preview (dry run)** where supported, **Stop**, **Verbose**, **Timestamps**, and confirmation before prune, archive, and unarchive operations. It remembers its settings in `%USERPROFILE%\.phototools_gui.json`. Sign in with `az login` in PowerShell before uploading to Azure; use **Create missing container** to control unattended creation. For S3, configure AWS CLI credentials before launching the GUI; it inherits AWS environment variables, uses the CLI's normal credential chain, and excludes RAW and ZIP files by default.
 
 ## Installation (macOS)
 
@@ -1141,7 +1154,7 @@ The `.ps1` scripts below are Windows PowerShell versions of the bash tools; ever
 | `cloud/phototools_archive_container.sh` | `cloud/phototools_archive_container.ps1` |
 | `cloud/phototools_unarchive_container.sh` | `cloud/phototools_unarchive_container.ps1` |
 
-PowerShell parameter names are not case-sensitive, so the one-letter bash flags (`-v` and `-V`, `-r` and `-R`, …) can't be reused. The PowerShell scripts take full names instead, e.g. `-EventName`, `-DryRun`. Every script has built-in help: `Get-Help phototools_import_photos.ps1 -Full`.
+PowerShell parameter names are not case-sensitive, so the one-letter bash flags (`-v` and `-V`, `-r` and `-R`, …) can't be reused. The PowerShell scripts take full names instead, e.g. `-EventName`, `-DryRun`; the bash `-S` option (date and time on every message) is `-Timestamp`. Every script has built-in help: `Get-Help phototools_import_photos.ps1 -Full`.
 
 ### Prerequisites (Windows)
 
@@ -1292,12 +1305,13 @@ Same naming rules as [`phototools_rename_raw.sh`](#workflowphototools_rename_raw
 Same naming rules as [`phototools_rename_dng.sh`](#workflowphototools_rename_dngsh--rename-dng-files-by-date-event-and-serial): `IMG_1234.dng` becomes `20261017-my-event-00008.dng`, the date comes from EXIF `DateTimeOriginal` (falling back to the file modification date), and serials continue after the highest existing number for the same date and event. `.xmp` sidecars are renamed with their photo.
 
 ```powershell
-phototools_rename_dng.ps1 [-DryRun] [-Recurse] [-VerboseLog] -EventName EVENT DIRECTORY
+phototools_rename_dng.ps1 [-DryRun] [-Recurse] [-VerboseLog] [-Timestamp] -EventName EVENT DIRECTORY
   -EventName   event name, e.g. "My Event"                (bash: -e)
   -DryRun      show what would be renamed, change nothing          (bash: -n)
                (with more than 500 files it warns that this can take several
                minutes and asks whether to continue)
   -Recurse     recurse into subdirectories                         (bash: -r)
+  -Timestamp   prefix each message with the date and time   (bash: -S)
   -VerboseLog  show where each file's date came from and why files are skipped   (bash: -v)
 ```
 
@@ -1318,6 +1332,7 @@ phototools_rename_dng.ps1 -EventName "My Event" D:\photos\20261017\DNG
 | `-z TENANT`    | `-TenantId`                             | `PHOTO_AZ_TENANT_ID`, `AZURE_TENANT_ID`           |
 | `-K PEM`       | `-CertificatePath`                      | `PHOTO_AZ_CERT_PATH`, `AZURE_CLIENT_CERTIFICATE_PATH` |
 | `-v`           | `-VerboseLog`                           |                                                   |
+| `-S`           | `-Timestamp`                            |                                                   |
 
 A service principal client secret comes from `PHOTO_AZ_CLIENT_SECRET`, `AZURE_CLIENT_SECRET`, or a SecretManagement secret named `photo-tools-azure-<appId>` (change the prefix with `PHOTO_AZ_SECRET_NAME`); it cannot be passed on the command line. A service principal signs in with a temporary Azure CLI profile, leaving your own `az login` unchanged. Exit codes are the same as on the Mac (`0`, `1`, `2`).
 
@@ -1326,7 +1341,7 @@ A service principal client secret comes from `PHOTO_AZ_CLIENT_SECRET`, `AZURE_CL
 Same report as [`phototools_report_azure.sh`](#cloudphototools_report_azuresh--report-azure-blob-storage-usage): blob counts and total sizes (GB) for every container, read-only. With `-Detail FILE` it writes an Excel workbook (`.xlsx`, created without Excel) with a **Summary** tab and one tab per container. The identity needs the **Storage Blob Data Reader** role at storage-account scope.
 
 ```powershell
-phototools_report_azure.ps1 [-Account ACCOUNT] [-Summary | -Detail FILE.xlsx] [-VerboseLog]
+phototools_report_azure.ps1 [-Account ACCOUNT] [-Summary | -Detail FILE.xlsx] [-VerboseLog] [-Timestamp]
   -Summary   print a summary (default)                                      (bash: -s)
   -Detail    write an Excel workbook with a summary and one tab per container   (bash: -d)
 ```
@@ -1426,6 +1441,7 @@ Works like [`phototools_upload_azure.sh`](#cloudphototools_upload_azuresh--uploa
 | `-O`           | `-Overwrite`                            |                                                   |
 | `-n`           | `-DryRun`                               |                                                   |
 | `-v`           | `-VerboseLog`                           | `PHOTO_UPLOAD_VERBOSE=1`                          |
+| `-S`           | `-Timestamp`                            |                                                   |
 
 ```powershell
 az login        # once; lasts for weeks

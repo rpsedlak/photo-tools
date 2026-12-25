@@ -6,12 +6,13 @@
 # (for example, `aws configure` or `aws sso login`).
 #
 # Usage:
-#   phototools_upload_aws.sh -b BUCKET [-p PREFIX] [-e EXTENSIONS] [-n] [-v] DIR
+#   phototools_upload_aws.sh -b BUCKET [-p PREFIX] [-e EXTENSIONS] [-n] [-v] [-S] DIR
 #     -b BUCKET     S3 bucket to upload to (default: $AWS_BUCKET)
 #     -p PREFIX     optional destination prefix inside the bucket
 #     -e EXTENSIONS comma-separated filename extensions to ignore
 #                   (default: $PHOTO_UPLOAD_IGNORE_EXTENSIONS, else camera RAWs and ZIP)
 #     -n            dry run: show what would be uploaded, without changing S3
+#     -S            prefix every output line with the date and time (default: off)
 #     -v            verbose: show the AWS CLI command being run
 #
 # Files are uploaded under PREFIX, keeping their paths relative to DIR.
@@ -30,17 +31,31 @@ VERBOSE=0
 usage() { sed -n '/^# Usage:/,/^# Files/p' "$0" | sed -e 's/^# \{0,1\}//' -e '$d' >&2; exit 1; }
 die() { echo "Error: $*" >&2; exit 1; }
 
-while getopts ":b:p:e:nvh" opt; do
+TIMESTAMP=0
+ORIG_ARGS=("$@")
+while getopts ":Sb:p:e:nvh" opt; do
     case "$opt" in
         b) BUCKET="$OPTARG" ;;
         p) PREFIX="$OPTARG" ;;
         e) IGNORE_EXTENSIONS="$OPTARG" ;;
         n) DRY_RUN=1 ;;
         v) VERBOSE=1 ;;
+        S) TIMESTAMP=1 ;;
         *) usage ;;
     esac
 done
 shift $((OPTIND - 1))
+
+# -S: prefix every output line with the date and time. Run this script again
+# with its stdout and stderr (merged, so the lines stay in order) piped
+# through a filter that stamps each line; the second run does the real work.
+if [ "$TIMESTAMP" -eq 1 ] && [ -z "${PHOTOTOOLS_TIMESTAMPING:-}" ]; then
+    export PHOTOTOOLS_TIMESTAMPING=1 PYTHONUNBUFFERED=1
+    "$BASH" "$0" ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"} 2>&1 | while IFS= read -r line || [ -n "$line" ]; do
+        if [ -n "$line" ]; then printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$line"; else echo; fi
+    done
+    exit "${PIPESTATUS[0]}"
+fi
 
 [ $# -eq 1 ] || usage
 [ -n "$BUCKET" ] || die "S3 bucket is required; use -b or set AWS_BUCKET."
