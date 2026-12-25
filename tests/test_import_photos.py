@@ -771,6 +771,7 @@ class ImportCr2ConversionTest(unittest.TestCase):
         log.unlink(missing_ok=True)
         self.env.pop("PHOTO_COPYRIGHT_OWNER", None)
         self.env.pop("PHOTO_PHOTOGRAPHER", None)
+        self.env.pop("PHOTO_COLOR_PROFILE", None)
         self.env.update({"EXIFTOOL_LOG": str(log), **env})
         self.run_import(*args)
         return log.read_text() if log.exists() else ""
@@ -803,6 +804,44 @@ class ImportCr2ConversionTest(unittest.TestCase):
         self.env.pop("PHOTO_PHOTOGRAPHER", None)
         self.env.pop("PHOTO_COPYRIGHT_OWNER", None)
         self.assertEqual(self.stamp_log(), "")
+
+    def test_color_profile_option_is_written_to_converted_dng(self):
+        text = self.stamp_log("-P", "Adobe Vivid")
+        self.assertIn("-XMP-crs:CameraProfile=Adobe Vivid", text)
+        self.assertNotIn("-MWG:Creator", text)
+        self.assertNotIn("Keywords", text)
+        self.assertIn(str(self.destination / "20261017" / "DNG" / ".converting"), text)
+
+    def test_color_profile_is_normalized_and_environment_default_is_overridden(self):
+        text = self.stamp_log(PHOTO_COLOR_PROFILE="monochrome")
+        self.assertIn("-XMP-crs:CameraProfile=Adobe Monochrome", text)
+        self.destination.joinpath(".photo-import-manifest.tsv").unlink()
+        shutil.rmtree(self.destination / "20261017")
+        text = self.stamp_log("-P", "ADOBE LANDSCAPE", PHOTO_COLOR_PROFILE="Adobe Vivid")
+        self.assertIn("-XMP-crs:CameraProfile=Adobe Landscape", text)
+        self.assertNotIn("Vivid", text)
+
+    def test_color_profile_is_written_with_copyright_and_photographer(self):
+        text = self.stamp_log("-c", "Studio", "-p", "Jane Doe", "-P", "Adobe Color")
+        self.assertIn("-XMP-crs:CameraProfile=Adobe Color", text)
+        self.assertIn("-MWG:Creator=Studio", text)
+        self.assertIn("-MWG:Keywords+=photographer=Jane Doe", text)
+
+    def test_color_profile_is_written_to_imported_dng(self):
+        (self.dcim / "IMG_0001.CR2").unlink()
+        (self.dcim / "image.DNG").write_bytes(b"original dng")
+        text = self.stamp_log("-P", "Neutral")
+        self.assertIn("-XMP-crs:CameraProfile=Adobe Neutral", text)
+        self.assertIn(str(self.destination / "20261017" / "DNG" / ".incoming"), text)
+
+    def test_color_profile_is_not_written_with_k(self):
+        self.assertEqual(self.stamp_log("-k", "-P", "Adobe Color"), "")
+
+    def test_unknown_color_profile_is_rejected_before_importing(self):
+        result = self.run_import("-P", "Sepia", expected=1)
+        self.assertIn("unknown color profile 'Sepia'", result.stderr)
+        self.assertIn("Adobe Vivid", result.stderr)
+        self.assertFalse((self.destination / "20261017").exists())
 
     def test_imported_dng_is_renamed_like_other_raws_and_tagged(self):
         (self.dcim / "IMG_0001.CR2").unlink()

@@ -648,7 +648,7 @@ $warningResult = Test-DngOutput $env:DNG_PATH
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout), [False, False])
 
-    def run_date_step_rights(self, owner, photographer):
+    def run_date_step_rights(self, owner, photographer, color_profile=""):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             incoming = root / "20261017" / "CR2" / ".incoming"
@@ -721,15 +721,30 @@ $script:Common = ''
 $SkipDng = $false
 $CopyrightOwner = $env:TEST_OWNER
 $Photographer = $env:TEST_PHOTOGRAPHER
+$ColorProfile = $env:TEST_COLOR_PROFILE
 Invoke-DateStep '20261017' 'CR2'
 @($script:Rights, $script:Common) | ConvertTo-Json -Compress
 """,
                 {"DEST_ROOT": str(root), "RAW_PATH": str(raw),
-                 "TEST_OWNER": owner, "TEST_PHOTOGRAPHER": photographer},
+                 "TEST_OWNER": owner, "TEST_PHOTOGRAPHER": photographer,
+                 "TEST_COLOR_PROFILE": color_profile},
             )
 
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
+
+    def test_date_step_writes_color_profile(self):
+        rights, common = self.run_date_step_rights("", "", "Adobe Vivid")
+        self.assertEqual(rights, "<dng>")
+        self.assertIn("-XMP-crs:CameraProfile=Adobe Vivid", common)
+        self.assertNotIn("Creator", common)
+        self.assertNotIn("Keywords", common)
+
+    def test_date_step_writes_color_profile_with_copyright_and_photographer(self):
+        rights, common = self.run_date_step_rights("Studio", "Jane Doe", "Adobe Color")
+        self.assertRegex(rights, r"^-MWG:Copyright=.* 2026 Studio\|<dng>$")
+        self.assertIn("-XMP-crs:CameraProfile=Adobe Color", common)
+        self.assertIn("-MWG:Keywords+=photographer=Jane Doe", common)
 
     def test_date_step_writes_photographer_as_keyword(self):
         rights, common = self.run_date_step_rights("Studio", "Jane Doe")
@@ -749,6 +764,7 @@ Invoke-DateStep '20261017' 'CR2'
         _, common = self.run_date_step_rights("Studio", "")
         self.assertIn("-MWG:Creator=Studio", common)
         self.assertNotIn("Keywords", common)
+        self.assertNotIn("CameraProfile", common)
 
     def test_date_step_writes_no_rights_without_owner_or_photographer(self):
         self.assertEqual(self.run_date_step_rights("", ""), ["", ""])
@@ -865,7 +881,7 @@ Invoke-DateStep '20261017' $env:RAW_TYPE
             with self.subTest(raw_type=raw_type):
                 self.assert_date_step_converts_to_dng(raw_type)
 
-    def run_dng_step(self, owner, photographer, skip_dng="$false"):
+    def run_dng_step(self, owner, photographer, skip_dng="$false", color_profile=""):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             incoming = root / "20261017" / "DNG" / ".incoming"
@@ -919,13 +935,15 @@ $copySign = [string][char]0xA9
 $SkipDng = SKIP_DNG
 $CopyrightOwner = $env:TEST_OWNER
 $Photographer = $env:TEST_PHOTOGRAPHER
+$ColorProfile = $env:TEST_COLOR_PROFILE
 Invoke-DngStep '20261017'
 @($script:RenameExt, $script:Rights, $script:Common,
   [IO.File]::Exists((Join-Path $env:DEST_ROOT '20261017/DNG/2026101710184512-Canon-EOS-5D.DNG'))) |
   ConvertTo-Json -Compress
 """.replace("SKIP_DNG", skip_dng),
                 {"DEST_ROOT": str(root), "RAW_PATH": str(dng),
-                 "TEST_OWNER": owner, "TEST_PHOTOGRAPHER": photographer},
+                 "TEST_OWNER": owner, "TEST_PHOTOGRAPHER": photographer,
+                 "TEST_COLOR_PROFILE": color_profile},
             )
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
@@ -937,6 +955,40 @@ Invoke-DngStep '20261017'
         self.assertIn("-MWG:Keywords+=photographer=Jane Doe", common)
         self.assertIn("-MWG:Creator=Studio", common)
         self.assertTrue(filed)
+
+    def test_dng_step_writes_color_profile_to_imported_dng(self):
+        ext, rights, common, filed = self.run_dng_step("", "", color_profile="Adobe Neutral")
+        self.assertEqual((ext, rights), ("dng", "<dng>"))
+        self.assertIn("-XMP-crs:CameraProfile=Adobe Neutral", common)
+        self.assertTrue(filed)
+
+    def test_color_profile_names_are_normalized(self):
+        result = self.run_function(
+            "Get-ColorProfileName",
+            r"""
+$ColorProfiles = @('Adobe Color', 'Adobe Monochrome', 'Adobe Landscape', 'Adobe Neutral',
+    'Adobe Portrait', 'Adobe Vivid', 'Adobe Standard')
+. ([scriptblock]::Create($ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-ColorProfileName' }, $true).Extent.Text))
+@((Get-ColorProfileName 'vivid'), (Get-ColorProfileName ' ADOBE landscape '), (Get-ColorProfileName 'Adobe Standard'),
+  (Get-ColorProfileName 'Sepia'), (Get-ColorProfileName 'Adobe')) | ConvertTo-Json -Compress
+""",
+            {},
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            json.loads(result.stdout),
+            ["Adobe Vivid", "Adobe Landscape", "Adobe Standard", None, None])
+
+    def test_unknown_color_profile_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = subprocess.run(
+                [PWSH, "-NoLogo", "-NoProfile", "-File", str(IMPORT_SCRIPT), "-EventName", "Event",
+                 "-Destination", tmp, "-ColorProfile", "Sepia"],
+                capture_output=True, text=True,
+            )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("unknown color profile 'Sepia'", result.stderr)
+        self.assertIn("Adobe Vivid", result.stderr)
 
     def test_dng_step_with_skip_dng_only_renames_and_files(self):
         ext, rights, common, filed = self.run_dng_step("Studio", "Jane Doe", "$true")

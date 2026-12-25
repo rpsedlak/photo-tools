@@ -6,6 +6,7 @@
 # export PHOTO_IMPORT_DEST=""
 # export PHOTO_COPYRIGHT_OWNER=""
 # export PHOTO_PHOTOGRAPHER=""
+# export PHOTO_COLOR_PROFILE=""      # Adobe Color, Monochrome, Landscape, Neutral, Portrait, Vivid or Standard
 # export PHOTO_COMPRESS_RAW=""       # 0 disables raw archive compression
 # export DNG_CONVERTER=""           # path to Adobe DNG Converter
 # export DNG_OPTS=""                # converter options
