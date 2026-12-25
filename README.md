@@ -27,6 +27,7 @@ Every tool also has a PowerShell version for Windows 11; see [Windows 11 (PowerS
     - [Photographer](#photographer)
   - [Rename raw photos](#workflowphototools_rename_rawsh--rename-raw-photos-by-capture-time)
   - [Rename DNG files](#workflowphototools_rename_dngsh--rename-dng-files-by-date-event-and-serial)
+  - [Store or update a location](#workflowphototools_set_locationsh--store-or-update-the-location-of-photos)
   - [Report Azure storage usage](#cloudphototools_report_azuresh--report-azure-blob-storage-usage)
   - [Prune raw files in Azure](#cloudphototools_prune_rawsh--archive-or-delete-unneeded-raw-files-in-azure-blob-storage)
   - [Archive an Azure container](#cloudphototools_archive_containersh--archive-a-whole-azure-blob-container)
@@ -51,6 +52,7 @@ Every tool also has a PowerShell version for Windows 11; see [Windows 11 (PowerS
   - [Import and organize photos](#phototools_import_photosps1--import-and-organize-photos-from-an-sd-card)
   - [Rename raw photos](#phototools_rename_rawps1--rename-raw-photos-by-capture-time)
   - [Rename DNG files](#phototools_rename_dngps1--rename-dng-files-by-date-event-and-serial)
+  - [Store or update a location](#phototools_set_locationps1--store-or-update-the-location-of-photos)
   - [Azure sign-in options](#azure-scripts-sign-in-options-windows)
   - [Report Azure storage usage](#phototools_report_azureps1--report-azure-blob-storage-usage)
   - [Prune raw files in Azure](#phototools_prune_rawps1--archive-or-delete-unneeded-raw-files-in-azure-blob-storage)
@@ -75,6 +77,7 @@ The entries below summarize this branch's proposed changes, other open work, and
 ### This branch — unreleased
 
 - Changed the Azure upload SAS lifetime default from 48 to 72 hours in the macOS and Windows scripts ([#99](https://github.com/rpsedlak/photo-tools/issues/99)).
+- Added `phototools_set_location.sh` and `phototools_set_location.ps1` to store or update a city, state, and country in DNG and JPEG photos; photos that already have GPS coordinates trigger a warning and are skipped unless forced ([#91](https://github.com/rpsedlak/photo-tools/issues/91)).
 
 ### Other proposed work — not included in this branch
 
@@ -222,7 +225,9 @@ photo-tools/
 │   ├── phototools_rename_raw.sh         # rename camera RAW files and JPGs by capture time
 │   ├── phototools_rename_raw.ps1         # Windows version
 │   ├── phototools_rename_dng.sh         # rename DNGs by capture date, event and serial
-│   └── phototools_rename_dng.ps1         # Windows version
+│   ├── phototools_rename_dng.ps1         # Windows version
+│   ├── phototools_set_location.sh       # store or update the city, state and country of photos
+│   └── phototools_set_location.ps1       # Windows version
 ├── cloud/                    # cloud backup and sharing
 │   ├── phototools_upload_azure.sh       # upload folders to Azure Blob containers, with a retry folder for failures
 │   ├── phototools_upload_azure.ps1      # Windows version
@@ -585,6 +590,35 @@ phototools_rename_dng.sh [-n] [-r] [-v] [-S] -e EVENT DIRECTORY
 ```
 
 For example, `IMG_1234.dng` might become `20261017-my-event-00008.dng` if `00007` is already present.
+
+---
+
+### `workflow/phototools_set_location.sh` — Store or update the location of photos
+
+Stores a city, state, and country in DNG and JPEG files with exiftool, as the MWG city, state, and country tags (XMP, plus IPTC where a file already has it). Lightroom shows them as City, State/Province, and Country. Running the tool again replaces the stored location, so it also updates one. Fields you do not give are left as they are.
+
+**GPS warning:** if a photo already has GPS coordinates, the tool prints a warning for it and skips it, because the coordinates are the more precise location and a typed city could contradict them. Use `-f` to store the location in those photos anyway.
+
+**Usage** (installed in `/usr/local/bin`):
+```bash
+phototools_set_location.sh [-n] [-r] [-f] [-v] [-S] [-c CITY] [-s STATE] [-C COUNTRY] DIRECTORY
+  -c CITY     city, e.g. "Detroit"
+  -s STATE    state or province, e.g. "Michigan"
+  -C COUNTRY  country, e.g. "United States"
+              (give at least one of -c, -s and -C)
+  -n          dry run: show what would be written, change nothing
+  -r          recurse into subdirectories
+  -f          also write the location to photos that have GPS coordinates
+  -S          prefix every output line with the date and time (default: off)
+  -v          verbose: show the settings and each file examined (default: off)
+```
+
+```bash
+phototools_set_location.sh -n -c Detroit -s Michigan -C "United States" "$PHOTO_IMPORT_DEST/20261017/DNG"
+phototools_set_location.sh -c Detroit -s Michigan -C "United States" "$PHOTO_IMPORT_DEST/20261017/DNG"
+```
+
+The tool exits with status 2 if any file could not be written.
 
 ---
 
@@ -1168,6 +1202,7 @@ The `.ps1` scripts below are Windows PowerShell versions of the bash tools; ever
 | `workflow/phototools_import_photos.sh` | `workflow/phototools_import_photos.ps1` |
 | `workflow/phototools_rename_raw.sh`    | `workflow/phototools_rename_raw.ps1`    |
 | `workflow/phototools_rename_dng.sh`    | `workflow/phototools_rename_dng.ps1`    |
+| `workflow/phototools_set_location.sh`  | `workflow/phototools_set_location.ps1`  |
 | `cloud/phototools_upload_azure.sh`     | `cloud/phototools_upload_azure.ps1`     |
 | `cloud/phototools_upload_aws.sh`       | `cloud/phototools_upload_aws.ps1`       |
 | `cloud/phototools_report_azure.sh`     | `cloud/phototools_report_azure.ps1`     |
@@ -1182,7 +1217,7 @@ PowerShell parameter names are not case-sensitive, so the one-letter bash flags 
 | Tool                | Needed by                              | Installed by `tools\phototools_prereqs.ps1` with                     |
 |---------------------|----------------------------------------|-----------------------------------------------------------|
 | winget              | installing the tools below             | — (included with Windows 11; otherwise install *App Installer* from the Microsoft Store) |
-| exiftool            | `phototools_import_photos.ps1`, `phototools_rename_raw.ps1`, `phototools_rename_dng.ps1`  | `winget install OliverBetz.ExifTool`                      |
+| exiftool            | `phototools_import_photos.ps1`, `phototools_rename_raw.ps1`, `phototools_rename_dng.ps1`, `phototools_set_location.ps1`  | `winget install OliverBetz.ExifTool`                      |
 | Adobe DNG Converter | `phototools_import_photos.ps1`                    | `winget install Adobe.DNGConverter`                       |
 | Azure CLI           | `phototools_upload_azure.ps1`, `phototools_report_azure.ps1`, `phototools_prune_raw.ps1`, `phototools_archive_container.ps1`, `phototools_unarchive_container.ps1` | `winget install Microsoft.AzureCLI` |
 | azcopy              | `phototools_upload_azure.ps1`                     | `winget install Microsoft.Azure.AZCopy.10`                |
@@ -1341,6 +1376,28 @@ phototools_rename_dng.ps1 [-DryRun] [-Recurse] [-VerboseLog] [-Timestamp] -Event
 ```powershell
 phototools_rename_dng.ps1 -DryRun -EventName "My Event" D:\photos\20261017\DNG
 phototools_rename_dng.ps1 -EventName "My Event" D:\photos\20261017\DNG
+```
+
+### `phototools_set_location.ps1` — Store or update the location of photos
+
+Same behavior as [`phototools_set_location.sh`](#workflowphototools_set_locationsh--store-or-update-the-location-of-photos): stores a city, state, and country in DNG and JPEG files, replaces any location already stored, and leaves fields you do not give as they are. A photo that already has GPS coordinates gets a warning and is skipped unless you use `-Force`.
+
+```powershell
+phototools_set_location.ps1 [-DryRun] [-Recurse] [-Force] [-VerboseLog] [-Timestamp] [-City CITY] [-State STATE] [-Country COUNTRY] DIRECTORY
+  -City        city, e.g. "Detroit"                                (bash: -c)
+  -State       state or province, e.g. "Michigan"                  (bash: -s)
+  -Country     country, e.g. "United States"                       (bash: -C)
+               (give at least one of -City, -State and -Country)
+  -DryRun      show what would be written, change nothing          (bash: -n)
+  -Recurse     recurse into subdirectories                         (bash: -r)
+  -Force       also write the location to photos that have GPS coordinates   (bash: -f)
+  -Timestamp   prefix each message with the date and time          (bash: -S)
+  -VerboseLog  show the settings and each file examined            (bash: -v)
+```
+
+```powershell
+phototools_set_location.ps1 -DryRun -City Detroit -State Michigan -Country "United States" D:\photos\20261017\DNG
+phototools_set_location.ps1 -City Detroit -State Michigan -Country "United States" D:\photos\20261017\DNG
 ```
 
 ### Azure scripts: sign-in options (Windows)
