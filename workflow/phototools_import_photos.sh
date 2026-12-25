@@ -473,7 +473,11 @@ done
 
 if [ ${#TODO[@]} -eq 0 ] && [ "$leftover" -eq 0 ]; then
     log "Nothing new to import."
-    if [ "$EJECT" -eq 0 ] || [ "$DRY_RUN" -eq 1 ] || [ "$followup" -eq 1 ]; then exit 0; fi
+    if [ "$EJECT" -eq 0 ] || [ "$DRY_RUN" -eq 1 ]; then exit 0; fi
+    if [ "$followup" -eq 1 ]; then
+        diskutil eject "$SOURCE" >/dev/null 2>&1 && log "Ejected $SOURCE" || log "Could not eject $SOURCE — eject it in Finder."
+        exit 0
+    fi
 fi
 
 # Free-space check: the copies, plus about as much again for the DNGs, plus 1%.
