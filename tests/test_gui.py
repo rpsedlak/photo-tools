@@ -43,6 +43,18 @@ class CommandBuilderTest(unittest.TestCase):
             gui.build_import_command("/d", "E", owner="Me", photographer=" Jane ", script=IMPORT),
             ["bash", IMPORT, "-e", "E", "-d", "/d", "-c", "Me", "-p", "Jane"])
 
+    def test_import_command_caption(self):
+        self.assertEqual(
+            gui.build_import_command("/d", "E", caption=" Opening ceremony ", script=IMPORT),
+            ["bash", IMPORT, "-e", "E", "-d", "/d", "-C", "Opening ceremony"])
+        self.assertNotIn("-C", gui.build_import_command("/d", "E", caption="  ", script=IMPORT))
+
+    def test_windows_import_command_caption(self):
+        with mock.patch.object(gui.sys, "platform", "win32"), \
+             mock.patch.object(gui.shutil, "which", return_value=None):
+            cmd = gui.build_import_command("D:\\P", "E", caption=" Opening ceremony ", script="x.ps1")
+        self.assertEqual(cmd[-2:], ["-Caption", "Opening ceremony"])
+
     def test_import_preview_never_ejects(self):
         cmd = gui.build_import_command("/d", "E", dry_run=True, eject=True, script=IMPORT)
         self.assertIn("-n", cmd)
