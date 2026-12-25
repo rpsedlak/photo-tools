@@ -87,7 +87,7 @@ class ShellTimestampTest(unittest.TestCase):
         for script in SHELL_TOOLS:
             with self.subTest(script=script.name):
                 self.assertIn("-S ", script.read_text(), "-S must be documented")
-                result = self.run_tool(script, "-S")
+                result = self.run_tool(script, "-S", str(self.root / "missing"))
                 output = lines_of(result.stdout)
                 self.assertNotEqual(result.returncode, 0, result.stdout)
                 self.assertTrue(output, "the tool printed nothing")
