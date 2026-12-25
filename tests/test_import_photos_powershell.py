@@ -59,7 +59,7 @@ $latin1 = [Text.Encoding]::GetEncoding(28591)
         )
 
     @unittest.skipIf(os.name == "nt", "uses executable shell stubs")
-    def run_import(self, root, options=(), settings=None):
+    def run_import(self, root, options=(), settings=None, input_text=None):
         env = os.environ.copy()
         env.pop("PHOTO_COMPRESS_RAW", None)
         env.pop("PHOTO_COMPRESS_NEF", None)
@@ -73,7 +73,7 @@ $latin1 = [Text.Encoding]::GetEncoding(28591)
             [PWSH, "-NoLogo", "-NoProfile", "-File", str(IMPORT_SCRIPT),
              "-EventName", "test", "-Source", str(root / "card"),
              "-Destination", str(root / "dest"), "-Date", "20261017", *options],
-            capture_output=True, text=True, env=env,
+            capture_output=True, text=True, env=env, input=input_text,
         )
 
     def make_import_root(self, root):
@@ -83,6 +83,80 @@ $latin1 = [Text.Encoding]::GetEncoding(28591)
             stub = root / "bin" / name
             stub.write_text("#!/bin/sh\nexit 0\n")
             stub.chmod(0o755)
+
+    @unittest.skipIf(os.name == "nt", "uses executable shell stubs")
+    def test_eject_before_processing_and_import_replacement(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.make_import_root(root)
+            (root / "card/DCIM/one.CR2").write_bytes(b"first")
+            script = IMPORT_SCRIPT.read_text(encoding="utf-8")
+            start = script.index("function Invoke-DateStep ")
+            end = script.index("# ---------- main", start)
+            script = script[:start] + r"""
+function Invoke-DateStep {
+    param($Day, $RawType)
+    if ($RawType -ne 'CR2') { return }
+    $incoming = Join-Path $DestRoot "$Day/CR2/.incoming"
+    if (-not [IO.Directory]::Exists($incoming)) { return }
+    [IO.File]::AppendAllText($env:ORDER, "convert`n")
+    [IO.Directory]::Delete($incoming, $true)
+    if (-not [IO.File]::Exists($env:SWAPPED)) {
+        [IO.File]::WriteAllText($env:SWAPPED, '')
+        $null = [IO.Directory]::CreateDirectory((Join-Path $Source 'DCIM'))
+        [IO.File]::WriteAllText((Join-Path $Source 'DCIM/two.CR2'), 'second')
+    }
+}
+function Invoke-EjectCard {
+    [IO.File]::AppendAllText($env:ORDER, "eject`n")
+    [IO.Directory]::Delete($Source, $true)
+    return $true
+}
+""" + script[end:]
+            importer = root / "phototools_import_photos.ps1"
+            importer.write_text(script, encoding="utf-8")
+            shutil.copy2(IMPORT_SCRIPT.parent / "phototools_rename_raw.ps1", root)
+            env = os.environ.copy()
+            env.update({
+                "PATH": str(root / "bin") + os.pathsep + env["PATH"],
+                "DNG_CONVERTER": str(root / "bin/converter"),
+                "ORDER": str(root / "order"),
+                "SWAPPED": str(root / "swapped"),
+            })
+            result = subprocess.run(
+                [PWSH, "-NoLogo", "-NoProfile", "-File", str(importer),
+                 "-EventName", "test", "-Source", str(root / "card"),
+                 "-Destination", str(root / "dest"), "-Date", "20261017",
+                 "-Eject", "-Force", "-NoCompress"],
+                capture_output=True, text=True, env=env, timeout=30,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual((root / "order").read_text().splitlines(),
+                             ["eject", "convert", "eject", "convert"])
+            self.assertIn("Checking replacement card", result.stdout)
+            self.assertEqual(len((root / "dest/.photo-import-manifest.tsv").read_text().splitlines()), 2)
+
+    @unittest.skipIf(os.name == "nt", "uses executable shell stubs")
+    def test_failed_eject_and_dry_run_do_not_repeat_import(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.make_import_root(root)
+            (root / "card/DCIM/one.X3F").write_bytes(b"raw")
+            dry = self.run_import(root, ("-Eject", "-WaitForCard", "-DryRun"))
+            self.assertEqual(dry.returncode, 0, dry.stdout + dry.stderr)
+            self.assertNotIn("Could not eject", dry.stdout)
+            self.assertNotIn("Insert another card", dry.stdout)
+            result = self.run_import(root, ("-Eject", "-SkipDng", "-Force"))
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("before switching cards", result.stdout)
+            self.assertIn("Nothing new to import.", result.stdout)
+            self.assertEqual(result.stdout.count("Copied "), 1)
+            waited = self.run_import(root, ("-Eject", "-WaitForCard", "-SkipDng", "-Force"),
+                                     input_text="\n")
+            self.assertEqual(waited.returncode, 0, waited.stdout + waited.stderr)
+            self.assertIn("Insert another card", waited.stdout)
+            self.assertIn("Nothing new to import.", waited.stdout)
+            self.assertEqual(waited.stdout.count("Copied "), 1)
 
     def test_recognized_extensions_match_shared_list(self):
         result = self.run_function(

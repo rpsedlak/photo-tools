@@ -396,7 +396,8 @@ Options:
   -z           do not zip raw folders afterwards (default: zip them)
   -F           force: ignore the manifest and copy everything again
                (identical photos are still never converted twice)
-  -x           eject the card when finished
+  -x           eject after copying; check for another card after processing
+  -w           with -x, wait for confirmation before checking for another card
   -n           dry run: show what would happen, change nothing
                (with more than 500 files it warns that this can take several
                minutes and asks whether to continue)
@@ -414,6 +415,12 @@ Environment overrides:
                  (default: /Applications/Adobe DNG Converter.app/Contents/MacOS/Adobe DNG Converter)
   DNG_OPTS       converter options (default: "-c -p1" = lossless compressed, medium preview)
 ```
+
+With `-x`, a successfully copied card is ejected before conversion and metadata
+processing. Insert the next card while processing continues; the script checks
+once afterward and imports new files. Use `-x -w` to wait for confirmation
+before that check. A source folder outside `/Volumes` is rechecked at the same
+path. Copy failures prevent ejection. Dry runs never eject or wait.
 
 **Examples:**
 ```bash
@@ -1028,13 +1035,13 @@ phototools_gui.command               # after install/install.sh
 |**4. Upload**|`phototools_upload_azure.sh` or `phototools_upload_aws.sh`|Choose Azure or AWS S3. For Azure, enter the storage account, container, folder, and optional prefix and tier; select **Retry failed files only** for `-R`. For S3, enter the existing bucket, folder, and optional prefix.|
 |**Other**|Raw/JPG rename, Azure report, prune, archive, unarchive|Select a utility and fill in its fields.|
 
-Where supported, **Preview (dry run)** uses `-n` to show what a script would do. **Stop** ends a script running in the GUI, **Exit** closes the window, and **Verbose** adds `-v`. **Timestamps** (on by default) puts the date and time before every line in the output pane. Use **Stop** before exiting if you need to end a running script. The window remembers the destination, event, copyright owner, photographer, Azure account, container, prefix and tier, and S3 bucket and prefix in `~/.phototools_gui.json`. First-run defaults come from `PHOTO_IMPORT_DEST`, `PHOTO_COPYRIGHT_OWNER`, `PHOTO_PHOTOGRAPHER`, `PHOTO_AZ_ACCOUNT` and `AWS_BUCKET`.
+Where supported, **Preview (dry run)** uses `-n` to show what a script would do. **Stop** ends a script running in the GUI, **Exit** closes the window, and **Verbose** adds `-v`. **Timestamps** (on by default) puts the date and time before every line in the output pane. Select both **Eject** and **Wait for another card** to pause after processing; when prompted, insert the next card and choose **Check another card**, or choose **Finish importing cards**. macOS also offers the `-today` import filter. Use **Stop** before exiting if you need to end a running script. The window remembers the destination, event, copyright owner, photographer, Azure account, container, prefix and tier, and S3 bucket and prefix in `~/.phototools_gui.json`. First-run defaults come from `PHOTO_IMPORT_DEST`, `PHOTO_COPYRIGHT_OWNER`, `PHOTO_PHOTOGRAPHER`, `PHOTO_AZ_ACCOUNT` and `AWS_BUCKET`.
 
 Notes:
 - Azure prune, archive and unarchive require confirmation in the GUI before running without the scripts' terminal prompt. Preview first to review the affected blobs; pruning can permanently delete them. A blank prune container means all containers in the account.
 - Azure reports run directly (there is no preview); leave the Excel file blank for a summary.
 - The scripts run with `/opt/homebrew/bin` and `/usr/local/bin` added to `PATH`, so Homebrew tools are found when the GUI is started from Finder.
-- Sign in with `az login` in Terminal before uploading. The GUI cannot answer prompts, so a missing container is created only if you set **Create missing container** to `yes`.
+- Sign in with `az login` in Terminal before uploading. The GUI cannot answer Azure prompts, so a missing container is created only if you set **Create missing container** to `yes`.
 - For S3, configure AWS CLI credentials before launching the GUI. The GUI inherits AWS environment variables and uses the CLI's normal credential chain; sign in first if using SSO. RAW and ZIP files are excluded by default; see [AWS upload](#cloudphototools_upload_awssh--upload-photo-folders-to-amazon-s3) for credentials and customization.
 - It needs Python 3 with tkinter (Tk 8.6 or newer). The macOS installer checks
   for it and installs `python-tk` with Homebrew if needed. The `.command`
@@ -1255,7 +1262,8 @@ phototools_import_photos.ps1 -EventName EVENT [options]
   -SkipDng               copy and rename only; skip DNG conversion and raw compression
   -NoCompress            do not zip raw folders afterwards
   -Force                 ignore the manifest and copy everything again
-  -Eject                 eject the card when finished
+  -Eject                 eject after copying; check for another card after processing
+  -WaitForCard           with -Eject, wait for confirmation before checking
   -DryRun                show what would happen, change nothing
 ```
 
@@ -1266,7 +1274,7 @@ phototools_import_photos.ps1 -EventName EVENT [options]
 | `-p NAME`    | `-Photographer`   | | `-n`         | `-DryRun`         |
 | `-s SOURCE`  | `-Source`         | | `-V`         | `-VerifyBytes`    |
 | `-d DEST`    | `-Destination`    | | `-k`         | `-SkipDng`        |
-| `-D YYYYMMDD`| `-Date`           | |              |                   |
+| `-D YYYYMMDD`| `-Date`           | | `-w`         | `-WaitForCard`    |
 | `-z`         | `-NoCompress`     | |              |                   |
 
 Environment overrides are `PHOTO_IMPORT_DEST`, `PHOTO_COPYRIGHT_OWNER`, `PHOTO_PHOTOGRAPHER`, `PHOTO_COMPRESS_RAW` (`PHOTO_COMPRESS_NEF` is a legacy fallback), `DNG_CONVERTER` (default `C:\Program Files\Adobe\Adobe DNG Converter.exe`) and `DNG_OPTS` (default `-c -p1`).
@@ -1285,6 +1293,7 @@ phototools_import_photos.ps1 -EventName "My Event" -Source F:\ -Eject
 Differences from the Mac version:
 - The card is found by looking for a ready drive with a `DCIM` folder in its root (the destination's drive is ignored). With two cards inserted, name the one to import with `-Source`.
 - `-Eject` uses Windows' own *Eject* for removable drives. If the card is not a drive root, eject it in File Explorer.
+- `-Eject` checks for a replacement after processing without waiting; `-WaitForCard` waits for confirmation. A `-Source` that is not a drive root is rechecked at the same path. Copy failures prevent ejection; dry runs never eject or wait.
 - Adobe DNG Converter opens as a Windows program while it works; the script waits for it and shows the conversion progress.
 - The copyright sign and any non-ASCII owner name or folder name are handled in UTF-8.
 

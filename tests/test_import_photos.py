@@ -1,7 +1,9 @@
 import shutil
 import subprocess
 import os
+import select
 import tempfile
+import time
 import unittest
 import zipfile
 from pathlib import Path
@@ -118,6 +120,155 @@ class ImportCr2ConversionTest(unittest.TestCase):
     def contents(self, ext):
         with zipfile.ZipFile(self.archive(ext)) as archive:
             return {name: archive.read(name) for name in archive.namelist()}
+
+    def test_eject_before_conversion_and_import_replacement(self):
+        fake_bin = Path(self.env["DNG_CONVERTER"]).parent
+        log = fake_bin / "order"
+        diskutil = fake_bin / "diskutil"
+        diskutil.write_text(
+            "#!/usr/bin/env python3\n"
+            "import pathlib, shutil, sys\n"
+            f"pathlib.Path({str(log)!r}).open('a').write('eject\\n')\n"
+            "shutil.rmtree(sys.argv[2])\n"
+        )
+        diskutil.chmod(0o755)
+        converter = Path(self.env["DNG_CONVERTER"])
+        text = converter.read_text()
+        text = text.replace(
+            "args = sys.argv[1:]\n",
+            f"log = pathlib.Path({str(log)!r})\n"
+            "log.open('a').write('convert\\n')\n"
+            f"card = pathlib.Path({str(self.dcim)!r})\n"
+            "if log.read_text().count('convert') == 1:\n"
+            " card.mkdir(parents=True)\n"
+            " (card / 'IMG_0002.CR2').write_bytes(b'other raw')\n"
+            "args = sys.argv[1:]\n",
+        )
+        converter.write_text(text)
+        result = self.run_import("-x", "-F")
+        self.assertEqual(log.read_text().splitlines(), ["eject", "convert", "eject", "convert"])
+        self.assertIn("Checking replacement card", result.stdout)
+        self.assertEqual(len(list((self.destination / "20261017/DNG").glob("*.dng"))), 2)
+
+    def test_eject_is_skipped_for_dry_run_and_copy_failure(self):
+        fake_bin = Path(self.env["DNG_CONVERTER"]).parent
+        marker = fake_bin / "ejected"
+        diskutil = fake_bin / "diskutil"
+        diskutil.write_text(f"#!/bin/sh\ntouch {marker}\n")
+        diskutil.chmod(0o755)
+        self.run_import("-x", "-n")
+        self.assertFalse(marker.exists())
+        cp = fake_bin / "cp"
+        cp.write_text("#!/bin/sh\nexit 1\n")
+        cp.chmod(0o755)
+        result = self.run_import("-x", expected=2)
+        self.assertIn("FAIL  copy", result.stderr)
+        self.assertFalse(marker.exists())
+        self.assertTrue(self.card.exists())
+
+    def test_wait_for_card_is_optional_and_quit_is_respected(self):
+        fake_bin = Path(self.env["DNG_CONVERTER"]).parent
+        diskutil = fake_bin / "diskutil"
+        diskutil.write_text("#!/bin/sh\nexit 0\n")
+        diskutil.chmod(0o755)
+        result = subprocess.run(
+            [BASH, str(IMPORT_SCRIPT), "-e", "Event", "-s", str(self.card),
+             "-d", str(self.destination), "-x", "-w", "-k", "-S"],
+            input="q\n", capture_output=True, text=True, env=self.env, timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("press Enter", result.stdout)
+        self.assertNotIn("Checking replacement card", result.stdout)
+        result = subprocess.run(
+            [BASH, str(IMPORT_SCRIPT), "-e", "Event", "-s", str(self.card),
+             "-d", str(self.destination), "-x", "-w", "-k", "-F"],
+            input="\n", capture_output=True, text=True, env=self.env, timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Checking replacement card", result.stdout)
+        self.assertIn("Nothing new to import.", result.stdout)
+        self.assertEqual(result.stdout.count("Copied "), 1)
+
+    def test_failed_eject_does_not_repeat_an_unchanged_forced_import(self):
+        fake_bin = Path(self.env["DNG_CONVERTER"]).parent
+        diskutil = fake_bin / "diskutil"
+        diskutil.write_text("#!/bin/sh\nexit 1\n")
+        diskutil.chmod(0o755)
+        result = self.run_import("-x", "-k", "-F")
+        self.assertIn("eject it in Finder before switching", result.stdout)
+        self.assertIn("Nothing new to import.", result.stdout)
+        self.assertEqual(result.stdout.count("Copied "), 1)
+
+    @unittest.skipIf(os.name == "nt", "select on pipes requires Unix")
+    def test_timestamped_wait_shows_prompt_before_input(self):
+        diskutil = Path(self.env["DNG_CONVERTER"]).parent / "diskutil"
+        diskutil.write_text("#!/bin/sh\nexit 0\n")
+        diskutil.chmod(0o755)
+        process = subprocess.Popen(
+            [BASH, str(IMPORT_SCRIPT), "-e", "Event", "-s", str(self.card),
+             "-d", str(self.destination), "-x", "-w", "-k", "-S"],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=self.env,
+        )
+        try:
+            output = b""
+            deadline = time.monotonic() + 30
+            while b"press Enter" not in output and time.monotonic() < deadline:
+                ready, _, _ = select.select([process.stdout], [], [], max(0, deadline - time.monotonic()))
+                if not ready:
+                    break
+                chunk = os.read(process.stdout.fileno(), 4096)
+                if not chunk:
+                    break
+                output += chunk
+            self.assertIn(b"press Enter", output)
+            remaining, _ = process.communicate(b"q\n", timeout=30)
+            self.assertEqual(process.returncode, 0, (output + remaining).decode(errors="replace"))
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.communicate()
+
+    def test_auto_detects_replacement_at_a_different_mount_point(self):
+        root = self.card.parent
+        volumes = root / "volumes"
+        volumes.mkdir()
+        self.card.rename(volumes / "first")
+        fake_bin = Path(self.env["DNG_CONVERTER"]).parent
+        diskutil = fake_bin / "diskutil"
+        diskutil.write_text(
+            "#!/usr/bin/env python3\n"
+            "import pathlib, shutil, sys\n"
+            "card = pathlib.Path(sys.argv[2])\n"
+            "shutil.rmtree(card)\n"
+            "if card.name == 'first':\n"
+            " next_card = card.parent / 'second' / 'DCIM'\n"
+            " next_card.mkdir(parents=True)\n"
+            " (next_card / 'other.X3F').write_bytes(b'other')\n"
+        )
+        diskutil.chmod(0o755)
+        self.env["VOLUMES_DIR"] = str(volumes)
+        result = subprocess.run(
+            [BASH, str(IMPORT_SCRIPT), "-e", "Event", "-d", str(self.destination),
+             "-x", "-k"], capture_output=True, text=True, env=self.env, timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f"Checking replacement card: {volumes / 'second'}", result.stdout)
+        self.assertEqual((self.destination / "20261017/X3F/other.X3F").read_bytes(), b"other")
+        (volumes / "first/DCIM").mkdir(parents=True)
+        (volumes / "first/DCIM/first.X3F").write_bytes(b"first")
+        (volumes / "unrelated/DCIM").mkdir(parents=True)
+        (volumes / "unrelated/DCIM/leave.X3F").write_bytes(b"unrelated")
+        second_dest = root / "second-destination"
+        second_dest.mkdir()
+        result = subprocess.run(
+            [BASH, str(IMPORT_SCRIPT), "-e", "Event", "-s", str(volumes / "first"),
+             "-d", str(second_dest), "-x", "-k"],
+            capture_output=True, text=True, env=self.env, timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f"Checking replacement card: {volumes / 'second'}", result.stdout)
+        self.assertEqual((second_dest / "20261017/X3F/other.X3F").read_bytes(), b"other")
+        self.assertFalse((second_dest / "20261017/X3F/leave.X3F").exists())
 
     def test_cr2_and_generic_raw_archive_repeated_imports_and_dng_exclusion(self):
         (self.dcim / "photo.X3f").write_bytes(b"sony one")

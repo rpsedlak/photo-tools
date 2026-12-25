@@ -49,6 +49,7 @@ DATE_RE = re.compile(r"^[12][0-9]{3}[01][0-9][0-3][0-9]$")
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 TIERS = ("", "Hot", "Cool", "Cold", "Archive")
 CREATE_CHOICES = ("no", "yes")
+CARD_PROMPT = "Insert another card and press Enter to check, or enter q to finish"
 
 
 # ---------- locating the scripts and building commands -----------------------
@@ -97,9 +98,11 @@ def _require(value, what):
 
 
 def build_import_command(dest, event, *, owner="", photographer=None, source="", date="", dry_run=False,
-                         eject=False, skip_dng=False, no_zip=False, verify=False,
+                         eject=False, wait_for_card=False, today=False, skip_dng=False, no_zip=False, verify=False,
                          force=False, verbose=False, script=None):
     cmd = _script_command("phototools_import_photos.sh", script)
+    if wait_for_card and not eject:
+        raise ValueError("Wait for another card requires eject.")
     if sys.platform == "win32":
         cmd += ["-EventName", _require(event, "Event name"),
                 "-Destination", _require(dest, "Destination")]
@@ -115,8 +118,9 @@ def build_import_command(dest, event, *, owner="", photographer=None, source="",
             cmd += ["-Date", date.strip()]
         for flag, enabled in (("-VerifyBytes", verify), ("-SkipDng", skip_dng),
                               ("-NoCompress", no_zip), ("-Force", force),
-                              ("-Eject", eject and not dry_run), ("-DryRun", dry_run),
-                              ("-Verbose", verbose)):
+                              ("-Eject", eject and not dry_run),
+                              ("-WaitForCard", wait_for_card and eject and not dry_run),
+                              ("-DryRun", dry_run), ("-Verbose", verbose)):
             if enabled:
                 cmd.append(flag)
         return cmd
@@ -131,8 +135,11 @@ def build_import_command(dest, event, *, owner="", photographer=None, source="",
         if not DATE_RE.match(date.strip()):
             raise ValueError("Date folder must look like YYYYMMDD.")
         cmd += ["-D", date.strip()]
-    for flag, enabled in (("-V", verify), ("-k", skip_dng), ("-z", no_zip), ("-F", force),
-                          ("-x", eject and not dry_run), ("-n", dry_run), ("-v", verbose)):
+    for flag, enabled in (("-today", today), ("-V", verify), ("-k", skip_dng),
+                          ("-z", no_zip), ("-F", force),
+                          ("-x", eject and not dry_run),
+                          ("-w", wait_for_card and eject and not dry_run),
+                          ("-n", dry_run), ("-v", verbose)):
         if enabled:
             cmd.append(flag)
     return cmd
@@ -403,7 +410,7 @@ class Runner:
         self._proc = None
         self._stopped = False
 
-    def run(self, commands, emit):
+    def run(self, commands, emit, *, interactive=False):
         """Returns 0 when every command succeeded, else the failing exit code
         (130 if stopped, 127 if a program could not be started)."""
         for cmd in commands:
@@ -418,7 +425,8 @@ class Runner:
                     else:
                         options["start_new_session"] = True
                     proc = self._proc = subprocess.Popen(
-                        cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                        cmd, stdin=subprocess.PIPE if interactive else subprocess.DEVNULL,
+                        stdout=subprocess.PIPE,
                         stderr=subprocess.STDOUT, text=True, errors="replace",
                         env=self.env, **options)
                 except OSError as exc:
@@ -429,6 +437,11 @@ class Runner:
             proc.stdout.close()
             code = proc.wait()
             with self._lock:
+                if proc.stdin is not None:
+                    try:
+                        proc.stdin.close()
+                    except BrokenPipeError as exc:
+                        emit(f"Error closing process input: {exc}")
                 self._proc = None
                 if self._stopped:
                     break
@@ -439,6 +452,14 @@ class Runner:
             emit("Stopped.")
             return 130
         return 0
+
+    def send_input(self, text):
+        with self._lock:
+            proc = self._proc
+            if self._stopped or proc is None or proc.stdin is None or proc.poll() is not None:
+                raise RuntimeError("The import is no longer waiting for input.")
+            proc.stdin.write(text + "\n")
+            proc.stdin.flush()
 
     def stop(self):
         with self._lock:
@@ -472,6 +493,7 @@ class App:
         root.minsize(760, 640)
         self.settings = load_settings()
         self.runner = None
+        self.card_input_active = False
         self.output_queue = queue.Queue()
         self.action_buttons = []
 
@@ -496,7 +518,7 @@ class App:
         self.timestamps = tk.BooleanVar(value=True)
         self.flags = {name: tk.BooleanVar(value=False)
                       for name in ("skip_dng", "no_zip", "verify", "force", "eject",
-                                   "overwrite", "retry")}
+                                   "wait_for_card", "today", "overwrite", "retry")}
         self.status = tk.StringVar(value="Ready.")
         self.other_tool = tk.StringVar(value="Rename RAW/JPG/CR2")
         self.other_directory = tk.StringVar()
@@ -573,7 +595,13 @@ class App:
         self._check(tab, 7, "Verify copies byte-for-byte (-V)", self.flags["verify"])
         self._check(tab, 8, "Import again, ignoring the manifest (-F)", self.flags["force"])
         self._check(tab, 9, "Eject the card when finished (-x)", self.flags["eject"])
-        self._buttons(tab, 10, lambda: self.import_photos(True),
+        row = 10
+        if sys.platform == "darwin":
+            self._check(tab, row, "Import only photos captured today (--today)", self.flags["today"])
+            row += 1
+        self._check(tab, row, "Wait for another card (-w)", self.flags["wait_for_card"])
+        row += 1
+        self._buttons(tab, row, lambda: self.import_photos(True),
                       lambda: self.import_photos(False), "Import")
 
     def _build_rename_tab(self):
@@ -737,6 +765,16 @@ class App:
         self.stop_button.pack(side="right", padx=4)
         self.output = ScrolledText(frame, height=14, state="disabled", wrap="word")
         self.output.pack(fill="both", expand=True, pady=4)
+        card_bar = ttk.Frame(frame)
+        card_bar.pack(fill="x")
+        self.card_check_button = ttk.Button(
+            card_bar, text="Check another card", state="disabled",
+            command=lambda: self._respond_to_card_prompt(""))
+        self.card_check_button.pack(side="left")
+        self.card_finish_button = ttk.Button(
+            card_bar, text="Finish importing cards", state="disabled",
+            command=lambda: self._respond_to_card_prompt("q"))
+        self.card_finish_button.pack(side="left", padx=4)
         ttk.Label(frame, textvariable=self.status).pack(anchor="w")
 
     # -- actions
@@ -767,9 +805,11 @@ class App:
         self._start(lambda: [build_import_command(
             self.dest.get(), self.event.get(), owner=self.owner.get(),
             photographer=self.photographer.get(), source=self.source.get(), date=self.date.get(), dry_run=dry_run,
-            eject=f["eject"], skip_dng=f["skip_dng"], no_zip=f["no_zip"],
+            eject=f["eject"], wait_for_card=f["wait_for_card"], today=f["today"],
+            skip_dng=f["skip_dng"], no_zip=f["no_zip"],
             verify=f["verify"], force=f["force"], verbose=self.verbose.get())],
-            "Import preview" if dry_run else "Import", refresh=not dry_run)
+            "Import preview" if dry_run else "Import", refresh=not dry_run,
+            card_input=f["wait_for_card"] and f["eject"] and not dry_run)
 
     def rename_dngs(self, dry_run):
         def build():
@@ -828,7 +868,7 @@ class App:
         self._start(build, f"{tool} preview" if dry_run else tool, confirm=confirm)
 
     # -- running in the background
-    def _start(self, build, title, refresh=False, confirm=None):
+    def _start(self, build, title, refresh=False, confirm=None, card_input=False):
         if self.runner is not None:
             return
         try:
@@ -840,6 +880,7 @@ class App:
             return
         self._save()
         self.runner = runner = Runner()
+        self.card_input_active = card_input
         self._set_busy(True)
         self.status.set(f"{title} running…")
         self._append(f"=== {title} ===")
@@ -847,16 +888,36 @@ class App:
 
         def emit(line):   # stamped when the line arrives, not when it is drawn
             self.output_queue.put(stamp_line(line) if stamp else line)
+            if card_input and line.rstrip(":") == CARD_PROMPT:
+                self.output_queue.put(("card_prompt",))
 
         def work():
-            code = runner.run(commands, emit)
+            code = runner.run(commands, emit, interactive=card_input)
             self.output_queue.put((code, title, refresh))
 
         threading.Thread(target=work, daemon=True).start()
 
     def stop(self):
         if self.runner is not None:
+            self.card_input_active = False
+            self._set_card_input(False)
             self.runner.stop()
+
+    def _set_card_input(self, enabled):
+        state = "normal" if enabled else "disabled"
+        self.card_check_button.configure(state=state)
+        self.card_finish_button.configure(state=state)
+
+    def _respond_to_card_prompt(self, response):
+        self._set_card_input(False)
+        try:
+            if self.runner is None:
+                raise RuntimeError("The import is no longer waiting for input.")
+            self.runner.send_input(response)
+        except (OSError, ValueError, RuntimeError) as exc:
+            messagebox.showerror("Photo Tools", f"Could not respond to the import: {exc}")
+            return
+        self._append("Checking for another card." if not response else "Finishing card import.")
 
     def _set_busy(self, busy):
         state = "disabled" if busy else "normal"
@@ -881,7 +942,10 @@ class App:
         try:
             while True:
                 item = self.output_queue.get_nowait()
-                if isinstance(item, tuple):
+                if item == ("card_prompt",):
+                    if self.card_input_active:
+                        self._set_card_input(True)
+                elif isinstance(item, tuple):
                     self._finished(*item)
                 else:
                     self._append(item, stamp=False)
@@ -891,6 +955,8 @@ class App:
 
     def _finished(self, code, title, refresh):
         self.runner = None
+        self.card_input_active = False
+        self._set_card_input(False)
         self._set_busy(False)
         self.status.set(f"{title} finished." if code == 0
                         else f"{title} did not finish (exit code {code}).")
