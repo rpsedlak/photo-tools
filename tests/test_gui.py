@@ -46,6 +46,18 @@ class CommandBuilderTest(unittest.TestCase):
         cmd = gui.build_import_command("/d", "E", dry_run=True, eject=True, script=IMPORT)
         self.assertIn("-n", cmd)
         self.assertNotIn("-x", cmd)
+        self.assertIn("-today", gui.build_import_command(
+            "/d", "E", today=True, script=IMPORT))
+
+    def test_import_wait_for_card_requires_eject(self):
+        with self.assertRaises(ValueError):
+            gui.build_import_command("/d", "E", wait_for_card=True, script=IMPORT)
+        self.assertIn("-w", gui.build_import_command(
+            "/d", "E", eject=True, wait_for_card=True, script=IMPORT))
+        preview = gui.build_import_command(
+            "/d", "E", eject=True, wait_for_card=True, dry_run=True, script=IMPORT)
+        self.assertNotIn("-x", preview)
+        self.assertNotIn("-w", preview)
 
     def test_import_validation(self):
         with self.assertRaises(ValueError):
@@ -203,7 +215,8 @@ class CommandBuilderTest(unittest.TestCase):
             self.assertEqual(
                 gui.build_import_command(
                     r"D:\Photos", "Event", owner="Me", photographer="Jane",
-                    source="E:\\", date="20261017", dry_run=True, skip_dng=True, script=None),
+                    source="E:\\", date="20261017", eject=True, wait_for_card=True,
+                    dry_run=True, skip_dng=True, script=None),
                 ["powershell.exe", "-NoProfile", "-File",
                  str(ROOT / "workflow" / "phototools_import_photos.ps1"),
                  "-EventName", "Event", "-Destination", r"D:\Photos",
@@ -226,6 +239,9 @@ class CommandBuilderTest(unittest.TestCase):
             self.assertEqual(
                 gui.build_upload_command("acct", "container", r"D:\Photos", retry=True,
                                          script=r"C:\upload.ps1")[-1], "-RetryMode")
+            self.assertIn("-WaitForCard", gui.build_import_command(
+                r"D:\Photos", "Event", eject=True, wait_for_card=True,
+                script=r"C:\import.ps1"))
             self.assertTrue(gui.find_script("phototools_import_photos.sh").endswith(
                 "phototools_import_photos.ps1"))
 

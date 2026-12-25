@@ -97,9 +97,11 @@ def _require(value, what):
 
 
 def build_import_command(dest, event, *, owner="", photographer=None, source="", date="", dry_run=False,
-                         eject=False, skip_dng=False, no_zip=False, verify=False,
+                         eject=False, wait_for_card=False, today=False, skip_dng=False, no_zip=False, verify=False,
                          force=False, verbose=False, script=None):
     cmd = _script_command("phototools_import_photos.sh", script)
+    if wait_for_card and not eject:
+        raise ValueError("Wait for another card requires eject.")
     if sys.platform == "win32":
         cmd += ["-EventName", _require(event, "Event name"),
                 "-Destination", _require(dest, "Destination")]
@@ -115,8 +117,9 @@ def build_import_command(dest, event, *, owner="", photographer=None, source="",
             cmd += ["-Date", date.strip()]
         for flag, enabled in (("-VerifyBytes", verify), ("-SkipDng", skip_dng),
                               ("-NoCompress", no_zip), ("-Force", force),
-                              ("-Eject", eject and not dry_run), ("-DryRun", dry_run),
-                              ("-Verbose", verbose)):
+                              ("-Eject", eject and not dry_run),
+                              ("-WaitForCard", wait_for_card and eject and not dry_run),
+                              ("-DryRun", dry_run), ("-Verbose", verbose)):
             if enabled:
                 cmd.append(flag)
         return cmd
@@ -131,8 +134,11 @@ def build_import_command(dest, event, *, owner="", photographer=None, source="",
         if not DATE_RE.match(date.strip()):
             raise ValueError("Date folder must look like YYYYMMDD.")
         cmd += ["-D", date.strip()]
-    for flag, enabled in (("-V", verify), ("-k", skip_dng), ("-z", no_zip), ("-F", force),
-                          ("-x", eject and not dry_run), ("-n", dry_run), ("-v", verbose)):
+    for flag, enabled in (("-today", today), ("-V", verify), ("-k", skip_dng),
+                          ("-z", no_zip), ("-F", force),
+                          ("-x", eject and not dry_run),
+                          ("-w", wait_for_card and eject and not dry_run),
+                          ("-n", dry_run), ("-v", verbose)):
         if enabled:
             cmd.append(flag)
     return cmd
@@ -496,7 +502,7 @@ class App:
         self.timestamps = tk.BooleanVar(value=True)
         self.flags = {name: tk.BooleanVar(value=False)
                       for name in ("skip_dng", "no_zip", "verify", "force", "eject",
-                                   "overwrite", "retry")}
+                                   "wait_for_card", "today", "overwrite", "retry")}
         self.status = tk.StringVar(value="Ready.")
         self.other_tool = tk.StringVar(value="Rename RAW/JPG/CR2")
         self.other_directory = tk.StringVar()
@@ -573,7 +579,13 @@ class App:
         self._check(tab, 7, "Verify copies byte-for-byte (-V)", self.flags["verify"])
         self._check(tab, 8, "Import again, ignoring the manifest (-F)", self.flags["force"])
         self._check(tab, 9, "Eject the card when finished (-x)", self.flags["eject"])
-        self._buttons(tab, 10, lambda: self.import_photos(True),
+        row = 10
+        if sys.platform == "darwin":
+            self._check(tab, row, "Import only photos captured today (--today)", self.flags["today"])
+            row += 1
+        self._check(tab, row, "Wait for another card (-w)", self.flags["wait_for_card"])
+        row += 1
+        self._buttons(tab, row, lambda: self.import_photos(True),
                       lambda: self.import_photos(False), "Import")
 
     def _build_rename_tab(self):
@@ -767,7 +779,8 @@ class App:
         self._start(lambda: [build_import_command(
             self.dest.get(), self.event.get(), owner=self.owner.get(),
             photographer=self.photographer.get(), source=self.source.get(), date=self.date.get(), dry_run=dry_run,
-            eject=f["eject"], skip_dng=f["skip_dng"], no_zip=f["no_zip"],
+            eject=f["eject"], wait_for_card=f["wait_for_card"], today=f["today"],
+            skip_dng=f["skip_dng"], no_zip=f["no_zip"],
             verify=f["verify"], force=f["force"], verbose=self.verbose.get())],
             "Import preview" if dry_run else "Import", refresh=not dry_run)
 
