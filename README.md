@@ -70,9 +70,9 @@ I created this repository of tools to assist in my personal photography workflow
 
 ## Change history
 
-The entries below summarize the upcoming 2.2 release, published releases, and the 2.0 beta. For individual changes and commits, see the linked release notes.
+The entries below summarize published releases and the 2.0 beta. For individual changes and commits, see the linked release notes.
 
-### 2.2 — Unreleased
+### [2.2](https://github.com/rpsedlak/photo-tools/releases/tag/release_2_2) — 2026-12-25 (UTC)
 
 - Added optional timestamps to command-line tool output (`-S` or `-Timestamp`) and a GUI timestamps checkbox ([PR #104](https://github.com/rpsedlak/photo-tools/pull/104)).
 - Changed card imports to eject after successful copying, allowing a replacement card to be inserted while processing continues. Imports can check for another card automatically or wait for confirmation ([PR #106](https://github.com/rpsedlak/photo-tools/pull/106)).
