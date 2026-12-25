@@ -44,7 +44,7 @@ phototools_import_photos.ps1 imports photos from one SD card in five steps:
              capture order. JPG files are not converted. DNG files imported
              from the card need no conversion: they are renamed, tagged and
              filed in DNG\.
-  4. COPYRIGHT AND PHOTOGRAPHER
+  4. COPYRIGHT, PHOTOGRAPHER AND COLOR PROFILE
              With an owner set (-CopyrightOwner, or PHOTO_COPYRIGHT_OWNER),
              each new DNG (converted or imported) gets "(c) <year> <owner>"
              (with the (c) sign) as its copyright, with <year> taken from that
@@ -52,6 +52,10 @@ phototools_import_photos.ps1 imports photos from one SD card in five steps:
              With a photographer set (-Photographer, or PHOTO_PHOTOGRAPHER),
              each new DNG gets the keyword "photographer=<photographer>" (XMP
              subject, and IPTC keywords if present); existing keywords are kept.
+             With a color profile set (-ColorProfile, or PHOTO_COLOR_PROFILE),
+             each new DNG is given that Adobe camera profile (XMP
+             crs:CameraProfile), which Lightroom and Camera Raw show as its
+             Profile.
              Camera raw originals (NEF, CR2, ..., SRW) are never modified.
   5. COMPRESS
              Recognized camera raw folders except DNG are zipped separately,
@@ -101,6 +105,8 @@ Environment overrides:
                          setx PHOTO_COPYRIGHT_OWNER "Photographer or Studio Name"
   PHOTO_PHOTOGRAPHER     default for -Photographer; set it once, e.g.
                          setx PHOTO_PHOTOGRAPHER "Photographer Name"
+  PHOTO_COLOR_PROFILE    default for -ColorProfile; set it once, e.g.
+                         setx PHOTO_COLOR_PROFILE "Adobe Color"
   PHOTO_COMPRESS_RAW     set to 0 (or no/false/off/n) to stop compressing raw
                          folders after import (same as -NoCompress)
   PHOTO_COMPRESS_NEF     legacy fallback when PHOTO_COMPRESS_RAW is unset or
@@ -122,6 +128,12 @@ Copyright owner written into each new DNG, e.g. "Photographer or Studio Name"
 .PARAMETER Photographer
 Photographer written into each new DNG as the keyword "photographer=NAME"
 (default: $env:PHOTO_PHOTOGRAPHER; no photographer keyword if neither is set).
+
+.PARAMETER ColorProfile
+Color profile set on each new DNG: Adobe Color, Adobe Monochrome, Adobe
+Landscape, Adobe Neutral, Adobe Portrait, Adobe Vivid or Adobe Standard (the
+"Adobe " prefix is optional, case is ignored)
+(default: $env:PHOTO_COLOR_PROFILE; no profile is set if neither is set).
 
 .PARAMETER Source
 The card: a drive root such as E:\ or any folder (default: the drive that has
@@ -181,6 +193,7 @@ param(
     [string]$EventName,
     [string]$CopyrightOwner = $env:PHOTO_COPYRIGHT_OWNER,
     [string]$Photographer = $env:PHOTO_PHOTOGRAPHER,
+    [string]$ColorProfile = $env:PHOTO_COLOR_PROFILE,
     [string]$Source,
     [string]$Destination = $env:PHOTO_IMPORT_DEST,
     [string]$Date,
@@ -285,6 +298,20 @@ function Stop-Import {
 }
 
 function Get-IntDiv { param([long]$A, [long]$B) [long][Math]::Floor($A / $B) }
+
+# The Adobe color profiles that can be set on a DNG. Returns the canonical name for a
+# profile typed in any case, with or without the "Adobe " prefix; $null when unknown.
+$ColorProfiles = @('Adobe Color', 'Adobe Monochrome', 'Adobe Landscape', 'Adobe Neutral',
+    'Adobe Portrait', 'Adobe Vivid', 'Adobe Standard')
+function Get-ColorProfileName {
+    param([string]$Text)
+    $name = $Text.Trim()
+    if ($name -imatch '^adobe\s+(.+)$') { $name = $Matches[1] }
+    foreach ($p in $ColorProfiles) {
+        if ($p.Substring(6) -ieq $name) { return $p }
+    }
+    return $null
+}
 
 function Test-Ymd { param([string]$Text) $Text -match '^[12][0-9]{3}[01][0-9][0-3][0-9]$' }
 
@@ -996,11 +1023,14 @@ function Invoke-JpgStep {   # rename new JPGs to capture time and file them in J
 function Write-DngRights {   # returns $true when exiftool succeeded (or had nothing to do)
     param([string]$Day, $RightsArgs, [int]$Count)
     if ($Count -le 0) { return $true }
-    $who = if ($CopyrightOwner) { $CopyrightOwner } else { "photographer=$Photographer" }
-    Write-Line "${Day}: writing copyright/photographer ($who)..."
+    $what = @()
+    if ($CopyrightOwner) { $what += $CopyrightOwner } elseif ($Photographer) { $what += "photographer=$Photographer" }
+    if ($ColorProfile) { $what += $ColorProfile }
+    Write-Line "${Day}: writing copyright/photographer/color profile ($($what -join ', '))..."
     $common = @('-q', '-q', '-m', '-overwrite_original')
     if ($CopyrightOwner) { $common += @("-MWG:Creator=$CopyrightOwner", '-XMP-xmpRights:Marked=True') }
     if ($Photographer) { $common += "-MWG:Keywords+=photographer=$Photographer" }
+    if ($ColorProfile) { $common += "-XMP-crs:CameraProfile=$ColorProfile" }
     # -echo3 prints one line as each file is finished, for the status line.
     $common += @('-echo3', '.')
     $state = @{ N = 0 }
@@ -1010,7 +1040,7 @@ function Write-DngRights {   # returns $true when exiftool succeeded (or had not
     }
     $ok = ($script:ExifExit -eq 0)
     Clear-Status
-    if (-not $ok) { Write-Err "FAIL  could not write copyright/photographer to $Day's DNGs (re-run to retry)" }
+    if (-not $ok) { Write-Err "FAIL  could not write copyright/photographer/color profile to $Day's DNGs (re-run to retry)" }
     return $ok
 }
 
@@ -1032,8 +1062,8 @@ function Invoke-DngStep {   # rename imported DNGs to capture time, tag them, an
     Invoke-Rename $inc $dngs.Count 'dng'
     $dngs = @(Get-IncomingFiles $inc 'dng')        # sorted = capture order after renaming
 
-    # Copyright and photographer keyword go in before filing, so a failure leaves the DNGs to retry.
-    if (-not $SkipDng -and ($CopyrightOwner -or $Photographer)) {
+    # Copyright, photographer keyword and color profile go in before filing, so a failure leaves the DNGs to retry.
+    if (-not $SkipDng -and ($CopyrightOwner -or $Photographer -or $ColorProfile)) {
         $dates = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::Ordinal)
         $dateArgs = @('-q', '-q', '-m', '-f', '-ext', 'dng', '-d', '%Y%m%d', '-p', ('$FileName' + "`t" + '$DateTimeOriginal'), $inc)
         foreach ($line in @(Invoke-ExifTool $dateArgs)) {
@@ -1169,9 +1199,9 @@ function Invoke-DateStep {  # rename, drop duplicates, convert, write copyright,
             if ($p.Count -ge 2 -and $p[0]) { $dates[$p[0]] = $p[1] }
         }
 
-        # Copyright and photographer keyword go in before filing, so a failure leaves the raw files to retry.
+        # Copyright, photographer keyword and color profile go in before filing, so a failure leaves the raw files to retry.
         $rightsOk = $true
-        if ($CopyrightOwner -or $Photographer) {
+        if ($CopyrightOwner -or $Photographer -or $ColorProfile) {
             $rightsArgs = New-Object 'System.Collections.Generic.List[string]'
             $rightsCount = 0
             foreach ($f in $rawFiles) {
@@ -1279,6 +1309,11 @@ try {
     $EventSlug = ([regex]::Replace($EventName.ToLowerInvariant(), '[^a-z0-9]+', '-')).Trim('-')
     if (-not $EventSlug) { Stop-Import "event name '$EventName' has no usable letters or digits." }
     if ($Date -and -not (Test-Ymd $Date)) { Stop-Import "-Date must be YYYYMMDD, got '$Date'." }
+    if ($ColorProfile) {
+        $profileName = Get-ColorProfileName $ColorProfile
+        if (-not $profileName) { Stop-Import "unknown color profile '$ColorProfile'. Use one of: $($ColorProfiles -join ', ')." }
+        $ColorProfile = $profileName
+    }
     if ($WaitForCard -and -not $Eject) { Stop-Import '-WaitForCard requires -Eject.' }
 
     if (-not $Destination) { Stop-Import 'a destination root is required (-Destination or PHOTO_IMPORT_DEST).' }
@@ -1352,6 +1387,7 @@ try {
             Write-Line 'Rights:  none (set -CopyrightOwner or PHOTO_COPYRIGHT_OWNER to add a copyright)'
         }
         if ($Photographer) { Write-Line "Keyword: photographer=$Photographer" }
+        if ($ColorProfile) { Write-Line "Profile: $ColorProfile" }
     }
     Write-Line ''
 

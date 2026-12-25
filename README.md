@@ -25,6 +25,7 @@ Every tool also has a PowerShell version for Windows 11; see [Windows 11 (PowerS
   - [Import and organize photos](#workflowphototools_import_photossh--import-and-organize-photos-from-an-sd-card)
     - [Copyright](#copyright)
     - [Photographer](#photographer)
+    - [Color profile](#color-profile)
   - [Rename raw photos](#workflowphototools_rename_rawsh--rename-raw-photos-by-capture-time)
   - [Rename DNG files](#workflowphototools_rename_dngsh--rename-dng-files-by-date-event-and-serial)
   - [Report Azure storage usage](#cloudphototools_report_azuresh--report-azure-blob-storage-usage)
@@ -74,6 +75,7 @@ The entries below summarize this branch's proposed changes, other open work, and
 
 ### This branch — unreleased
 
+- Added a color profile setting to the import scripts and GUI ([#97](https://github.com/rpsedlak/photo-tools/issues/97)): each new DNG is given the chosen Adobe camera profile (`crs:CameraProfile`).
 - Changed the Azure upload SAS lifetime default from 48 to 72 hours in the macOS and Windows scripts ([#99](https://github.com/rpsedlak/photo-tools/issues/99)).
 
 ### Other proposed work — not included in this branch
@@ -377,7 +379,7 @@ prerequisites, and Azure authentication details.
 1. **Copy** — Every file in the card's DCIM folder is copied (never moved; the card is left untouched) into folders by capture date and file type (`20261017/NEF/`, `20261017/CRW/`, `20261017/CR2/`, `20261017/CR3/`, `20261017/RAF/`, `20261017/RW2/`, `20261017/ORF/`, `20261017/NRW/`, `20261017/SR2/`, `20261017/SRF/`, `20261017/ARW/`, `20261017/JPG/`, …), and each copy is verified. Each date folder also gets an empty `prod/` folder next to the raw and DNG folders; if `prod/` already exists it is left exactly as it is.
 2. **Rename** — Newly imported raw files designated for conversion, DNGs, and JPGs are renamed to their capture time with `phototools_rename_raw.sh`, so they sort chronologically. Timestamp filenames always include subseconds: missing EXIF values become `00`, and one-digit values are right-padded to two digits. Their EXIF camera Make and Model are included by default; other types (MOV, …) keep their camera names.
 3. **Convert** — The **Yes** raw formats in [Supported Cameras](#supported-cameras) are sent to Adobe DNG Converter and written into the date folder's `DNG/`, using each raw file's date-time-camera filename stem. JPG files are not converted. DNG files imported from the card need no conversion: they are renamed like the other raws (e.g. `20261017/DNG/2026101720184537-Nikon-Z-8.DNG`), tagged, and filed in `DNG/`.
-4. **Copyright and photographer** — If a copyright owner is set (see [Copyright](#copyright)), each new DNG (converted or imported) is stamped `© <year> <owner>`, with the year taken from that photo's capture date. If a photographer is set (see [Photographer](#photographer)), each new DNG gets the keyword `photographer=<name>`. Original raw files are never modified.
+4. **Copyright, photographer and color profile** — If a copyright owner is set (see [Copyright](#copyright)), each new DNG (converted or imported) is stamped `© <year> <owner>`, with the year taken from that photo's capture date. If a photographer is set (see [Photographer](#photographer)), each new DNG gets the keyword `photographer=<name>`. If a color profile is set (see [Color profile](#color-profile)), each new DNG is given that Adobe camera profile. Original raw files are never modified.
 5. **Compress** — Recognized raw folders are zipped separately by extension (for example, `NEF.zip`, `MEF.zip`, or `X3F.zip`), tested, and removed only after the archive succeeds. DNG files are not archived. Formats designated for conversion wait until conversion succeeds; partial formats are archived as copied. Turn compression off with `-z` or `PHOTO_COMPRESS_RAW=0`; it is also skipped with `-k`. Existing archives are unpacked before adding files and re-archived when compression is enabled.
 6. **Deduplicate** — A manifest prevents re-importing the same file (e.g. re-inserting a card or importing the camera's backup slot), and byte-identical files of the same type are dropped before filing, so they are not converted twice.
 
@@ -399,6 +401,10 @@ Options:
                (default: $PHOTO_COPYRIGHT_OWNER; no copyright if neither is set)
   -p NAME      photographer written into each new DNG as the keyword "photographer=NAME"
                (default: $PHOTO_PHOTOGRAPHER; no photographer keyword if neither is set)
+  -P PROFILE   color profile set on each new DNG: Adobe Color, Adobe Monochrome,
+               Adobe Landscape, Adobe Neutral, Adobe Portrait, Adobe Vivid or
+               Adobe Standard (the "Adobe " prefix is optional, case is ignored)
+               (default: $PHOTO_COLOR_PROFILE; no profile is set if neither is set)
   -s SOURCE    card mount point (default: the volume in /Volumes that has a DCIM folder)
   -d DEST      destination root (required unless PHOTO_IMPORT_DEST is set)
   -m           explicitly include the EXIF camera Make and Model in filenames (default: on)
@@ -423,6 +429,7 @@ Environment overrides:
   PHOTO_IMPORT_DEST  destination root (same as -d; -d overrides it)
   PHOTO_COPYRIGHT_OWNER  default copyright owner (same as -c)
   PHOTO_PHOTOGRAPHER  default photographer (same as -p)
+  PHOTO_COLOR_PROFILE  default color profile (same as -P)
   PHOTO_COMPRESS_RAW  set to 0 (or no/false/off) to disable raw compression (same as -z)
   PHOTO_COMPRESS_NEF  legacy fallback if PHOTO_COMPRESS_RAW is unset or empty
   DNG_CONVERTER  path to the converter binary
@@ -518,6 +525,16 @@ export PHOTO_PHOTOGRAPHER="Photographer Name"
 ```
 
 `-p "Name"` overrides it for a single import. Each new DNG gets the keyword `photographer=Photographer Name` (XMP `dc:subject`, and IPTC keywords if the file already has IPTC data), which Lightroom shows in the Keywords panel. Existing keywords are kept, and the keyword is not duplicated if it is already present. The creator tag is not affected by the photographer; it still comes from the copyright owner. The photographer can be set without a copyright owner. As with the copyright, only DNGs created by this import are stamped, and the raw originals are never modified.
+
+#### Color profile
+
+Choose the color profile Lightroom and Camera Raw should apply to every new DNG. Set it once in `~/.zshrc`:
+
+```bash
+export PHOTO_COLOR_PROFILE="Adobe Color"
+```
+
+`-P "Adobe Vivid"` overrides it for a single import. The valid profiles are `Adobe Color`, `Adobe Monochrome`, `Adobe Landscape`, `Adobe Neutral`, `Adobe Portrait`, `Adobe Vivid` and `Adobe Standard`; the `Adobe ` prefix is optional and case is ignored (`-P vivid` works). Any other name stops the import before anything is copied. The profile is written to the DNG's XMP as `crs:CameraProfile`, which Lightroom shows as the **Profile** in the Basic panel. With no profile set, the DNG is left as the converter wrote it. The profile can be set without a copyright owner or photographer. As with the copyright, only DNGs created by this import are changed, and the raw originals are never modified.
 
 **Tips:**
 - Run with `-n` first to preview.
@@ -1043,13 +1060,13 @@ phototools_gui.command               # after install/install.sh
 
 |Tab|Runs|What you fill in|
 |---|---|---|
-|**1. Import**|`phototools_import_photos.sh`|Destination folder and event name (shared at the top), optional card mount point, copyright owner, photographer and date folder, and the `-k`, `-z`, `-V`, `-F`, `-x` options. Repeat for each SD card.|
+|**1. Import**|`phototools_import_photos.sh`|Destination folder and event name (shared at the top), optional card mount point, copyright owner, photographer, color profile and date folder, and the `-k`, `-z`, `-V`, `-F`, `-x` options. Repeat for each SD card.|
 |**2. Rename DNGs**|`phototools_rename_dng.sh`|Pick the date folders (every `YYYYMMDD/DNG` under the destination is listed); run once all cards are imported.|
 |**3. Process**|—|A reminder to edit in Lightroom or similar, and a button that opens the destination in Finder.|
 |**4. Upload**|`phototools_upload_azure.sh` or `phototools_upload_aws.sh`|Choose Azure or AWS S3. For Azure, enter the storage account, container, folder, and optional prefix and tier; select **Retry failed files only** for `-R`. For S3, enter the existing bucket, folder, and optional prefix.|
 |**Other**|Raw/JPG rename, Azure report, prune, archive, unarchive|Select a utility and fill in its fields.|
 
-Where supported, **Preview (dry run)** uses `-n` to show what a script would do. **Stop** ends a script running in the GUI, **Exit** closes the window, and **Verbose** adds `-v`. **Timestamps** (on by default) puts the date and time before every line in the output pane. Select both **Eject** and **Wait for another card** to pause after processing; when prompted, insert the next card and choose **Check another card**, or choose **Finish importing cards**. macOS also offers the `-today` import filter. Use **Stop** before exiting if you need to end a running script. The window remembers the destination, event, copyright owner, photographer, Azure account, container, prefix and tier, and S3 bucket and prefix in `~/.phototools_gui.json`. First-run defaults come from `PHOTO_IMPORT_DEST`, `PHOTO_COPYRIGHT_OWNER`, `PHOTO_PHOTOGRAPHER`, `PHOTO_AZ_ACCOUNT` and `AWS_BUCKET`.
+Where supported, **Preview (dry run)** uses `-n` to show what a script would do. **Stop** ends a script running in the GUI, **Exit** closes the window, and **Verbose** adds `-v`. **Timestamps** (on by default) puts the date and time before every line in the output pane. Select both **Eject** and **Wait for another card** to pause after processing; when prompted, insert the next card and choose **Check another card**, or choose **Finish importing cards**. macOS also offers the `-today` import filter. Use **Stop** before exiting if you need to end a running script. The window remembers the destination, event, copyright owner, photographer, color profile, Azure account, container, prefix and tier, and S3 bucket and prefix in `~/.phototools_gui.json`. First-run defaults come from `PHOTO_IMPORT_DEST`, `PHOTO_COPYRIGHT_OWNER`, `PHOTO_PHOTOGRAPHER`, `PHOTO_COLOR_PROFILE`, `PHOTO_AZ_ACCOUNT` and `AWS_BUCKET`.
 
 Notes:
 - Azure prune, archive and unarchive require confirmation in the GUI before running without the scripts' terminal prompt. Preview first to review the affected blobs; pruning can permanently delete them. A blank prune container means all containers in the account.
@@ -1250,6 +1267,7 @@ The environment variables are the same as on macOS. Instead of `~/.zshrc`, set t
 [Environment]::SetEnvironmentVariable('PHOTO_IMPORT_DEST', 'D:\photos', 'User')
 [Environment]::SetEnvironmentVariable('PHOTO_COPYRIGHT_OWNER', 'Photographer or Studio Name', 'User')
 [Environment]::SetEnvironmentVariable('PHOTO_PHOTOGRAPHER', 'Photographer Name', 'User')
+[Environment]::SetEnvironmentVariable('PHOTO_COLOR_PROFILE', 'Adobe Color', 'User')
 [Environment]::SetEnvironmentVariable('PHOTO_AZ_ACCOUNT', '<storage account name>', 'User')
 ```
 
@@ -1269,6 +1287,9 @@ phototools_import_photos.ps1 -EventName EVENT [options]
                          (default: $env:PHOTO_COPYRIGHT_OWNER)
   -Photographer NAME     photographer written into each new DNG as the keyword "photographer=NAME"
                          (default: $env:PHOTO_PHOTOGRAPHER; no photographer keyword if neither is set)
+  -ColorProfile PROFILE  color profile set on each new DNG (Adobe Color, Adobe Monochrome, Adobe Landscape,
+                         Adobe Neutral, Adobe Portrait, Adobe Vivid or Adobe Standard)
+                         (default: $env:PHOTO_COLOR_PROFILE; no profile is set if neither is set)
   -Source SOURCE         the card: a drive such as E:\ (default: the drive that has a DCIM folder)
   -Destination DEST      destination root (required unless $env:PHOTO_IMPORT_DEST is set)
   -Date YYYYMMDD         put everything in this one date folder instead of sorting by capture date
@@ -1286,12 +1307,13 @@ phototools_import_photos.ps1 -EventName EVENT [options]
 | `-e EVENT`   | `-EventName`      | | `-F`         | `-Force`          |
 | `-c OWNER`   | `-CopyrightOwner` | | `-x`         | `-Eject`          |
 | `-p NAME`    | `-Photographer`   | | `-n`         | `-DryRun`         |
+| `-P PROFILE` | `-ColorProfile`   | |              |                   |
 | `-s SOURCE`  | `-Source`         | | `-V`         | `-VerifyBytes`    |
 | `-d DEST`    | `-Destination`    | | `-k`         | `-SkipDng`        |
 | `-D YYYYMMDD`| `-Date`           | | `-w`         | `-WaitForCard`    |
 | `-z`         | `-NoCompress`     | |              |                   |
 
-Environment overrides are `PHOTO_IMPORT_DEST`, `PHOTO_COPYRIGHT_OWNER`, `PHOTO_PHOTOGRAPHER`, `PHOTO_COMPRESS_RAW` (`PHOTO_COMPRESS_NEF` is a legacy fallback), `DNG_CONVERTER` (default `C:\Program Files\Adobe\Adobe DNG Converter.exe`) and `DNG_OPTS` (default `-c -p1`).
+Environment overrides are `PHOTO_IMPORT_DEST`, `PHOTO_COPYRIGHT_OWNER`, `PHOTO_PHOTOGRAPHER`, `PHOTO_COLOR_PROFILE`, `PHOTO_COMPRESS_RAW` (`PHOTO_COMPRESS_NEF` is a legacy fallback), `DNG_CONVERTER` (default `C:\Program Files\Adobe\Adobe DNG Converter.exe`) and `DNG_OPTS` (default `-c -p1`).
 
 ```powershell
 # Preview what will happen

@@ -43,6 +43,17 @@ class CommandBuilderTest(unittest.TestCase):
             gui.build_import_command("/d", "E", owner="Me", photographer=" Jane ", script=IMPORT),
             ["bash", IMPORT, "-e", "E", "-d", "/d", "-c", "Me", "-p", "Jane"])
 
+    def test_import_command_color_profile(self):
+        self.assertEqual(
+            gui.build_import_command("/d", "E", color_profile=" Adobe Vivid ", script=IMPORT),
+            ["bash", IMPORT, "-e", "E", "-d", "/d", "-P", "Adobe Vivid"])
+        self.assertNotIn("-P", gui.build_import_command("/d", "E", script=IMPORT))
+        with mock.patch.object(gui.sys, "platform", "win32"), \
+             mock.patch.object(gui.shutil, "which", return_value=None):
+            self.assertEqual(
+                gui.build_import_command("/d", "E", color_profile="Adobe Color", script="x.ps1")[-2:],
+                ["-ColorProfile", "Adobe Color"])
+
     def test_import_preview_never_ejects(self):
         cmd = gui.build_import_command("/d", "E", dry_run=True, eject=True, script=IMPORT)
         self.assertIn("-n", cmd)
@@ -306,6 +317,9 @@ class SettingsTest(unittest.TestCase):
             self.assertEqual(gui.load_settings(path, env)["photographer"], "")
             self.assertEqual(
                 gui.load_settings(path, {"PHOTO_PHOTOGRAPHER": "Jane"})["photographer"], "Jane")
+            self.assertEqual(gui.load_settings(path, env)["color_profile"], "")
+            self.assertEqual(
+                gui.load_settings(path, {"PHOTO_COLOR_PROFILE": "Adobe Color"})["color_profile"], "Adobe Color")
             path.write_text("not json")
             self.assertEqual(gui.load_settings(path, env)["account"], "acct")
             self.assertEqual(gui.load_settings(path, env)["aws_bucket"], "bucket-from-env")
