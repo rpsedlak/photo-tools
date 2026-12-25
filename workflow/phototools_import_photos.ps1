@@ -1646,8 +1646,13 @@ try {
 
     $checkCard = $false
     if ($Eject -and $script:Failed -eq 0) {
-        $checkCard = $true
-        if (Invoke-EjectCard) { Write-Line "Ejected $Source. You can switch cards while processing continues." }
+        $destinationDrive = Get-CleanPath ([IO.Path]::GetPathRoot($DestRoot))
+        if ($onWindows -and $Source.Equals($destinationDrive, $nameCompare)) {
+            Write-Line "Not ejecting $Source because the import destination is on the same drive. Processing continues."
+        } else {
+            $checkCard = $true
+            if (Invoke-EjectCard) { Write-Line "Ejected $Source. You can switch cards while processing continues." }
+        }
     }
 
     # Every date folder gets an empty prod\ next to the raw and DNG folders; existing prod\ is left alone.
