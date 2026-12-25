@@ -1450,6 +1450,9 @@ try {
     if ($todo.Count -eq 0 -and $leftover -eq 0) {
         Write-Line 'Nothing new to import.'
         if (-not $Eject -or $DryRun -or $followup) {
+            if ($Eject -and -not $DryRun -and $followup) {
+                if (Invoke-EjectCard) { Write-Line "Ejected $Source" }
+            }
             $script:Finished = $true
             exit 0
         }
