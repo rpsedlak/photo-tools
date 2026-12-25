@@ -1711,7 +1711,12 @@ try {
 
     if (-not $checkCard) { $script:Finished = $true; exit 0 }
     if ($WaitForCard) {
-        $reply = Read-Host 'Insert another card and press Enter to check, or enter q to finish'
+        if ([Console]::IsInputRedirected) {
+            Write-Line 'Insert another card and press Enter to check, or enter q to finish:'
+            $reply = [Console]::In.ReadLine()
+        } else {
+            $reply = Read-Host 'Insert another card and press Enter to check, or enter q to finish'
+        }
         if ($null -eq $reply -or $reply -eq 'q') { $script:Finished = $true; exit 0 }
     }
     $nextSource = $null
