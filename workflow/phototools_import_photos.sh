@@ -41,7 +41,7 @@
 #              the date folder's DNG/, using each raw file's timestamp and camera name.
 #              JPG files are not converted. DNG files imported from the card
 #              need no conversion: they are renamed, tagged and filed in DNG/.
-#   4. COPYRIGHT AND PHOTOGRAPHER
+#   4. COPYRIGHT, PHOTOGRAPHER AND KEYWORDS
 #              With an owner set (-c, or PHOTO_COPYRIGHT_OWNER), each new DNG
 #              (converted or imported) gets "© <year> <owner>" as its
 #              copyright, with <year> taken from that photo's capture date.
@@ -49,6 +49,8 @@
 #              DNG gets the keyword "photographer=<photographer>" (XMP
 #              subject, and IPTC keywords if present); existing keywords are
 #              kept. NEFs and the other camera RAWs are never modified.
+#              With keywords set (-K, or PHOTO_KEYWORDS), each new DNG also
+#              gets every one of those keywords, written the same way.
 #   5. COMPRESS
 #              Recognized camera RAW folders except DNG are zipped separately
 #              (e.g. NEF.zip, CR2.zip, MEF.zip, PEF.zip and X3F.zip), tested, then removed. Convertible raw
@@ -81,6 +83,9 @@
 #                (default: $PHOTO_COPYRIGHT_OWNER; no copyright if neither is set)
 #   -p NAME      photographer written into each new DNG as the keyword "photographer=NAME"
 #                (default: $PHOTO_PHOTOGRAPHER; no photographer keyword if neither is set)
+#   -K KEYWORDS  keywords written into each new DNG: a comma-separated list such as
+#                "wedding,Detroit,2026", or -K repeated (default: $PHOTO_KEYWORDS;
+#                no extra keywords if neither is set)
 #   -s SOURCE    card mount point (default: the volume in /Volumes that has a
 #                DCIM folder)
 #   -d DEST      destination root (required unless PHOTO_IMPORT_DEST is set)
@@ -110,6 +115,8 @@
 #                  export PHOTO_COPYRIGHT_OWNER="Photographer or Studio Name"
 #   PHOTO_PHOTOGRAPHER  default for -p; set it once in ~/.zshrc, e.g.
 #                  export PHOTO_PHOTOGRAPHER="Photographer Name"
+#   PHOTO_KEYWORDS  default for -K (comma-separated); set it once in ~/.zshrc, e.g.
+#                  export PHOTO_KEYWORDS="wedding,Detroit"
 #   PHOTO_COMPRESS_RAW  set to 0 (or no/false/off) to stop compressing RAW
 #                  folders after import (same as -z); default is to compress.
 #   PHOTO_COMPRESS_NEF  legacy fallback when PHOTO_COMPRESS_RAW is unset or
@@ -134,6 +141,7 @@ DNG_OPTS="${DNG_OPTS:--c -p1}"
 DNG_BATCH=100                   # raw files per converter launch
 COPYRIGHT_OWNER="${PHOTO_COPYRIGHT_OWNER:-}"
 PHOTOGRAPHER="${PHOTO_PHOTOGRAPHER:-}"
+KEYWORDS="${PHOTO_KEYWORDS:-}"
 COMPRESS_NEF=1
 case "$(printf '%s' "${PHOTO_COMPRESS_RAW:-${PHOTO_COMPRESS_NEF:-1}}" | tr '[:upper:]' '[:lower:]')" in
     0|no|false|off|n) COMPRESS_NEF=0 ;;
@@ -143,6 +151,7 @@ SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 RENAME_RAW="$SCRIPT_DIR/phototools_rename_raw.sh"
 
 EVENT_RAW=""; SOURCE=""; FORCE_DATE=""; VERIFY_BYTES=0; SKIP_DNG=0; CAMERA_NAME=1
+KEYWORDS_OPT=0
 TODAY_ONLY=0; FORCE=0; EJECT=0; WAIT_CARD=0; DRY_RUN=0; VERBOSE=0
 
 usage() { sed -n '/^# Usage:/,/^# Environment/p' "$0" | sed -e 's/^# \{0,1\}//' -e '$d' >&2; exit 1; }
@@ -160,7 +169,7 @@ ORIG_ARGS=("$@")
 args=()
 while [ $# -gt 0 ]; do
     case "$1" in
-        -e|-c|-p|-s|-d|-D)
+        -e|-c|-p|-K|-s|-d|-D)
             args+=("$1"); shift
             [ $# -gt 0 ] && { args+=("$1"); shift; }
             ;;
@@ -171,11 +180,12 @@ while [ $# -gt 0 ]; do
 done
 set -- ${args[@]+"${args[@]}"}
 
-while getopts ":Se:c:p:s:d:D:VkzFmxwnvh" opt; do
+while getopts ":Se:c:p:K:s:d:D:VkzFmxwnvh" opt; do
     case "$opt" in
         e) EVENT_RAW="$OPTARG" ;;
         c) COPYRIGHT_OWNER="$OPTARG" ;;
         p) PHOTOGRAPHER="$OPTARG" ;;
+        K) if [ "$KEYWORDS_OPT" -eq 0 ]; then KEYWORDS="$OPTARG"; KEYWORDS_OPT=1; else KEYWORDS="$KEYWORDS,$OPTARG"; fi ;;
         s) SOURCE="${OPTARG%/}" ;;
         d) DEST_ROOT="${OPTARG%/}" ;;
         D) FORCE_DATE="$OPTARG" ;;
@@ -281,6 +291,17 @@ EVENT=$(printf '%s' "$EVENT_RAW" | tr '[:upper:]' '[:lower:]' \
 [ -n "$EVENT" ] || die "event name '$EVENT_RAW' has no usable letters or digits."
 [ -z "$FORCE_DATE" ] || is_ymd "$FORCE_DATE" || die "-D must be YYYYMMDD, got '$FORCE_DATE'."
 [ "$WAIT_CARD" -eq 0 ] || [ "$EJECT" -eq 1 ] || die "-w requires -x."
+
+# -K / PHOTO_KEYWORDS: split on commas, trim, drop blanks and repeats.
+KEYWORD_LIST=(); KEYWORD_COUNT=0; KEYWORD_TEXT=""
+IFS=',' read -r -a _kws <<< "$KEYWORDS"
+for kw in ${_kws[@]+"${_kws[@]}"}; do
+    kw="${kw#"${kw%%[![:space:]]*}"}"; kw="${kw%"${kw##*[![:space:]]}"}"
+    [ -n "$kw" ] || continue
+    case ",$KEYWORD_TEXT," in *",$kw,"*) continue ;; esac
+    KEYWORD_LIST+=("$kw"); KEYWORD_COUNT=$((KEYWORD_COUNT + 1))
+    KEYWORD_TEXT="${KEYWORD_TEXT:+$KEYWORD_TEXT,}$kw"
+done
 TODAY_DATE=$(date +%Y%m%d)
 
 [ -n "$DEST_ROOT" ] || die "a destination root is required (-d DEST or PHOTO_IMPORT_DEST)."
@@ -352,6 +373,9 @@ if [ "$SKIP_DNG" -eq 0 ]; then
     fi
     if [ -n "$PHOTOGRAPHER" ]; then
         log "Keyword: photographer=$PHOTOGRAPHER"
+    fi
+    if [ "$KEYWORD_COUNT" -gt 0 ]; then
+        log "Keywords: ${KEYWORD_TEXT//,/, }"
     fi
 fi
 log ""
@@ -845,12 +869,20 @@ process_jpgs() {  # $1 = YYYYMMDD; rename new JPGs to capture time and file them
 }
 
 write_rights() {  # $1 = YYYYMMDD, $2 = file count; applies $WORK/rights.args; fails if exiftool does
-    local day="$1" total="$2" common n ok=1
+    local day="$1" total="$2" common n ok=1 kw what
     [ -s "$WORK/rights.args" ] || return 0
-    log "$day: writing copyright/photographer (${COPYRIGHT_OWNER:-photographer=$PHOTOGRAPHER})..."
+    what="${COPYRIGHT_OWNER:-}"
+    [ -n "$what" ] || { [ -z "$PHOTOGRAPHER" ] || what="photographer=$PHOTOGRAPHER"; }
+    [ -n "$what" ] || what="keywords=$KEYWORD_TEXT"
+    log "$day: writing copyright/photographer/keywords ($what)..."
     common=( -q -q -m -overwrite_original )
     [ -z "$COPYRIGHT_OWNER" ] || common+=( -MWG:Creator="$COPYRIGHT_OWNER" -XMP-xmpRights:Marked=True )
     [ -z "$PHOTOGRAPHER" ] || common+=( "-MWG:Keywords-=photographer=$PHOTOGRAPHER" "-MWG:Keywords+=photographer=$PHOTOGRAPHER" )
+    if [ "$KEYWORD_COUNT" -gt 0 ]; then
+        for kw in "${KEYWORD_LIST[@]}"; do
+            common+=( "-MWG:Keywords-=$kw" "-MWG:Keywords+=$kw" )
+        done
+    fi
     # -echo3 prints one line as each file is finished, for the status line.
     exiftool -@ "$WORK/rights.args" -common_args "${common[@]}" -echo3 . \
              2>/dev/null | {
@@ -861,7 +893,7 @@ write_rights() {  # $1 = YYYYMMDD, $2 = file count; applies $WORK/rights.args; f
     }
     [ "${PIPESTATUS[0]}" -eq 0 ] || ok=0
     progress_end
-    [ "$ok" -eq 1 ] || echo "FAIL  could not write copyright/photographer to $day's DNGs (re-run to retry)" >&2
+    [ "$ok" -eq 1 ] || echo "FAIL  could not write copyright/photographer/keywords to $day's DNGs (re-run to retry)" >&2
     [ "$ok" -eq 1 ]
 }
 
@@ -880,8 +912,8 @@ process_dng() {   # $1 = YYYYMMDD; rename imported DNGs to capture time, tag the
     fi
 
     dngs=( "$inc"/*.[Dd][Nn][Gg] )          # sorted = capture order after renaming
-    # Copyright and photographer keyword go in before filing, so a failure leaves the DNGs to retry.
-    if [ "$SKIP_DNG" -eq 0 ] && { [ -n "$COPYRIGHT_OWNER" ] || [ -n "$PHOTOGRAPHER" ]; }; then
+    # Copyright, photographer and keywords go in before filing, so a failure leaves the DNGs to retry.
+    if [ "$SKIP_DNG" -eq 0 ] && { [ -n "$COPYRIGHT_OWNER" ] || [ -n "$PHOTOGRAPHER" ] || [ "$KEYWORD_COUNT" -gt 0 ]; }; then
         exiftool -q -q -m -f -ext dng -d '%Y%m%d' -p '$FileName	$DateTimeOriginal' "$inc" \
             > "$WORK/dates" 2>/dev/null
         : > "$WORK/rights.args"
@@ -895,6 +927,7 @@ process_dng() {   # $1 = YYYYMMDD; rename imported DNGs to capture time, tag the
                 printf '%s\n' "-MWG:Copyright=© ${dt:0:4} $COPYRIGHT_OWNER" >> "$WORK/rights.args"
             fi
             [ -z "$PHOTOGRAPHER" ] || vlog "keyword for $base: photographer=$PHOTOGRAPHER"
+            [ "$KEYWORD_COUNT" -eq 0 ] || vlog "keywords for $base: $KEYWORD_TEXT"
             printf '%s\n' "$f" >> "$WORK/rights.args"
             total=$((total + 1))
         done
@@ -992,9 +1025,9 @@ process_date() {  # $1 = YYYYMMDD; $2 = raw extension (one of CONVERT_TYPES)
         exiftool -q -q -m -f -ext "$raw_ext" -d '%Y%m%d' -p '$FileName	$DateTimeOriginal' "$inc" \
             > "$WORK/dates" 2>/dev/null
 
-        # Copyright and photographer keyword go in before filing, so a failure leaves the raw files to retry.
+        # Copyright, photographer and keywords go in before filing, so a failure leaves the raw files to retry.
         rights_ok=1
-        if [ -n "$COPYRIGHT_OWNER" ] || [ -n "$PHOTOGRAPHER" ]; then
+        if [ -n "$COPYRIGHT_OWNER" ] || [ -n "$PHOTOGRAPHER" ] || [ "$KEYWORD_COUNT" -gt 0 ]; then
             : > "$WORK/rights.args"
             total=0
             for f in "${nefs[@]}"; do
@@ -1009,6 +1042,7 @@ process_date() {  # $1 = YYYYMMDD; $2 = raw extension (one of CONVERT_TYPES)
                         printf '%s\n' "-MWG:Copyright=© ${dt:0:4} $COPYRIGHT_OWNER" >> "$WORK/rights.args"
                     fi
                     [ -z "$PHOTOGRAPHER" ] || vlog "keyword for $(basename "$c"): photographer=$PHOTOGRAPHER"
+                    [ "$KEYWORD_COUNT" -eq 0 ] || vlog "keywords for $(basename "$c"): $KEYWORD_TEXT"
                     printf '%s\n' "$c" >> "$WORK/rights.args"
                     total=$((total + 1))
                     break   # on a case-insensitive disk .dng and .DNG are the same file

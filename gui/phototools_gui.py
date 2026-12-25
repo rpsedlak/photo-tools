@@ -97,7 +97,7 @@ def _require(value, what):
     return value
 
 
-def build_import_command(dest, event, *, owner="", photographer=None, source="", date="", dry_run=False,
+def build_import_command(dest, event, *, owner="", photographer=None, keywords=None, source="", date="", dry_run=False,
                          eject=False, wait_for_card=False, today=False, skip_dng=False, no_zip=False, verify=False,
                          force=False, verbose=False, script=None):
     cmd = _script_command("phototools_import_photos.sh", script)
@@ -110,6 +110,8 @@ def build_import_command(dest, event, *, owner="", photographer=None, source="",
             cmd += ["-CopyrightOwner", owner.strip()]
         if photographer is not None:
             cmd += ["-Photographer", photographer.strip()]
+        if keywords is not None:
+            cmd += ["-Keywords", keywords.strip()]
         if source.strip():
             cmd += ["-Source", source.strip()]
         if date.strip():
@@ -129,6 +131,8 @@ def build_import_command(dest, event, *, owner="", photographer=None, source="",
         cmd += ["-c", owner.strip()]
     if photographer is not None:
         cmd += ["-p", photographer.strip()]
+    if keywords is not None:
+        cmd += ["-K", keywords.strip()]
     if source.strip():
         cmd += ["-s", source.strip()]
     if date.strip():
@@ -358,6 +362,7 @@ def default_settings(env=None):
         "event": "",
         "owner": env.get("PHOTO_COPYRIGHT_OWNER", ""),
         "photographer": env.get("PHOTO_PHOTOGRAPHER", ""),
+        "keywords": env.get("PHOTO_KEYWORDS", ""),
         "account": env.get("PHOTO_AZ_ACCOUNT", ""),
         "container": "",
         "prefix": "",
@@ -502,6 +507,7 @@ class App:
         self.event = tk.StringVar(value=s["event"])
         self.owner = tk.StringVar(value=s["owner"])
         self.photographer = tk.StringVar(value=s["photographer"])
+        self.keywords = tk.StringVar(value=s["keywords"])
         self.account = tk.StringVar(value=s["account"])
         self.container = tk.StringVar(value=s["container"])
         self.prefix = tk.StringVar(value=s["prefix"])
@@ -589,13 +595,14 @@ class App:
                         hint="blank: the volume with a DCIM folder")
         self._entry_row(tab, 2, "Copyright owner", self.owner, hint="written into each DNG")
         self._entry_row(tab, 3, "Photographer", self.photographer, hint="written into each DNG as a keyword")
-        self._entry_row(tab, 4, "Date folder", self.date, hint="YYYYMMDD; blank: by capture date")
-        self._check(tab, 5, "Skip DNG conversion (-k)", self.flags["skip_dng"])
-        self._check(tab, 6, "Do not zip the raw folders (-z)", self.flags["no_zip"])
-        self._check(tab, 7, "Verify copies byte-for-byte (-V)", self.flags["verify"])
-        self._check(tab, 8, "Import again, ignoring the manifest (-F)", self.flags["force"])
-        self._check(tab, 9, "Eject the card when finished (-x)", self.flags["eject"])
-        row = 10
+        self._entry_row(tab, 4, "Keywords", self.keywords, hint="comma-separated; written into each DNG")
+        self._entry_row(tab, 5, "Date folder", self.date, hint="YYYYMMDD; blank: by capture date")
+        self._check(tab, 6, "Skip DNG conversion (-k)", self.flags["skip_dng"])
+        self._check(tab, 7, "Do not zip the raw folders (-z)", self.flags["no_zip"])
+        self._check(tab, 8, "Verify copies byte-for-byte (-V)", self.flags["verify"])
+        self._check(tab, 9, "Import again, ignoring the manifest (-F)", self.flags["force"])
+        self._check(tab, 10, "Eject the card when finished (-x)", self.flags["eject"])
+        row = 11
         if sys.platform == "darwin":
             self._check(tab, row, "Import only photos captured today (--today)", self.flags["today"])
             row += 1
@@ -781,6 +788,7 @@ class App:
     def _save(self):
         self.settings.update(dest=self.dest.get(), event=self.event.get(),
                              owner=self.owner.get(), photographer=self.photographer.get(),
+                             keywords=self.keywords.get(),
                              account=self.account.get(),
                              container=self.container.get(), prefix=self.prefix.get(),
                              tier=self.tier.get(), aws_bucket=self.aws_bucket.get(),
@@ -804,7 +812,8 @@ class App:
         f = {k: var.get() for k, var in self.flags.items()}
         self._start(lambda: [build_import_command(
             self.dest.get(), self.event.get(), owner=self.owner.get(),
-            photographer=self.photographer.get(), source=self.source.get(), date=self.date.get(), dry_run=dry_run,
+            photographer=self.photographer.get(), keywords=self.keywords.get(),
+            source=self.source.get(), date=self.date.get(), dry_run=dry_run,
             eject=f["eject"], wait_for_card=f["wait_for_card"], today=f["today"],
             skip_dng=f["skip_dng"], no_zip=f["no_zip"],
             verify=f["verify"], force=f["force"], verbose=self.verbose.get())],

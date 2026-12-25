@@ -43,6 +43,11 @@ class CommandBuilderTest(unittest.TestCase):
             gui.build_import_command("/d", "E", owner="Me", photographer=" Jane ", script=IMPORT),
             ["bash", IMPORT, "-e", "E", "-d", "/d", "-c", "Me", "-p", "Jane"])
 
+    def test_import_command_keywords(self):
+        self.assertEqual(
+            gui.build_import_command("/d", "E", keywords=" wedding, Detroit ", script=IMPORT),
+            ["bash", IMPORT, "-e", "E", "-d", "/d", "-K", "wedding, Detroit"])
+
     def test_import_preview_never_ejects(self):
         cmd = gui.build_import_command("/d", "E", dry_run=True, eject=True, script=IMPORT)
         self.assertIn("-n", cmd)
@@ -224,6 +229,9 @@ class CommandBuilderTest(unittest.TestCase):
                  "-CopyrightOwner", "Me", "-Photographer", "Jane", "-Source", "E:\\",
                  "-Date", "20261017", "-SkipDng", "-DryRun"])
             self.assertEqual(
+                gui.build_import_command(r"D:\Photos", "Event", keywords=" wedding,Detroit ", script=None)[-2:],
+                ["-Keywords", "wedding,Detroit"])
+            self.assertEqual(
                 gui.build_rename_dng_command("Event", r"D:\Photos\DNG", dry_run=True,
                                               verbose=True, script=r"C:\tools\rename.ps1"),
                 ["powershell.exe", "-NoProfile", "-File", r"C:\tools\rename.ps1",
@@ -306,6 +314,9 @@ class SettingsTest(unittest.TestCase):
             self.assertEqual(gui.load_settings(path, env)["photographer"], "")
             self.assertEqual(
                 gui.load_settings(path, {"PHOTO_PHOTOGRAPHER": "Jane"})["photographer"], "Jane")
+            self.assertEqual(gui.load_settings(path, env)["keywords"], "")
+            self.assertEqual(
+                gui.load_settings(path, {"PHOTO_KEYWORDS": "a,b"})["keywords"], "a,b")
             path.write_text("not json")
             self.assertEqual(gui.load_settings(path, env)["account"], "acct")
             self.assertEqual(gui.load_settings(path, env)["aws_bucket"], "bucket-from-env")
