@@ -31,6 +31,9 @@ Show what would be uploaded without changing S3.
 .PARAMETER VerboseLog
 Show the AWS CLI command being run.
 
+.PARAMETER Timestamp
+Prefix each message with the date and time, e.g. [2026-10-17 20:18:45]. Off by default.
+
 .EXAMPLE
 .\phototools_upload_aws.ps1 -Bucket my-photo-bucket -Source 'D:\Photos\Trip' -Prefix 2026
 
@@ -46,23 +49,40 @@ param(
     [AllowEmptyString()]
     [string]$IgnoreExtensions,
     [switch]$DryRun,
-    [switch]$VerboseLog
+    [switch]$VerboseLog,
+    [switch]$Timestamp
 )
 
 $ErrorActionPreference = 'Continue'
 
+# -Timestamp: prefix each message with the date and time (blank lines and in-place status lines are left alone).
+function Get-Stamp { if ($Timestamp) { '[' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '] ' } else { '' } }
+function Write-ErrLine { param([string]$Text) [Console]::Error.WriteLine($(if ($Text) { (Get-Stamp) + $Text } else { $Text })) }
+if ($Timestamp) {
+    function Write-Host {
+        param([Parameter(Position = 0, ValueFromRemainingArguments = $true)][object[]]$Object, [switch]$NoNewline)
+        $text = $Object -join ' '
+        if ($NoNewline -or -not $text) { Microsoft.PowerShell.Utility\Write-Host -NoNewline:$NoNewline $text }
+        else { Microsoft.PowerShell.Utility\Write-Host ((Get-Stamp) + $text) }
+    }
+    function Write-Output {
+        param([Parameter(Position = 0, ValueFromRemainingArguments = $true)][object[]]$InputObject)
+        foreach ($o in $InputObject) { if ($o -is [string] -and $o) { (Get-Stamp) + $o } else { $o } }
+    }
+}
+
 if (-not $Bucket) { $Bucket = $env:AWS_BUCKET }
 if (-not $Bucket) {
-    [Console]::Error.WriteLine('Error: S3 bucket is required; use -Bucket or set AWS_BUCKET.')
+    Write-ErrLine 'Error: S3 bucket is required; use -Bucket or set AWS_BUCKET.'
     exit 1
 }
 if (-not (Test-Path -LiteralPath $Source -PathType Container)) {
-    [Console]::Error.WriteLine("Error: source folder not found: $Source")
+    Write-ErrLine "Error: source folder not found: $Source"
     exit 1
 }
 $aws = Get-Command aws -ErrorAction SilentlyContinue
 if (-not $aws) {
-    [Console]::Error.WriteLine('Error: AWS CLI (aws) is not installed or not on PATH.')
+    Write-ErrLine 'Error: AWS CLI (aws) is not installed or not on PATH.'
     exit 1
 }
 
@@ -79,7 +99,7 @@ $extensions = @()
 if ($extensionsText) {
     $extensions = @($extensionsText.Split(','))
     if (@($extensions | Where-Object { $_ -notmatch '^[A-Za-z0-9]+$' }).Count -gt 0) {
-        [Console]::Error.WriteLine('Error: extensions must be a comma-separated list without empty entries and contain only letters or digits.')
+        Write-ErrLine 'Error: extensions must be a comma-separated list without empty entries and contain only letters or digits.'
         exit 1
     }
 }
@@ -100,8 +120,8 @@ foreach ($extension in $extensions) {
 if ($DryRun) { $awsArgs += '--dryrun' }
 
 if ($VerboseLog) {
-    [Console]::Error.WriteLine("Uploading $Source to $target")
-    [Console]::Error.WriteLine("verbose: aws $($awsArgs -join ' ')")
+    Write-ErrLine "Uploading $Source to $target"
+    Write-ErrLine "verbose: aws $($awsArgs -join ' ')"
 }
 
 & $aws.Source @awsArgs

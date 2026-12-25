@@ -10,17 +10,36 @@ that were not installed with winget are left alone.
 
 Works with Windows PowerShell 5.1 and PowerShell 7+.
 
+.PARAMETER Timestamp
+Prefix each message with the date and time, e.g. [2026-10-17 20:18:45]. Off by default.
+
 .EXAMPLE
 phototools_update.ps1
 #>
 [CmdletBinding()]
-param()
+param([switch]$Timestamp)
 
 $ErrorActionPreference = 'Continue'
 
+# -Timestamp: prefix each message with the date and time (blank lines and in-place status lines are left alone).
+function Get-Stamp { if ($Timestamp) { '[' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '] ' } else { '' } }
+function Write-ErrLine { param([string]$Text) [Console]::Error.WriteLine($(if ($Text) { (Get-Stamp) + $Text } else { $Text })) }
+if ($Timestamp) {
+    function Write-Host {
+        param([Parameter(Position = 0, ValueFromRemainingArguments = $true)][object[]]$Object, [switch]$NoNewline)
+        $text = $Object -join ' '
+        if ($NoNewline -or -not $text) { Microsoft.PowerShell.Utility\Write-Host -NoNewline:$NoNewline $text }
+        else { Microsoft.PowerShell.Utility\Write-Host ((Get-Stamp) + $text) }
+    }
+    function Write-Output {
+        param([Parameter(Position = 0, ValueFromRemainingArguments = $true)][object[]]$InputObject)
+        foreach ($o in $InputObject) { if ($o -is [string] -and $o) { (Get-Stamp) + $o } else { $o } }
+    }
+}
+
 function Stop-Update {
     param([string]$Message)
-    [Console]::Error.WriteLine("Error: $Message")
+    Write-ErrLine "Error: $Message"
     exit 1
 }
 

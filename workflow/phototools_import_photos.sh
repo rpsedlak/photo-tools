@@ -96,9 +96,11 @@
 #                (default: zip them; PHOTO_COMPRESS_RAW=0 turns it off too)
 #   -F           force: ignore the manifest and copy everything again
 #                (identical photos are still never converted twice)
-#   -x           eject the card when finished
+#   -x           eject after copying; check for another card after processing
+#   -w           with -x, wait for confirmation before checking for another card
 #   -n           dry run: show what would happen, change nothing
 #                (over 500 files: warns it can take several minutes and asks to continue)
+#   -S           prefix every output line with the date and time (default: off)
 #   -v           verbose: show the settings and what is done with each file
 #                (default: off; not the same as -V)
 #
@@ -141,7 +143,7 @@ SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 RENAME_RAW="$SCRIPT_DIR/phototools_rename_raw.sh"
 
 EVENT_RAW=""; SOURCE=""; FORCE_DATE=""; VERIFY_BYTES=0; SKIP_DNG=0; CAMERA_NAME=1
-TODAY_ONLY=0; FORCE=0; EJECT=0; DRY_RUN=0; VERBOSE=0
+TODAY_ONLY=0; FORCE=0; EJECT=0; WAIT_CARD=0; DRY_RUN=0; VERBOSE=0
 
 usage() { sed -n '/^# Usage:/,/^# Environment/p' "$0" | sed -e 's/^# \{0,1\}//' -e '$d' >&2; exit 1; }
 die()   { echo "Error: $*" >&2; exit 1; }
@@ -152,6 +154,8 @@ vlog()  {   # -v only: to stderr, keeping any status line on the screen tidy
     printf 'verbose: %s\n' "$*" >&2
 }
 
+TIMESTAMP=0
+ORIG_ARGS=("$@")
 # Extract the long option without interpreting option values as options.
 args=()
 while [ $# -gt 0 ]; do
@@ -167,7 +171,7 @@ while [ $# -gt 0 ]; do
 done
 set -- ${args[@]+"${args[@]}"}
 
-while getopts ":e:c:p:s:d:D:VkzFmxnvh" opt; do
+while getopts ":Se:c:p:s:d:D:VkzFmxwnvh" opt; do
     case "$opt" in
         e) EVENT_RAW="$OPTARG" ;;
         c) COPYRIGHT_OWNER="$OPTARG" ;;
@@ -181,12 +185,25 @@ while getopts ":e:c:p:s:d:D:VkzFmxnvh" opt; do
         z) COMPRESS_NEF=0 ;;
         F) FORCE=1 ;;
         x) EJECT=1 ;;
+        w) WAIT_CARD=1 ;;
         n) DRY_RUN=1 ;;
         v) VERBOSE=1 ;;
+        S) TIMESTAMP=1 ;;
         *) usage ;;
     esac
 done
 shift $((OPTIND - 1))
+
+# -S: prefix every output line with the date and time. Run this script again
+# with its stdout and stderr (merged, so the lines stay in order) piped
+# through a filter that stamps each line; the second run does the real work.
+if [ "$TIMESTAMP" -eq 1 ] && [ -z "${PHOTOTOOLS_TIMESTAMPING:-}" ]; then
+    export PHOTOTOOLS_TIMESTAMPING=1 PYTHONUNBUFFERED=1
+    "$BASH" "$0" ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"} 2>&1 | while IFS= read -r line || [ -n "$line" ]; do
+        if [ -n "$line" ]; then printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$line"; else echo; fi
+    done
+    exit "${PIPESTATUS[0]}"
+fi
 [ $# -eq 0 ] || usage
 
 # ---------- portable helpers (macOS/BSD and GNU) ------------------------------
@@ -222,6 +239,7 @@ confirm_large_dry_run() {   # $1 = number of files
     echo "Warning: $1 files found. A dry run can take several minutes to complete." >&2
     if [ -t 0 ]; then
         printf 'Continue? [y/N] ' >&2
+        [ "$TIMESTAMP" -eq 0 ] || echo >&2   # end the line so the timestamp filter shows the prompt
         read -r reply
         case "$reply" in
             [yY]|[yY][eE][sS]) ;;
@@ -262,6 +280,7 @@ EVENT=$(printf '%s' "$EVENT_RAW" | tr '[:upper:]' '[:lower:]' \
         | sed -e 's/[^a-z0-9]\{1,\}/-/g' -e 's/^-//' -e 's/-$//')
 [ -n "$EVENT" ] || die "event name '$EVENT_RAW' has no usable letters or digits."
 [ -z "$FORCE_DATE" ] || is_ymd "$FORCE_DATE" || die "-D must be YYYYMMDD, got '$FORCE_DATE'."
+[ "$WAIT_CARD" -eq 0 ] || [ "$EJECT" -eq 1 ] || die "-w requires -x."
 TODAY_DATE=$(date +%Y%m%d)
 
 [ -n "$DEST_ROOT" ] || die "a destination root is required (-d DEST or PHOTO_IMPORT_DEST)."
@@ -282,7 +301,9 @@ Install it from Adobe, set DNG_CONVERTER to its path, or use -k to skip DNG conv
 fi
 
 # The card: the mounted volume with a DCIM folder (other than the destination).
+AUTO_SOURCE=0
 if [ -z "$SOURCE" ]; then
+    AUTO_SOURCE=1
     found=0
     for v in "$VOLUMES_DIR"/*; do
         [ -d "$v/DCIM" ] || continue
@@ -294,6 +315,22 @@ if [ -z "$SOURCE" ]; then
 fi
 [ -d "$SOURCE" ] || die "source '$SOURCE' not found."
 SOURCE=$(cd "$SOURCE" && pwd)
+
+# Remember other cards already mounted, so selecting one explicitly never
+# causes an unrelated existing card to be imported on a later pass.
+SCAN_VOLUMES="$AUTO_SOURCE"
+other_cards=()
+if [ -d "$VOLUMES_DIR" ]; then
+    volumes_path=$(cd "$VOLUMES_DIR" && pwd)
+    if [ "$(dirname "$SOURCE")" = "$volumes_path" ]; then SCAN_VOLUMES=1; fi
+    if [ "$SCAN_VOLUMES" -eq 1 ]; then
+        for v in "$VOLUMES_DIR"/*; do
+            [ -d "$v/DCIM" ] || continue
+            card_path=$(cd "$v" && pwd)
+            [ "$card_path" = "$SOURCE" ] || other_cards+=("$card_path")
+        done
+    fi
+fi
 
 MANIFEST="$DEST_ROOT/.photo-import-manifest.tsv"
 [ -e "$MANIFEST" ] || [ "$DRY_RUN" -eq 1 ] || : > "$MANIFEST"
@@ -321,6 +358,8 @@ log ""
 vlog "settings: verify = $([ "$VERIFY_BYTES" -eq 1 ] && echo byte-for-byte || echo size); camera name = $([ "$CAMERA_NAME" -eq 1 ] && echo yes || echo no); skip DNG = $SKIP_DNG; compress RAW = $COMPRESS_NEF; force = $FORCE; today only = $TODAY_ONLY; forced date = ${FORCE_DATE:-<none>}; eject = $EJECT; dry run = $DRY_RUN"
 vlog "paths: rename_raw = $RENAME_RAW; DNG converter = $DNG_CONVERTER ($DNG_OPTS); manifest = $MANIFEST; temp folder = $WORK"
 
+followup=0
+while :; do
 # ---------- 1. plan: what is new on the card, and which date is it? -----------
 scan="$SOURCE"; [ -d "$SOURCE/DCIM" ] && scan="$SOURCE/DCIM"
 find "$scan" -type f ! -name '.*' ! -path '*/.*' > "$WORK/files"
@@ -372,7 +411,7 @@ while IFS=$'\t' read -r f dto sub; do
         vlog "skip $f: captured $capture_date, not today"
         continue
     fi
-    if [ "$FORCE" -eq 0 ] && grep -qxF "$key" "$MANIFEST" 2>/dev/null; then
+    if { [ "$FORCE" -eq 0 ] || [ "$followup" -eq 1 ]; } && grep -qxF "$key" "$MANIFEST" 2>/dev/null; then
         vlog "skip $f: already in the manifest"
         already=$((already + 1)); continue
     fi
@@ -434,8 +473,11 @@ done
 
 if [ ${#TODO[@]} -eq 0 ] && [ "$leftover" -eq 0 ]; then
     log "Nothing new to import."
-    [ "$EJECT" -eq 1 ] && [ "$DRY_RUN" -eq 0 ] && diskutil eject "$SOURCE" >/dev/null 2>&1 && log "Ejected $SOURCE"
-    exit 0
+    if [ "$EJECT" -eq 0 ] || [ "$DRY_RUN" -eq 1 ]; then exit 0; fi
+    if [ "$followup" -eq 1 ]; then
+        diskutil eject "$SOURCE" >/dev/null 2>&1 && log "Ejected $SOURCE" || log "Could not eject $SOURCE — eject it in Finder."
+        exit 0
+    fi
 fi
 
 # Free-space check: the copies, plus about as much again for the DNGs, plus 1%.
@@ -615,6 +657,17 @@ while [ $i -lt ${#TODO[@]} ]; do
 done
 progress_end
 log "Copied $copied file(s) ($raw_new raw) in $(hms $((SECONDS - t0))), $failed failed."
+
+check_card=0
+if [ "$EJECT" -eq 1 ] && [ "$failed" -eq 0 ]; then
+    check_card=1
+    vlog "ejecting $SOURCE"
+    if diskutil eject "$SOURCE" >/dev/null 2>&1; then
+        log "Ejected $SOURCE. You can switch cards while processing continues."
+    else
+        log "Could not eject $SOURCE — eject it in Finder before switching cards. Processing continues."
+    fi
+fi
 
 # Every date folder gets an empty prod/ next to NEF/ and DNG/; an existing one is left alone.
 for day in $DATES; do
@@ -1051,12 +1104,42 @@ done
 
 if [ "$failed" -gt 0 ] || [ "$conv_failed" -gt 0 ]; then
     log ""
-    log "Some files had problems (see FAIL lines above). The card was NOT ejected."
+    log "Some files had problems (see FAIL lines above)."
     exit 2
 fi
 
-if [ "$EJECT" -eq 1 ]; then
-    vlog "ejecting $SOURCE"
-    diskutil eject "$SOURCE" >/dev/null 2>&1 && log "Ejected $SOURCE" || log "Could not eject $SOURCE — eject it in Finder."
+[ "$check_card" -eq 1 ] || exit 0
+if [ "$WAIT_CARD" -eq 1 ]; then
+    log "Insert another card and press Enter to check, or enter q to finish:"
+    IFS= read -r reply || exit 0
+    case "$reply" in q|Q) exit 0 ;; esac
 fi
-exit 0
+next_source=""
+if [ "$SCAN_VOLUMES" -eq 1 ]; then
+    found=0
+    for v in "$VOLUMES_DIR"/*; do
+        [ -d "$v/DCIM" ] || continue
+        card_path=$(cd "$v" && pwd)
+        [ "$card_path" = "$DEST_ROOT" ] && continue
+        skip_card=0
+        for other_card in ${other_cards[@]+"${other_cards[@]}"}; do
+            [ "$card_path" = "$other_card" ] && skip_card=1
+        done
+        [ "$skip_card" -eq 0 ] || continue
+        next_source="$v"; found=$((found + 1))
+    done
+    if [ "$found" -gt 1 ]; then
+        log "More than one card found — use -s to select one."
+        exit 0
+    fi
+elif [ -d "$SOURCE" ]; then
+    next_source="$SOURCE"
+fi
+if [ -z "$next_source" ]; then
+    log "No replacement card found."
+    exit 0
+fi
+SOURCE=$(cd "$next_source" && pwd)
+followup=1
+log "Checking replacement card: $SOURCE"
+done

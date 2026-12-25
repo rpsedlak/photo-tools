@@ -32,6 +32,9 @@ Works with Windows PowerShell 5.1 and PowerShell 7+.
 .PARAMETER CheckOnly
 Check only: report what's missing, install nothing.
 
+.PARAMETER Timestamp
+Prefix each message with the date and time, e.g. [2026-10-17 20:18:45]. Off by default.
+
 .EXAMPLE
 tools\phototools_prereqs.ps1 -CheckOnly
 
@@ -40,13 +43,30 @@ tools\phototools_prereqs.ps1
 #>
 [CmdletBinding()]
 param(
-    [switch]$CheckOnly
+    [switch]$CheckOnly,
+    [switch]$Timestamp
 )
 
 $ErrorActionPreference = 'Continue'
 
+# -Timestamp: prefix each message with the date and time (blank lines and in-place status lines are left alone).
+function Get-Stamp { if ($Timestamp) { '[' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '] ' } else { '' } }
+function Write-ErrLine { param([string]$Text) [Console]::Error.WriteLine($(if ($Text) { (Get-Stamp) + $Text } else { $Text })) }
+if ($Timestamp) {
+    function Write-Host {
+        param([Parameter(Position = 0, ValueFromRemainingArguments = $true)][object[]]$Object, [switch]$NoNewline)
+        $text = $Object -join ' '
+        if ($NoNewline -or -not $text) { Microsoft.PowerShell.Utility\Write-Host -NoNewline:$NoNewline $text }
+        else { Microsoft.PowerShell.Utility\Write-Host ((Get-Stamp) + $text) }
+    }
+    function Write-Output {
+        param([Parameter(Position = 0, ValueFromRemainingArguments = $true)][object[]]$InputObject)
+        foreach ($o in $InputObject) { if ($o -is [string] -and $o) { (Get-Stamp) + $o } else { $o } }
+    }
+}
+
 if ([Environment]::OSVersion.Platform -ne 'Win32NT') {
-    [Console]::Error.WriteLine('Error: this is the Windows version of photo-tools; use phototools_prereqs.sh on macOS.')
+    Write-ErrLine 'Error: this is the Windows version of photo-tools; use phototools_prereqs.sh on macOS.'
     exit 1
 }
 

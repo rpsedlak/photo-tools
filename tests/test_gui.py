@@ -1,6 +1,8 @@
+import datetime
 import importlib.util
 import json
 import os
+import queue
 import shutil
 import subprocess
 import sys
@@ -45,6 +47,18 @@ class CommandBuilderTest(unittest.TestCase):
         cmd = gui.build_import_command("/d", "E", dry_run=True, eject=True, script=IMPORT)
         self.assertIn("-n", cmd)
         self.assertNotIn("-x", cmd)
+        self.assertIn("-today", gui.build_import_command(
+            "/d", "E", today=True, script=IMPORT))
+
+    def test_import_wait_for_card_requires_eject(self):
+        with self.assertRaises(ValueError):
+            gui.build_import_command("/d", "E", wait_for_card=True, script=IMPORT)
+        self.assertIn("-w", gui.build_import_command(
+            "/d", "E", eject=True, wait_for_card=True, script=IMPORT))
+        preview = gui.build_import_command(
+            "/d", "E", eject=True, wait_for_card=True, dry_run=True, script=IMPORT)
+        self.assertNotIn("-x", preview)
+        self.assertNotIn("-w", preview)
 
     def test_import_validation(self):
         with self.assertRaises(ValueError):
@@ -202,7 +216,8 @@ class CommandBuilderTest(unittest.TestCase):
             self.assertEqual(
                 gui.build_import_command(
                     r"D:\Photos", "Event", owner="Me", photographer="Jane",
-                    source="E:\\", date="20261017", dry_run=True, skip_dng=True, script=None),
+                    source="E:\\", date="20261017", eject=True, wait_for_card=True,
+                    dry_run=True, skip_dng=True, script=None),
                 ["powershell.exe", "-NoProfile", "-File",
                  str(ROOT / "workflow" / "phototools_import_photos.ps1"),
                  "-EventName", "Event", "-Destination", r"D:\Photos",
@@ -225,6 +240,9 @@ class CommandBuilderTest(unittest.TestCase):
             self.assertEqual(
                 gui.build_upload_command("acct", "container", r"D:\Photos", retry=True,
                                          script=r"C:\upload.ps1")[-1], "-RetryMode")
+            self.assertIn("-WaitForCard", gui.build_import_command(
+                r"D:\Photos", "Event", eject=True, wait_for_card=True,
+                script=r"C:\import.ps1"))
             self.assertTrue(gui.find_script("phototools_import_photos.sh").endswith(
                 "phototools_import_photos.ps1"))
 
@@ -304,6 +322,18 @@ class SettingsTest(unittest.TestCase):
             self.assertNotIn("unknown", loaded)
 
 
+class StampLineTest(unittest.TestCase):
+    def test_prefixes_the_date_and_time(self):
+        now = datetime.datetime(2026, 10, 17, 20, 18, 45)
+        self.assertEqual(gui.stamp_line("Copied 3 files", now), "[2026-10-17 20:18:45] Copied 3 files")
+
+    def test_leaves_blank_lines_alone(self):
+        self.assertEqual(gui.stamp_line(""), "")
+
+    def test_defaults_to_the_current_time(self):
+        self.assertRegex(gui.stamp_line("x"), r"^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\] x$")
+
+
 class RunnerTest(unittest.TestCase):
     def run_commands(self, commands):
         lines = []
@@ -328,6 +358,117 @@ class RunnerTest(unittest.TestCase):
     def test_missing_program(self):
         code, lines = self.run_commands([["/no/such/program"]])
         self.assertEqual(code, 127)
+
+    def test_interactive_card_responses_reach_the_process(self):
+        runner = gui.Runner()
+        prompts = queue.Queue()
+        lines = []
+        result = []
+
+        def emit(line):
+            lines.append(line)
+            if line == "Insert another card and press Enter to check, or enter q to finish:":
+                prompts.put(line)
+
+        script = ("import sys\n"
+                  "for _ in range(2):\n"
+                  " print('Insert another card and press Enter to check, or enter q to finish:', flush=True)\n"
+                  " print('received=' + repr(sys.stdin.readline()), flush=True)\n")
+        worker = threading.Thread(target=lambda: result.append(
+            runner.run([[sys.executable, "-u", "-c", script]], emit, interactive=True)))
+        worker.start()
+        try:
+            prompts.get(timeout=10)
+            runner.send_input("")
+            prompts.get(timeout=10)
+            runner.send_input("q")
+            worker.join(10)
+            self.assertFalse(worker.is_alive())
+            self.assertEqual(result, [0])
+            self.assertIn("received='\\n'", lines)
+            self.assertIn("received='q\\n'", lines)
+        finally:
+            if worker.is_alive():
+                runner.stop()
+                worker.join(10)
+
+    def test_sending_input_without_interactive_process_fails(self):
+        with self.assertRaises(RuntimeError):
+            gui.Runner().send_input("")
+
+    @unittest.skipIf(os.name == "nt", "uses executable shell stubs")
+    def test_real_importers_wait_for_card_responses(self):
+        interpreters = [("shell", shutil.which("bash"))]
+        if shutil.which("pwsh"):
+            interpreters.append(("powershell", shutil.which("pwsh")))
+        for platform, executable in interpreters:
+            for response in ("", "q"):
+                with self.subTest(platform=platform, response=response), tempfile.TemporaryDirectory() as tmp:
+                    root = Path(tmp)
+                    for directory in ("card/DCIM", "photos", "bin"):
+                        (root / directory).mkdir(parents=True)
+                    for name in ("exiftool", "diskutil"):
+                        stub = root / "bin" / name
+                        stub.write_text("#!/bin/sh\nexit 0\n")
+                        stub.chmod(0o755)
+                    if platform == "shell":
+                        (root / "bin" / "exiftool").write_text(
+                            "#!/usr/bin/env python3\n"
+                            "import pathlib, sys\n"
+                            "args = sys.argv[1:]\n"
+                            "if '-@' in args:\n"
+                            " for path in pathlib.Path(args[args.index('-@') + 1]).read_text().splitlines():\n"
+                            "  print(path + '\\t20261017101845\\t12')\n")
+                    env = dict(os.environ, PATH=str(root / "bin") + os.pathsep + os.environ.get("PATH", ""))
+                    if platform == "shell":
+                        command = [executable, str(ROOT / "workflow" / "phototools_import_photos.sh"),
+                                   "-e", "Event", "-s", str(root / "card"), "-d", str(root / "photos"),
+                                   "-D", "20261017", "-x", "-w", "-k"]
+                    else:
+                        command = [executable, "-NoProfile", "-File",
+                                   str(ROOT / "workflow" / "phototools_import_photos.ps1"),
+                                   "-EventName", "Event", "-Source", str(root / "card"),
+                                   "-Destination", str(root / "photos"), "-Date", "20261017",
+                                   "-Eject", "-WaitForCard", "-SkipDng"]
+                    runner = gui.Runner(env)
+                    prompts = queue.Queue()
+                    lines = []
+                    result = []
+
+                    def emit(line):
+                        lines.append(line)
+                        if line.rstrip(":") == gui.CARD_PROMPT:
+                            prompts.put(line)
+
+                    worker = threading.Thread(target=lambda: result.append(
+                        runner.run([command], emit, interactive=True)))
+                    worker.start()
+                    try:
+                        try:
+                            prompts.get(timeout=30)
+                        except queue.Empty:
+                            self.fail("Import did not prompt:\n" + "\n".join(lines))
+                        if not response:
+                            (root / "card" / "DCIM" / "next.X3F").write_bytes(b"replacement card")
+                        runner.send_input(response)
+                        if not response:
+                            try:
+                                prompts.get(timeout=30)
+                            except queue.Empty:
+                                self.fail("Import did not prompt again:\n" + "\n".join(lines))
+                            runner.send_input("q")
+                        worker.join(30)
+                        self.assertFalse(worker.is_alive())
+                        self.assertEqual(result, [0], "\n".join(lines))
+                        self.assertEqual(any("Checking replacement card" in line for line in lines),
+                                         not response)
+                        if not response:
+                            self.assertEqual((root / "photos" / "20261017" / "X3F" /
+                                              "next.X3F").read_bytes(), b"replacement card")
+                    finally:
+                        if worker.is_alive():
+                            runner.stop()
+                            worker.join(10)
 
     @unittest.skipIf(sys.platform == "win32", "Shell uploader runs on macOS")
     def test_s3_preview_runs_uploader_with_aws_cli(self):
@@ -403,6 +544,91 @@ class InstallGuiTest(unittest.TestCase):
 
 
 class GuiStartupTest(unittest.TestCase):
+    def test_import_enables_card_input_only_for_waiting_real_runs(self):
+        app = gui.App.__new__(gui.App)
+        app.flags = {name: mock.Mock(**{"get.return_value": False})
+                     for name in ("skip_dng", "no_zip", "verify", "force", "eject",
+                                  "wait_for_card", "today", "overwrite", "retry")}
+        app.flags["eject"].get.return_value = True
+        app.flags["wait_for_card"].get.return_value = True
+        app._start = mock.Mock()
+        app.import_photos(False)
+        self.assertTrue(app._start.call_args.kwargs["card_input"])
+        app.import_photos(True)
+        self.assertFalse(app._start.call_args.kwargs["card_input"])
+        app.flags["wait_for_card"].get.return_value = False
+        app.import_photos(False)
+        self.assertFalse(app._start.call_args.kwargs["card_input"])
+
+    def test_card_prompt_controls_follow_output_and_send_responses(self):
+        app = gui.App.__new__(gui.App)
+        app.output_queue = queue.Queue()
+        app.root = mock.Mock()
+        app.runner = mock.Mock()
+        app.card_input_active = True
+        app.card_check_button = mock.Mock()
+        app.card_finish_button = mock.Mock()
+        app._append = mock.Mock()
+
+        for response in ("", "q"):
+            app.output_queue.put(("card_prompt",))
+            app._drain_output()
+            app.card_check_button.configure.assert_called_with(state="normal")
+            app.card_finish_button.configure.assert_called_with(state="normal")
+            app._respond_to_card_prompt(response)
+            app.runner.send_input.assert_called_with(response)
+            app.card_check_button.configure.assert_called_with(state="disabled")
+            app.card_finish_button.configure.assert_called_with(state="disabled")
+
+        app.card_input_active = False
+        app.output_queue.put(("card_prompt",))
+        app._drain_output()
+        app.card_check_button.configure.assert_called_with(state="disabled")
+
+    def test_card_response_failure_is_reported(self):
+        app = gui.App.__new__(gui.App)
+        app.runner = mock.Mock()
+        app.runner.send_input.side_effect = BrokenPipeError("closed")
+        app._set_card_input = mock.Mock()
+        app._append = mock.Mock()
+        fake_messagebox = mock.Mock()
+        with mock.patch.object(gui, "messagebox", fake_messagebox, create=True):
+            app._respond_to_card_prompt("q")
+        self.assertIn("closed", fake_messagebox.showerror.call_args.args[1])
+        app._append.assert_not_called()
+
+    def test_start_connects_card_prompt_to_response_controls(self):
+        app = gui.App.__new__(gui.App)
+        app.runner = None
+        app.output_queue = queue.Queue()
+        app.root = mock.Mock()
+        app.status = mock.Mock()
+        app.timestamps = mock.Mock(get=lambda: False)
+        app._save = mock.Mock()
+        app._append = mock.Mock()
+        app._set_busy = mock.Mock()
+        app._set_card_input = mock.Mock()
+        script = ("import sys\n"
+                  "print('Insert another card and press Enter to check, or enter q to finish:', flush=True)\n"
+                  "print('received=' + repr(sys.stdin.readline()), flush=True)\n")
+        app._start(lambda: [[sys.executable, "-u", "-c", script]], "Import", card_input=True)
+        try:
+            deadline = time.monotonic() + 10
+            while mock.call(True) not in app._set_card_input.call_args_list and time.monotonic() < deadline:
+                app._drain_output()
+                time.sleep(0.01)
+            app._set_card_input.assert_called_with(True)
+            app._respond_to_card_prompt("q")
+            while app.runner is not None and time.monotonic() < deadline:
+                app._drain_output()
+                time.sleep(0.01)
+            self.assertIsNone(app.runner)
+            app._append.assert_any_call("received='q\\n'", stamp=False)
+            app._set_card_input.assert_called_with(False)
+        finally:
+            if app.runner is not None:
+                app.stop()
+
     def test_upload_provider_selector_switches_forms_and_actions(self):
         app = gui.App.__new__(gui.App)
         app.notebook = mock.Mock()

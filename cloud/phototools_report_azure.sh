@@ -3,7 +3,7 @@
 # phototools_report_azure.sh — report read-only statistics for an Azure Blob account.
 #
 # Usage:
-#   phototools_report_azure.sh [-a ACCOUNT] [-I user|sp] [-i APP_ID] [-z TENANT] [-K PEM] [-s | -d FILE] [-v]
+#   phototools_report_azure.sh [-a ACCOUNT] [-I user|sp] [-i APP_ID] [-z TENANT] [-K PEM] [-s | -d FILE] [-v] [-S]
 #
 #   -a ACCOUNT  storage account name (default: $PHOTO_AZ_ACCOUNT)
 #   -I user|sp  Azure identity (default: $PHOTO_AZ_AUTH, else user)
@@ -13,6 +13,7 @@
 #               else $AZURE_CLIENT_CERTIFICATE_PATH)
 #   -s          print a summary to the terminal (default)
 #   -d FILE     write an Excel workbook with a summary and one tab per container
+#   -S          prefix every output line with the date and time (default: off)
 #   -v          show the Azure CLI commands being run (default: off)
 #
 #   Service principal secrets come from PHOTO_AZ_CLIENT_SECRET, AZURE_CLIENT_SECRET,
@@ -43,7 +44,9 @@ VERBOSE=0
 usage() { sed -n '/^# Usage:/,/^# Requires/p' "$0" | sed -e 's/^# \{0,1\}//' -e '$d' >&2; exit 1; }
 die() { echo "Error: $*" >&2; exit 1; }
 
-while getopts ":a:sd:vI:i:z:K:h" opt; do
+TIMESTAMP=0
+ORIG_ARGS=("$@")
+while getopts ":Sa:sd:vI:i:z:K:h" opt; do
     case "$opt" in
         a) ACCOUNT="$OPTARG" ;;
         I) AUTH="$OPTARG" ;;
@@ -53,10 +56,22 @@ while getopts ":a:sd:vI:i:z:K:h" opt; do
         s) [ "$MODE_SET" -eq 0 ] || usage; MODE="summary"; MODE_SET=1 ;;
         d) [ "$MODE_SET" -eq 0 ] || usage; MODE="detail"; OUTPUT="$OPTARG"; MODE_SET=1 ;;
         v) VERBOSE=1 ;;
+        S) TIMESTAMP=1 ;;
         *) usage ;;
     esac
 done
 shift $((OPTIND - 1))
+
+# -S: prefix every output line with the date and time. Run this script again
+# with its stdout and stderr (merged, so the lines stay in order) piped
+# through a filter that stamps each line; the second run does the real work.
+if [ "$TIMESTAMP" -eq 1 ] && [ -z "${PHOTOTOOLS_TIMESTAMPING:-}" ]; then
+    export PHOTOTOOLS_TIMESTAMPING=1 PYTHONUNBUFFERED=1
+    "$BASH" "$0" ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"} 2>&1 | while IFS= read -r line || [ -n "$line" ]; do
+        if [ -n "$line" ]; then printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$line"; else echo; fi
+    done
+    exit "${PIPESTATUS[0]}"
+fi
 [ $# -eq 0 ] || usage
 
 [ -n "$ACCOUNT" ] || die "storage account is required; pass -a or set PHOTO_AZ_ACCOUNT."

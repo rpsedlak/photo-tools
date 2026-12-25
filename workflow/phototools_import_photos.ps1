@@ -87,7 +87,7 @@ destination); name it with -Source if there is none or more than one. -Source
 can be a drive root such as E:\ or any folder.
 
 Exit codes: 0 = done, 2 = done but some files had problems (see the FAIL
-lines; the card is not ejected), 1 = error (nothing imported).
+lines; copy failures prevent ejection), 1 = error (nothing imported).
 
 Requires: exiftool (winget install OliverBetz.ExifTool), Adobe DNG Converter
 (free, from Adobe) unless -SkipDng, and phototools_rename_raw.ps1 next to this script.
@@ -149,10 +149,16 @@ Ignore the manifest and copy everything again (identical photos are still
 never converted twice).
 
 .PARAMETER Eject
-Eject the card when finished (only works when the source is a drive root).
+Eject after copying and check for another card after processing (drive roots only).
+
+.PARAMETER WaitForCard
+With -Eject, wait for confirmation before checking for another card.
 
 .PARAMETER DryRun
 Show what would happen, change nothing.
+
+.PARAMETER Timestamp
+Prefix each message with the date and time, e.g. [2026-10-17 20:18:45]. Off by default.
 
 .EXAMPLE
 .\phototools_import_photos.ps1 -EventName "Detroit Riverwalk" -Destination D:\Photos -CopyrightOwner "Photographer or Studio Name"
@@ -183,11 +189,29 @@ param(
     [switch]$NoCompress,
     [switch]$Force,
     [switch]$Eject,
-    [switch]$DryRun
+    [switch]$WaitForCard,
+    [switch]$DryRun,
+    [switch]$Timestamp
 )
 
 # Native commands (exiftool) may write to stderr; that must never become a terminating error in 5.1.
 $ErrorActionPreference = 'Continue'
+
+# -Timestamp: prefix each message with the date and time (blank lines and in-place status lines are left alone).
+function Get-Stamp { if ($Timestamp) { '[' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '] ' } else { '' } }
+function Write-ErrLine { param([string]$Text) [Console]::Error.WriteLine($(if ($Text) { (Get-Stamp) + $Text } else { $Text })) }
+if ($Timestamp) {
+    function Write-Host {
+        param([Parameter(Position = 0, ValueFromRemainingArguments = $true)][object[]]$Object, [switch]$NoNewline)
+        $text = $Object -join ' '
+        if ($NoNewline -or -not $text) { Microsoft.PowerShell.Utility\Write-Host -NoNewline:$NoNewline $text }
+        else { Microsoft.PowerShell.Utility\Write-Host ((Get-Stamp) + $text) }
+    }
+    function Write-Output {
+        param([Parameter(Position = 0, ValueFromRemainingArguments = $true)][object[]]$InputObject)
+        foreach ($o in $InputObject) { if ($o -is [string] -and $o) { (Get-Stamp) + $o } else { $o } }
+    }
+}
 
 # ---------- settings ----------------------------------------------------------
 $onWindows = [Environment]::OSVersion.Platform -eq 'Win32NT'
@@ -251,7 +275,7 @@ try { Add-Type -AssemblyName System.IO.Compression.FileSystem } catch { Write-Ve
 
 # ---------- helpers -----------------------------------------------------------
 function Write-Line { param([string]$Text) Write-Host $Text }
-function Write-Err { param([string]$Text) [Console]::Error.WriteLine($Text) }
+function Write-Err { param([string]$Text) Write-ErrLine $Text }
 
 function Stop-Import {
     param([string]$Message)
@@ -1235,9 +1259,9 @@ function Invoke-EjectCard {   # returns $true when the card is gone
         } catch {
             Write-Verbose "eject failed: $_"
         }
-        Write-Line "Could not eject $Source - eject it in File Explorer."
+        Write-Line "Could not eject $Source - eject it in File Explorer before switching cards. Processing continues."
     } else {
-        Write-Line "Could not eject $Source (it is not a drive root) - eject the card in File Explorer."
+        Write-Line "Could not eject $Source (it is not a drive root) - eject it in File Explorer before switching cards. Processing continues."
     }
     return $false
 }
@@ -1255,6 +1279,7 @@ try {
     $EventSlug = ([regex]::Replace($EventName.ToLowerInvariant(), '[^a-z0-9]+', '-')).Trim('-')
     if (-not $EventSlug) { Stop-Import "event name '$EventName' has no usable letters or digits." }
     if ($Date -and -not (Test-Ymd $Date)) { Stop-Import "-Date must be YYYYMMDD, got '$Date'." }
+    if ($WaitForCard -and -not $Eject) { Stop-Import '-WaitForCard requires -Eject.' }
 
     if (-not $Destination) { Stop-Import 'a destination root is required (-Destination or PHOTO_IMPORT_DEST).' }
     if (-not (Test-Path -LiteralPath $Destination -PathType Container)) { Stop-Import "destination '$Destination' not found." }
@@ -1276,7 +1301,8 @@ try {
     }
 
     # The card: the drive with a DCIM folder at its root (other than the destination).
-    if (-not $Source) {
+    $autoSource = -not $Source
+    if ($autoSource) {
         $found = 0
         foreach ($drv in [IO.DriveInfo]::GetDrives()) {
             try {
@@ -1294,6 +1320,20 @@ try {
     if ($Source -match '^[A-Za-z]:$') { $Source += '\' }
     if (-not (Test-Path -LiteralPath $Source -PathType Container)) { Stop-Import "source '$Source' not found." }
     $Source = Get-CleanPath (Resolve-Path -LiteralPath $Source).ProviderPath
+
+    # Ignore other cards that were already present when an explicit drive was selected.
+    $scanDrives = $autoSource -or ($onWindows -and $Source -match '^[A-Za-z]:\\?$')
+    $otherCards = New-Object 'System.Collections.Generic.HashSet[string]' $nameComparer
+    if ($scanDrives) {
+        foreach ($drv in [IO.DriveInfo]::GetDrives()) {
+            try {
+                if (-not $drv.IsReady) { continue }
+                $root = Get-CleanPath $drv.RootDirectory.FullName
+                if (-not [IO.Directory]::Exists((Join-Path $root 'DCIM'))) { continue }
+                if (-not $root.Equals($Source, $nameCompare)) { $null = $otherCards.Add($root) }
+            } catch { continue }
+        }
+    }
 
     $Manifest = Join-Path $DestRoot '.photo-import-manifest.tsv'
     if (-not [IO.File]::Exists($Manifest) -and -not $DryRun) { [IO.File]::WriteAllText($Manifest, '', $utf8NoBom) }
@@ -1315,6 +1355,8 @@ try {
     }
     Write-Line ''
 
+    $followup = $false
+    while ($true) {
     # ---------- 1. plan: what is new on the card, and which date is it? ----------
     $scan = $Source
     if ([IO.Directory]::Exists((Join-Path $Source 'DCIM'))) { $scan = Join-Path $Source 'DCIM' }
@@ -1363,7 +1405,7 @@ try {
         } else {
             $key = "$name`t$size`t$mtime"
         }
-        if (-not $Force -and $ManifestSet.Contains($key)) { $already++; continue }
+        if ((-not $Force -or $followup) -and $ManifestSet.Contains($key)) { $already++; continue }
 
         if ($Date) {
             $d = $Date
@@ -1407,11 +1449,13 @@ try {
 
     if ($todo.Count -eq 0 -and $leftover -eq 0) {
         Write-Line 'Nothing new to import.'
-        $script:Finished = $true
-        if ($Eject -and -not $DryRun) {
-            if (Invoke-EjectCard) { Write-Line "Ejected $Source" }
+        if (-not $Eject -or $DryRun -or $followup) {
+            if ($Eject -and -not $DryRun -and $followup) {
+                if (Invoke-EjectCard) { Write-Line "Ejected $Source" }
+            }
+            $script:Finished = $true
+            exit 0
         }
-        exit 0
     }
 
     # Free-space check: the copies, plus about as much again for the DNGs, plus 1%.
@@ -1603,6 +1647,17 @@ try {
     Clear-Status
     Write-Line "Copied $copied file(s) ($rawNew raw) in $(Format-Hms ((Get-ElapsedSec) - $t0)), $($script:Failed) failed."
 
+    $checkCard = $false
+    if ($Eject -and $script:Failed -eq 0) {
+        $destinationDrive = Get-CleanPath ([IO.Path]::GetPathRoot($DestRoot))
+        if ($onWindows -and $Source.Equals($destinationDrive, $nameCompare)) {
+            Write-Line "Not ejecting $Source because the import destination is on the same drive. Processing continues."
+        } else {
+            $checkCard = $true
+            if (Invoke-EjectCard) { Write-Line "Ejected $Source. You can switch cards while processing continues." }
+        }
+    }
+
     # Every date folder gets an empty prod\ next to the raw and DNG folders; existing prod\ is left alone.
     foreach ($day in $dates) {
         $dayDir = Join-Path $DestRoot $day
@@ -1655,17 +1710,53 @@ try {
         Write-Line "  ${day}:$line"
     }
 
-    $script:Finished = $true
     if ($script:Failed -gt 0 -or $script:ConvFailed -gt 0) {
         Write-Line ''
-        Write-Line 'Some files had problems (see FAIL lines above). The card was NOT ejected.'
+        Write-Line 'Some files had problems (see FAIL lines above).'
+        $script:Finished = $true
         exit 2
     }
 
-    if ($Eject) {
-        if (Invoke-EjectCard) { Write-Line "Ejected $Source" }
+    if (-not $checkCard) { $script:Finished = $true; exit 0 }
+    if ($WaitForCard) {
+        if ([Console]::IsInputRedirected) {
+            Write-Line 'Insert another card and press Enter to check, or enter q to finish:'
+            $reply = [Console]::In.ReadLine()
+        } else {
+            $reply = Read-Host 'Insert another card and press Enter to check, or enter q to finish'
+        }
+        if ($null -eq $reply -or $reply -eq 'q') { $script:Finished = $true; exit 0 }
     }
-    exit 0
+    $nextSource = $null
+    if ($scanDrives) {
+        $candidates = @(
+            foreach ($drv in [IO.DriveInfo]::GetDrives()) {
+                try {
+                    if (-not $drv.IsReady) { continue }
+                    $root = $drv.RootDirectory.FullName
+                    if (-not [IO.Directory]::Exists((Join-Path $root 'DCIM'))) { continue }
+                    if ((Get-CleanPath $root).Equals((Get-CleanPath ([IO.Path]::GetPathRoot($DestRoot))), $nameCompare)) { continue }
+                    if ($otherCards.Contains((Get-CleanPath $root))) { continue }
+                    $root
+                } catch { continue }
+            }
+        )
+        if ($candidates.Count -gt 1) {
+            Write-Line 'More than one card found - use -Source to select one.'
+            $script:Finished = $true; exit 0
+        }
+        if ($candidates.Count -eq 1) { $nextSource = $candidates[0] }
+    } elseif ([IO.Directory]::Exists($Source)) {
+        $nextSource = $Source
+    }
+    if (-not $nextSource) {
+        Write-Line 'No replacement card found.'
+        $script:Finished = $true; exit 0
+    }
+    $Source = Get-CleanPath (Resolve-Path -LiteralPath $nextSource).ProviderPath
+    $followup = $true
+    Write-Line "Checking replacement card: $Source"
+    }
 } finally {
     if (-not $script:Finished) {
         # Ctrl-C or an unexpected error: stop the converter (it ignores Ctrl-C itself).
