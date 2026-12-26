@@ -956,8 +956,10 @@ class App:
                 extension=self.other_extension.get(), recurse=recurse,
                 report_file=self.other_report_file.get(), delete=self.other_delete.get(),
                 list_blobs=self.other_list.get(), tier=self.other_tier.get(),
-                city=self.location_city.get(), state=self.location_state.get(),
-                country=self.location_country.get(), force=force,
+                city=self.location_city.get() if tool == "Set location" else "",
+                state=self.location_state.get() if tool == "Set location" else "",
+                country=self.location_country.get() if tool == "Set location" else "",
+                force=force,
                 dry_run=dry_run, verbose=self.verbose.get())]
 
         confirm = None
