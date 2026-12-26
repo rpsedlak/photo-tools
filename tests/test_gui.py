@@ -94,6 +94,24 @@ class CommandBuilderTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             gui.build_rename_dng_command("", "/d", script=RENAME)
 
+    def test_set_location_command(self):
+        script = "/x/phototools_set_location.sh"
+        self.assertEqual(
+            gui.build_set_location_command(
+                "/d", city=" Detroit ", state=" Michigan ", country=" United States ",
+                recurse=True, force=True, dry_run=True, verbose=True, script=script),
+            ["bash", script, "-c", "Detroit", "-s", "Michigan", "-C", "United States",
+             "-r", "-f", "-n", "-v", "/d"])
+        self.assertEqual(
+            gui.build_other_command(
+                "Set location", directory="/d", city="Detroit", force=True,
+                dry_run=True, script=script),
+            ["bash", script, "-c", "Detroit", "-f", "-n", "/d"])
+        with self.assertRaises(ValueError):
+            gui.build_set_location_command("/d", script=script)
+        with self.assertRaises(ValueError):
+            gui.build_set_location_command("", city="Detroit", script=script)
+
     def test_upload_command(self):
         self.assertEqual(
             gui.build_upload_command("acct", "my-event", "/d/20261017", script=UPLOAD),
@@ -264,6 +282,19 @@ class CommandBuilderTest(unittest.TestCase):
                 script=r"C:\import.ps1"))
             self.assertTrue(gui.find_script("phototools_import_photos.sh").endswith(
                 "phototools_import_photos.ps1"))
+
+    def test_windows_set_location_command(self):
+        with mock.patch.object(gui.sys, "platform", "win32"), \
+             mock.patch.object(gui.shutil, "which", return_value=None):
+            self.assertEqual(
+                gui.build_set_location_command(
+                    r"D:\Photos\20261017\DNG", city="Detroit", state="Michigan",
+                    country="United States", recurse=True, force=True,
+                    dry_run=True, verbose=True, script=r"C:\set-location.ps1"),
+                ["powershell.exe", "-NoProfile", "-File", r"C:\set-location.ps1",
+                 "-City", "Detroit", "-State", "Michigan", "-Country", "United States",
+                 "-Recurse", "-Force", "-DryRun", "-VerboseLog",
+                 "-Directory", r"D:\Photos\20261017\DNG"])
 
     def test_windows_cloud_utility_parameters(self):
         with mock.patch.object(gui.sys, "platform", "win32"), \
