@@ -240,21 +240,60 @@ def build_aws_upload_command(bucket, directory, *, prefix="", dry_run=False, ver
     return cmd
 
 
+def build_set_location_command(directory, *, city="", state="", country="", recurse=False,
+                               force=False, dry_run=False, verbose=False, script=None):
+    cmd = _script_command("phototools_set_location.sh", script)
+    location_values = (city.strip(), state.strip(), country.strip())
+    if not any(location_values):
+        raise ValueError("a location is required (give at least one of City, State and Country).")
+    directory = _require(directory, "Folder to update")
+    if sys.platform == "win32":
+        if city.strip():
+            cmd += ["-City", city.strip()]
+        if state.strip():
+            cmd += ["-State", state.strip()]
+        if country.strip():
+            cmd += ["-Country", country.strip()]
+        for flag, enabled in (("-Recurse", recurse), ("-Force", force),
+                              ("-DryRun", dry_run), ("-VerboseLog", verbose)):
+            if enabled:
+                cmd.append(flag)
+        cmd += ["-Directory", directory]
+        return cmd
+    if city.strip():
+        cmd += ["-c", city.strip()]
+    if state.strip():
+        cmd += ["-s", state.strip()]
+    if country.strip():
+        cmd += ["-C", country.strip()]
+    for flag, enabled in (("-r", recurse), ("-f", force),
+                          ("-n", dry_run), ("-v", verbose)):
+        if enabled:
+            cmd.append(flag)
+    cmd.append(directory)
+    return cmd
+
+
 def build_other_command(tool, *, account="", container="", prefix="", directory="",
                         extension="nef", recurse=False, report_file="", delete=False,
                         list_blobs=False, tier="Hot", dry_run=False, verbose=False,
-                        script=None):
+                        city="", state="", country="", force=False, script=None):
     scripts = {
         "Rename RAW/JPG/CR2": "phototools_rename_raw.sh",
         "Azure report": "phototools_report_azure.sh",
         "Prune RAWs": "phototools_prune_raw.sh",
         "Archive container": "phototools_archive_container.sh",
         "Unarchive container": "phototools_unarchive_container.sh",
+        "Set location": "phototools_set_location.sh",
     }
     if tool not in scripts:
         raise ValueError("Select an available utility.")
     if dry_run and tool == "Azure report":
         raise ValueError(f"{tool} does not support preview.")
+    if tool == "Set location":
+        return build_set_location_command(
+            directory, city=city, state=state, country=country, recurse=recurse,
+            force=force, dry_run=dry_run, verbose=verbose, script=script)
     if tool == "Rename RAW/JPG/CR2" and extension not in (
             "nef", "jpg", "crw", "cr2", "cr3", "raf", "rw2", "orf", "nrw", "sr2", "srf",
             "arw", "3fr", "dcr", "dcs", "drf", "erf", "fff", "iiq", "kdc", "mef", "mos",
@@ -367,12 +406,19 @@ def default_settings(env=None):
         "owner": env.get("PHOTO_COPYRIGHT_OWNER", ""),
         "photographer": env.get("PHOTO_PHOTOGRAPHER", ""),
         "keywords": env.get("PHOTO_KEYWORDS", ""),
+        "import_city": "",
+        "import_state": "",
+        "import_country": "",
         "account": env.get("PHOTO_AZ_ACCOUNT", ""),
         "container": "",
         "prefix": "",
         "tier": "",
         "aws_bucket": env.get("AWS_BUCKET", ""),
         "aws_prefix": "",
+        "location_directory": "",
+        "location_city": "",
+        "location_state": "",
+        "location_country": "",
     }
 
 
@@ -512,6 +558,9 @@ class App:
         self.owner = tk.StringVar(value=s["owner"])
         self.photographer = tk.StringVar(value=s["photographer"])
         self.keywords = tk.StringVar(value=s["keywords"])
+        self.import_city = tk.StringVar(value=s["import_city"])
+        self.import_state = tk.StringVar(value=s["import_state"])
+        self.import_country = tk.StringVar(value=s["import_country"])
         self.account = tk.StringVar(value=s["account"])
         self.container = tk.StringVar(value=s["container"])
         self.prefix = tk.StringVar(value=s["prefix"])
@@ -541,6 +590,12 @@ class App:
         self.other_tier = tk.StringVar(value="Hot")
         self.other_delete = tk.BooleanVar(value=False)
         self.other_list = tk.BooleanVar(value=False)
+        self.location_directory = tk.StringVar(value=s["location_directory"])
+        self.location_city = tk.StringVar(value=s["location_city"])
+        self.location_state = tk.StringVar(value=s["location_state"])
+        self.location_country = tk.StringVar(value=s["location_country"])
+        self.location_recurse = tk.BooleanVar(value=False)
+        self.location_force = tk.BooleanVar(value=False)
 
         self._build_shared()
         self.notebook = ttk.Notebook(root)
@@ -603,12 +658,15 @@ class App:
         self._entry_row(tab, 4, "Keywords", self.keywords, hint="comma-separated; written into each DNG")
         self._entry_row(tab, 5, "Caption", self.caption, hint="written into every DNG as its description")
         self._entry_row(tab, 6, "Date folder", self.date, hint="YYYYMMDD; blank: by capture date")
-        self._check(tab, 7, "Skip DNG conversion (-k)", self.flags["skip_dng"])
-        self._check(tab, 8, "Do not zip the raw folders (-z)", self.flags["no_zip"])
-        self._check(tab, 9, "Verify copies byte-for-byte (-V)", self.flags["verify"])
-        self._check(tab, 10, "Import again, ignoring the manifest (-F)", self.flags["force"])
-        self._check(tab, 11, "Eject the card when finished (-x)", self.flags["eject"])
-        row = 12
+        self._entry_row(tab, 7, "City", self.import_city)
+        self._entry_row(tab, 8, "State / Province", self.import_state)
+        self._entry_row(tab, 9, "Country", self.import_country)
+        self._check(tab, 10, "Skip DNG conversion (-k)", self.flags["skip_dng"])
+        self._check(tab, 11, "Do not zip the raw folders (-z)", self.flags["no_zip"])
+        self._check(tab, 12, "Verify copies byte-for-byte (-V)", self.flags["verify"])
+        self._check(tab, 13, "Import again, ignoring the manifest (-F)", self.flags["force"])
+        self._check(tab, 14, "Eject the card when finished (-x)", self.flags["eject"])
+        row = 15
         if sys.platform == "darwin":
             self._check(tab, row, "Import only photos captured today (--today)", self.flags["today"])
             row += 1
@@ -699,8 +757,8 @@ class App:
     def _build_other_tab(self):
         tab = ttk.Frame(self.notebook, padding=8)
         self.notebook.add(tab, text="Other")
-        names = ("Rename RAW/JPG/CR2", "Azure report", "Prune RAWs", "Archive container",
-                 "Unarchive container")
+        names = ("Rename RAW/JPG/CR2", "Set location", "Azure report", "Prune RAWs",
+                 "Archive container", "Unarchive container")
         ttk.Label(tab, text="Utility").grid(row=0, column=0, sticky="w", padx=4)
         chooser = ttk.Combobox(tab, textvariable=self.other_tool, values=names,
                                state="readonly", width=27)
@@ -721,6 +779,16 @@ class App:
                 self._check(form, 2, "Include subfolders (-r)", self.other_recurse)
                 self._buttons(form, 3, lambda: self.run_other(True),
                               lambda: self.run_other(False), "Rename")
+            elif name == "Set location":
+                self._entry_row(form, 0, "Folder", self.location_directory, browse=True,
+                                hint="DNG or JPEG folder")
+                self._entry_row(form, 1, "City", self.location_city)
+                self._entry_row(form, 2, "State / Province", self.location_state)
+                self._entry_row(form, 3, "Country", self.location_country)
+                self._check(form, 4, "Include subfolders (-r)", self.location_recurse)
+                self._check(form, 5, "Write over photos with GPS (-f)", self.location_force)
+                self._buttons(form, 6, lambda: self.run_other(True),
+                              lambda: self.run_other(False), "Set location")
             elif name == "Azure report":
                 self._entry_row(form, 0, "Storage account", self.account)
                 self._entry_row(form, 1, "Excel file (optional)", self.other_report_file,
@@ -795,10 +863,17 @@ class App:
         self.settings.update(dest=self.dest.get(), event=self.event.get(),
                              owner=self.owner.get(), photographer=self.photographer.get(),
                              keywords=self.keywords.get(),
+                             import_city=self.import_city.get(),
+                             import_state=self.import_state.get(),
+                             import_country=self.import_country.get(),
                              account=self.account.get(),
                              container=self.container.get(), prefix=self.prefix.get(),
                              tier=self.tier.get(), aws_bucket=self.aws_bucket.get(),
-                             aws_prefix=self.aws_prefix.get())
+                             aws_prefix=self.aws_prefix.get(),
+                             location_directory=self.location_directory.get(),
+                             location_city=self.location_city.get(),
+                             location_state=self.location_state.get(),
+                             location_country=self.location_country.get())
         save_settings(self.settings)
 
     def refresh_dates(self):
@@ -816,13 +891,25 @@ class App:
 
     def import_photos(self, dry_run):
         f = {k: var.get() for k, var in self.flags.items()}
-        self._start(lambda: [build_import_command(
-            self.dest.get(), self.event.get(), owner=self.owner.get(),
-            photographer=self.photographer.get(), keywords=self.keywords.get(), caption=self.caption.get(),
-            source=self.source.get(), date=self.date.get(), dry_run=dry_run,
-            eject=f["eject"], wait_for_card=f["wait_for_card"], today=f["today"],
-            skip_dng=f["skip_dng"], no_zip=f["no_zip"],
-            verify=f["verify"], force=f["force"], verbose=self.verbose.get())],
+        def build():
+            commands = [build_import_command(
+                self.dest.get(), self.event.get(), owner=self.owner.get(),
+                photographer=self.photographer.get(), keywords=self.keywords.get(), caption=self.caption.get(),
+                source=self.source.get(), date=self.date.get(), dry_run=dry_run,
+                eject=f["eject"], wait_for_card=f["wait_for_card"], today=f["today"],
+                skip_dng=f["skip_dng"], no_zip=f["no_zip"],
+                verify=f["verify"], force=f["force"], verbose=self.verbose.get())]
+            if any((self.import_city.get().strip(), self.import_state.get().strip(),
+                    self.import_country.get().strip())):
+                date = self.date.get().strip()
+                directory = (str(Path(self.dest.get().strip()) / date / "DNG")
+                             if date else self.dest.get().strip())
+                commands.append(build_set_location_command(
+                    directory, city=self.import_city.get(), state=self.import_state.get(),
+                    country=self.import_country.get(), recurse=not bool(date),
+                    dry_run=dry_run, verbose=self.verbose.get()))
+            return commands
+        self._start(build,
             "Import preview" if dry_run else "Import", refresh=not dry_run,
             card_input=f["wait_for_card"] and f["eject"] and not dry_run)
 
@@ -856,14 +943,23 @@ class App:
         tool = self.other_tool.get()
         prefix = (self.other_prune_prefix.get() if tool == "Prune RAWs"
                   else self.other_unarchive_path.get() if tool == "Unarchive container" else "")
+        directory = (self.location_directory.get() if tool == "Set location"
+                     else self.other_directory.get())
+        recurse = (self.location_recurse.get() if tool == "Set location"
+                   else self.other_recurse.get())
+        force = self.location_force.get() if tool == "Set location" else False
 
         def build():
             return [build_other_command(
                 tool, account=self.account.get(), container=self.container.get(),
-                prefix=prefix, directory=self.other_directory.get(),
-                extension=self.other_extension.get(), recurse=self.other_recurse.get(),
+                prefix=prefix, directory=directory,
+                extension=self.other_extension.get(), recurse=recurse,
                 report_file=self.other_report_file.get(), delete=self.other_delete.get(),
                 list_blobs=self.other_list.get(), tier=self.other_tier.get(),
+                city=self.location_city.get() if tool == "Set location" else "",
+                state=self.location_state.get() if tool == "Set location" else "",
+                country=self.location_country.get() if tool == "Set location" else "",
+                force=force,
                 dry_run=dry_run, verbose=self.verbose.get())]
 
         confirm = None
