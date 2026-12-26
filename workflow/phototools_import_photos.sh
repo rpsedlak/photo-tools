@@ -301,7 +301,7 @@ EVENT=$(printf '%s' "$EVENT_RAW" | tr '[:upper:]' '[:lower:]' \
 
 # -K / PHOTO_KEYWORDS: split on commas, trim, drop blanks and repeats.
 KEYWORD_LIST=(); KEYWORD_COUNT=0; KEYWORD_TEXT=""
-IFS=',' read -r -a _kws <<< "$KEYWORDS"
+IFS=',' read -r -d '' -a _kws < <(printf '%s\0' "$KEYWORDS")
 for kw in ${_kws[@]+"${_kws[@]}"}; do
     kw="${kw#"${kw%%[![:space:]]*}"}"; kw="${kw%"${kw##*[![:space:]]}"}"
     [ -n "$kw" ] || continue
