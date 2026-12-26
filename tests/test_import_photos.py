@@ -771,6 +771,7 @@ class ImportCr2ConversionTest(unittest.TestCase):
         log.unlink(missing_ok=True)
         self.env.pop("PHOTO_COPYRIGHT_OWNER", None)
         self.env.pop("PHOTO_PHOTOGRAPHER", None)
+        self.env.pop("PHOTO_KEYWORDS", None)
         self.env.update({"EXIFTOOL_LOG": str(log), **env})
         self.run_import(*args)
         return log.read_text() if log.exists() else ""
@@ -803,6 +804,66 @@ class ImportCr2ConversionTest(unittest.TestCase):
         self.env.pop("PHOTO_PHOTOGRAPHER", None)
         self.env.pop("PHOTO_COPYRIGHT_OWNER", None)
         self.assertEqual(self.stamp_log(), "")
+
+    def test_keywords_option_is_written_to_each_dng(self):
+        text = self.stamp_log("-K", "wedding, Detroit,,wedding,2026 summer")
+        for keyword in ("wedding", "Detroit", "2026 summer"):
+            self.assertIn(f"-MWG:Keywords+={keyword}", text)
+        self.assertEqual(text.count("-MWG:Keywords+=wedding"), 1)
+        self.assertNotIn("-MWG:Creator", text)
+        self.assertNotIn("-MWG:Copyright=", text)
+
+    def test_keywords_option_can_be_repeated(self):
+        text = self.stamp_log("-K", "wedding", "-K", "Detroit,Riverwalk")
+        for keyword in ("wedding", "Detroit", "Riverwalk"):
+            self.assertIn(f"-MWG:Keywords+={keyword}", text)
+
+    def test_keywords_environment_default_and_option_override(self):
+        text = self.stamp_log(PHOTO_KEYWORDS="env-one,env-two")
+        self.assertIn("-MWG:Keywords+=env-one", text)
+        self.assertIn("-MWG:Keywords+=env-two", text)
+        self.destination.joinpath(".photo-import-manifest.tsv").unlink()
+        shutil.rmtree(self.destination / "20261017")
+        text = self.stamp_log("-K", "option-one", PHOTO_KEYWORDS="env-one,env-two")
+        self.assertIn("-MWG:Keywords+=option-one", text)
+        self.assertNotIn("env-", text)
+
+    def test_keywords_are_combined_with_photographer_and_copyright(self):
+        text = self.stamp_log("-c", "Studio", "-p", "Jane Doe", "-K", "wedding")
+        self.assertIn("-MWG:Keywords+=photographer=Jane Doe", text)
+        self.assertIn("-MWG:Keywords+=wedding", text)
+        self.assertIn("-MWG:Creator=Studio", text)
+
+    def test_blank_keywords_write_nothing(self):
+        self.assertEqual(self.stamp_log("-K", " , "), "")
+
+    def test_keywords_are_not_written_with_k(self):
+        self.assertEqual(self.stamp_log("-k", "-K", "wedding"), "")
+    def test_caption_option_is_written_as_description(self):
+        text = self.stamp_log("-C", "Opening ceremony")
+        self.assertIn("-MWG:Description=Opening ceremony", text)
+        self.assertNotIn("-MWG:Creator", text)
+        self.assertNotIn("Keywords", text)
+
+    def test_caption_with_other_rights_and_leading_dash(self):
+        text = self.stamp_log("-c", "Studio", "-p", "Jane Doe", "-C", "-Day one, \"quoted\"")
+        self.assertIn("-MWG:Description=-Day one, \"quoted\"", text)
+        self.assertIn("-MWG:Creator=Studio", text)
+        self.assertIn("-MWG:Keywords+=photographer=Jane Doe", text)
+
+    def test_caption_is_written_to_imported_dng(self):
+        (self.dcim / "IMG_0001.CR2").unlink()
+        (self.dcim / "image.DNG").write_bytes(b"original dng")
+        text = self.stamp_log("-C", "Opening ceremony")
+        self.assertIn("-MWG:Description=Opening ceremony", text)
+        self.assertIn("2026101710184512-Canon-EOS-5D.DNG", text)
+
+    def test_caption_is_not_written_with_k(self):
+        self.assertEqual(self.stamp_log("-k", "-C", "Opening ceremony"), "")
+
+    def test_caption_is_shown_in_settings(self):
+        result = self.run_import("-n", "-C", "Opening ceremony")
+        self.assertIn("Caption: Opening ceremony", result.stdout)
 
     def test_imported_dng_is_renamed_like_other_raws_and_tagged(self):
         (self.dcim / "IMG_0001.CR2").unlink()
