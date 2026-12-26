@@ -406,6 +406,9 @@ def default_settings(env=None):
         "owner": env.get("PHOTO_COPYRIGHT_OWNER", ""),
         "photographer": env.get("PHOTO_PHOTOGRAPHER", ""),
         "keywords": env.get("PHOTO_KEYWORDS", ""),
+        "import_city": "",
+        "import_state": "",
+        "import_country": "",
         "account": env.get("PHOTO_AZ_ACCOUNT", ""),
         "container": "",
         "prefix": "",
@@ -555,6 +558,9 @@ class App:
         self.owner = tk.StringVar(value=s["owner"])
         self.photographer = tk.StringVar(value=s["photographer"])
         self.keywords = tk.StringVar(value=s["keywords"])
+        self.import_city = tk.StringVar(value=s["import_city"])
+        self.import_state = tk.StringVar(value=s["import_state"])
+        self.import_country = tk.StringVar(value=s["import_country"])
         self.account = tk.StringVar(value=s["account"])
         self.container = tk.StringVar(value=s["container"])
         self.prefix = tk.StringVar(value=s["prefix"])
@@ -652,12 +658,15 @@ class App:
         self._entry_row(tab, 4, "Keywords", self.keywords, hint="comma-separated; written into each DNG")
         self._entry_row(tab, 5, "Caption", self.caption, hint="written into every DNG as its description")
         self._entry_row(tab, 6, "Date folder", self.date, hint="YYYYMMDD; blank: by capture date")
-        self._check(tab, 7, "Skip DNG conversion (-k)", self.flags["skip_dng"])
-        self._check(tab, 8, "Do not zip the raw folders (-z)", self.flags["no_zip"])
-        self._check(tab, 9, "Verify copies byte-for-byte (-V)", self.flags["verify"])
-        self._check(tab, 10, "Import again, ignoring the manifest (-F)", self.flags["force"])
-        self._check(tab, 11, "Eject the card when finished (-x)", self.flags["eject"])
-        row = 12
+        self._entry_row(tab, 7, "City", self.import_city)
+        self._entry_row(tab, 8, "State / Province", self.import_state)
+        self._entry_row(tab, 9, "Country", self.import_country)
+        self._check(tab, 10, "Skip DNG conversion (-k)", self.flags["skip_dng"])
+        self._check(tab, 11, "Do not zip the raw folders (-z)", self.flags["no_zip"])
+        self._check(tab, 12, "Verify copies byte-for-byte (-V)", self.flags["verify"])
+        self._check(tab, 13, "Import again, ignoring the manifest (-F)", self.flags["force"])
+        self._check(tab, 14, "Eject the card when finished (-x)", self.flags["eject"])
+        row = 15
         if sys.platform == "darwin":
             self._check(tab, row, "Import only photos captured today (--today)", self.flags["today"])
             row += 1
@@ -854,6 +863,9 @@ class App:
         self.settings.update(dest=self.dest.get(), event=self.event.get(),
                              owner=self.owner.get(), photographer=self.photographer.get(),
                              keywords=self.keywords.get(),
+                             import_city=self.import_city.get(),
+                             import_state=self.import_state.get(),
+                             import_country=self.import_country.get(),
                              account=self.account.get(),
                              container=self.container.get(), prefix=self.prefix.get(),
                              tier=self.tier.get(), aws_bucket=self.aws_bucket.get(),
@@ -879,13 +891,25 @@ class App:
 
     def import_photos(self, dry_run):
         f = {k: var.get() for k, var in self.flags.items()}
-        self._start(lambda: [build_import_command(
-            self.dest.get(), self.event.get(), owner=self.owner.get(),
-            photographer=self.photographer.get(), keywords=self.keywords.get(), caption=self.caption.get(),
-            source=self.source.get(), date=self.date.get(), dry_run=dry_run,
-            eject=f["eject"], wait_for_card=f["wait_for_card"], today=f["today"],
-            skip_dng=f["skip_dng"], no_zip=f["no_zip"],
-            verify=f["verify"], force=f["force"], verbose=self.verbose.get())],
+        def build():
+            commands = [build_import_command(
+                self.dest.get(), self.event.get(), owner=self.owner.get(),
+                photographer=self.photographer.get(), keywords=self.keywords.get(), caption=self.caption.get(),
+                source=self.source.get(), date=self.date.get(), dry_run=dry_run,
+                eject=f["eject"], wait_for_card=f["wait_for_card"], today=f["today"],
+                skip_dng=f["skip_dng"], no_zip=f["no_zip"],
+                verify=f["verify"], force=f["force"], verbose=self.verbose.get())]
+            if any((self.import_city.get().strip(), self.import_state.get().strip(),
+                    self.import_country.get().strip())):
+                date = self.date.get().strip()
+                directory = (str(Path(self.dest.get().strip()) / date / "DNG")
+                             if date else self.dest.get().strip())
+                commands.append(build_set_location_command(
+                    directory, city=self.import_city.get(), state=self.import_state.get(),
+                    country=self.import_country.get(), recurse=not bool(date),
+                    dry_run=dry_run, verbose=self.verbose.get()))
+            return commands
+        self._start(build,
             "Import preview" if dry_run else "Import", refresh=not dry_run,
             card_input=f["wait_for_card"] and f["eject"] and not dry_run)
 

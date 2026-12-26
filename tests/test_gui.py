@@ -359,6 +359,9 @@ class SettingsTest(unittest.TestCase):
             self.assertEqual(gui.load_settings(path, env)["keywords"], "")
             self.assertEqual(
                 gui.load_settings(path, {"PHOTO_KEYWORDS": "a,b"})["keywords"], "a,b")
+            self.assertEqual(gui.load_settings(path, env)["import_city"], "")
+            self.assertEqual(gui.load_settings(path, env)["import_state"], "")
+            self.assertEqual(gui.load_settings(path, env)["import_country"], "")
             path.write_text("not json")
             self.assertEqual(gui.load_settings(path, env)["account"], "acct")
             self.assertEqual(gui.load_settings(path, env)["aws_bucket"], "bucket-from-env")
@@ -597,6 +600,33 @@ class InstallGuiTest(unittest.TestCase):
 
 
 class GuiStartupTest(unittest.TestCase):
+    def test_import_location_fields_append_set_location_command(self):
+        app = gui.App.__new__(gui.App)
+        app.flags = {name: mock.Mock(**{"get.return_value": False})
+                     for name in ("skip_dng", "no_zip", "verify", "force", "eject",
+                                  "wait_for_card", "today", "overwrite", "retry")}
+        app.dest = mock.Mock(get=lambda: "/photos")
+        app.event = mock.Mock(get=lambda: "Event")
+        app.owner = mock.Mock(get=lambda: "")
+        app.photographer = mock.Mock(get=lambda: "")
+        app.keywords = mock.Mock(get=lambda: "")
+        app.caption = mock.Mock(get=lambda: "")
+        app.source = mock.Mock(get=lambda: "")
+        app.date = mock.Mock(get=lambda: "20261017")
+        app.import_city = mock.Mock(get=lambda: "Detroit")
+        app.import_state = mock.Mock(get=lambda: "Michigan")
+        app.import_country = mock.Mock(get=lambda: "United States")
+        app.verbose = mock.Mock(get=lambda: False)
+        app._start = mock.Mock()
+
+        app.import_photos(False)
+        build = app._start.call_args.args[0]
+        commands = build()
+        self.assertEqual(len(commands), 2)
+        self.assertEqual(commands[1][-7:-1],
+                         ["-c", "Detroit", "-s", "Michigan", "-C", "United States"])
+        self.assertEqual(commands[1][-1], "/photos/20261017/DNG")
+
     def test_import_enables_card_input_only_for_waiting_real_runs(self):
         app = gui.App.__new__(gui.App)
         app.flags = {name: mock.Mock(**{"get.return_value": False})
@@ -747,8 +777,8 @@ class GuiStartupTest(unittest.TestCase):
              mock.patch.object(gui.ttk, "Combobox") as combobox:
             gui.App._build_other_tab(app)
         choices = combobox.call_args_list[0].kwargs["values"]
-        self.assertEqual(choices, ("Rename RAW/JPG/CR2", "Azure report", "Prune RAWs",
-                                   "Archive container", "Unarchive container"))
+        self.assertEqual(choices, ("Rename RAW/JPG/CR2", "Set location", "Azure report",
+                                   "Prune RAWs", "Archive container", "Unarchive container"))
 
     @unittest.skipIf(gui.tk is None, "tkinter is not installed")
     def test_exit_button_closes_window(self):
