@@ -99,8 +99,9 @@ def _require(value, what):
     return value
 
 
-def build_import_command(dest, event, *, owner="", photographer=None, color_profile="", source="", date="", dry_run=False,
-                         eject=False, wait_for_card=False, today=False, skip_dng=False, no_zip=False, verify=False,
+def build_import_command(dest, event, *, owner="", photographer=None, color_profile="", caption="", source="",
+                         date="", dry_run=False, eject=False, wait_for_card=False, today=False, skip_dng=False,
+                         no_zip=False, verify=False,
                          force=False, verbose=False, script=None):
     cmd = _script_command("phototools_import_photos.sh", script)
     if wait_for_card and not eject:
@@ -114,6 +115,8 @@ def build_import_command(dest, event, *, owner="", photographer=None, color_prof
             cmd += ["-Photographer", photographer.strip()]
         if color_profile.strip():
             cmd += ["-ColorProfile", color_profile.strip()]
+        if caption.strip():
+            cmd += ["-Caption", caption.strip()]
         if source.strip():
             cmd += ["-Source", source.strip()]
         if date.strip():
@@ -135,6 +138,8 @@ def build_import_command(dest, event, *, owner="", photographer=None, color_prof
         cmd += ["-p", photographer.strip()]
     if color_profile.strip():
         cmd += ["-P", color_profile.strip()]
+    if caption.strip():
+        cmd += ["-C", caption.strip()]
     if source.strip():
         cmd += ["-s", source.strip()]
     if date.strip():
@@ -520,6 +525,7 @@ class App:
         self.upload_method = tk.StringVar(value="Azure")
         self.source = tk.StringVar()
         self.date = tk.StringVar()
+        self.caption = tk.StringVar()
         self.upload_dir = tk.StringVar()
         self.create = tk.StringVar(value="no")
         self.verbose = tk.BooleanVar(value=False)
@@ -602,13 +608,14 @@ class App:
                      state="readonly").grid(row=4, column=1, sticky="w", pady=3)
         ttk.Label(tab, text="set on each DNG; blank: leave as is", foreground="gray"
                   ).grid(row=4, column=3, sticky="w")
-        self._entry_row(tab, 5, "Date folder", self.date, hint="YYYYMMDD; blank: by capture date")
-        self._check(tab, 6, "Skip DNG conversion (-k)", self.flags["skip_dng"])
-        self._check(tab, 7, "Do not zip the raw folders (-z)", self.flags["no_zip"])
-        self._check(tab, 8, "Verify copies byte-for-byte (-V)", self.flags["verify"])
-        self._check(tab, 9, "Import again, ignoring the manifest (-F)", self.flags["force"])
-        self._check(tab, 10, "Eject the card when finished (-x)", self.flags["eject"])
-        row = 11
+        self._entry_row(tab, 5, "Caption", self.caption, hint="written into every DNG as its description")
+        self._entry_row(tab, 6, "Date folder", self.date, hint="YYYYMMDD; blank: by capture date")
+        self._check(tab, 7, "Skip DNG conversion (-k)", self.flags["skip_dng"])
+        self._check(tab, 8, "Do not zip the raw folders (-z)", self.flags["no_zip"])
+        self._check(tab, 9, "Verify copies byte-for-byte (-V)", self.flags["verify"])
+        self._check(tab, 10, "Import again, ignoring the manifest (-F)", self.flags["force"])
+        self._check(tab, 11, "Eject the card when finished (-x)", self.flags["eject"])
+        row = 12
         if sys.platform == "darwin":
             self._check(tab, row, "Import only photos captured today (--today)", self.flags["today"])
             row += 1
@@ -819,7 +826,7 @@ class App:
         self._start(lambda: [build_import_command(
             self.dest.get(), self.event.get(), owner=self.owner.get(),
             photographer=self.photographer.get(), color_profile=self.color_profile.get(),
-            source=self.source.get(), date=self.date.get(), dry_run=dry_run,
+            caption=self.caption.get(), source=self.source.get(), date=self.date.get(), dry_run=dry_run,
             eject=f["eject"], wait_for_card=f["wait_for_card"], today=f["today"],
             skip_dng=f["skip_dng"], no_zip=f["no_zip"],
             verify=f["verify"], force=f["force"], verbose=self.verbose.get())],

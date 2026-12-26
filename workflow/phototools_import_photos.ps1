@@ -44,7 +44,7 @@ phototools_import_photos.ps1 imports photos from one SD card in five steps:
              capture order. JPG files are not converted. DNG files imported
              from the card need no conversion: they are renamed, tagged and
              filed in DNG\.
-  4. COPYRIGHT, PHOTOGRAPHER AND COLOR PROFILE
+  4. COPYRIGHT, PHOTOGRAPHER, COLOR PROFILE AND CAPTION
              With an owner set (-CopyrightOwner, or PHOTO_COPYRIGHT_OWNER),
              each new DNG (converted or imported) gets "(c) <year> <owner>"
              (with the (c) sign) as its copyright, with <year> taken from that
@@ -56,6 +56,9 @@ phototools_import_photos.ps1 imports photos from one SD card in five steps:
              each new DNG is given that Adobe camera profile (XMP
              crs:CameraProfile), which Lightroom and Camera Raw show as its
              Profile.
+             With a caption set (-Caption), the same caption is written to
+             every new DNG as its description (EXIF ImageDescription, XMP
+             dc:description and IPTC Caption-Abstract).
              Camera raw originals (NEF, CR2, ..., SRW) are never modified.
   5. COMPRESS
              Recognized camera raw folders except DNG are zipped separately,
@@ -134,6 +137,9 @@ Color profile set on each new DNG: Adobe Color, Adobe Monochrome, Adobe
 Landscape, Adobe Neutral, Adobe Portrait, Adobe Vivid or Adobe Standard (the
 "Adobe " prefix is optional, case is ignored)
 (default: $env:PHOTO_COLOR_PROFILE; no profile is set if neither is set).
+.PARAMETER Caption
+Caption (description) written into every new DNG, e.g. "Opening ceremony"
+(default: none; applies to all photos imported in this run).
 
 .PARAMETER Source
 The card: a drive root such as E:\ or any folder (default: the drive that has
@@ -194,6 +200,7 @@ param(
     [string]$CopyrightOwner = $env:PHOTO_COPYRIGHT_OWNER,
     [string]$Photographer = $env:PHOTO_PHOTOGRAPHER,
     [string]$ColorProfile = $env:PHOTO_COLOR_PROFILE,
+    [string]$Caption,
     [string]$Source,
     [string]$Destination = $env:PHOTO_IMPORT_DEST,
     [string]$Date,
@@ -1019,28 +1026,30 @@ function Invoke-JpgStep {   # rename new JPGs to capture time and file them in J
     Remove-EmptyDir $inc
 }
 
-# Write copyright/photographer to the DNGs listed in $RightsArgs (exiftool -@ argument-file lines).
+# Write copyright/photographer/caption to the DNGs listed in $RightsArgs (exiftool -@ argument-file lines).
 function Write-DngRights {   # returns $true when exiftool succeeded (or had nothing to do)
     param([string]$Day, $RightsArgs, [int]$Count)
     if ($Count -le 0) { return $true }
     $what = @()
     if ($CopyrightOwner) { $what += $CopyrightOwner } elseif ($Photographer) { $what += "photographer=$Photographer" }
     if ($ColorProfile) { $what += $ColorProfile }
-    Write-Line "${Day}: writing copyright/photographer/color profile ($($what -join ', '))..."
+    if ($Caption) { $what += 'caption' }
+    Write-Line "${Day}: writing copyright/photographer/color profile/caption ($($what -join ', '))..."
     $common = @('-q', '-q', '-m', '-overwrite_original')
     if ($CopyrightOwner) { $common += @("-MWG:Creator=$CopyrightOwner", '-XMP-xmpRights:Marked=True') }
     if ($Photographer) { $common += "-MWG:Keywords+=photographer=$Photographer" }
     if ($ColorProfile) { $common += "-XMP-crs:CameraProfile=$ColorProfile" }
+    if ($Caption) { $common += "-MWG:Description=$Caption" }
     # -echo3 prints one line as each file is finished, for the status line.
     $common += @('-echo3', '.')
     $state = @{ N = 0 }
     Invoke-ExifTool $RightsArgs.ToArray() $common | ForEach-Object {
         $state.N++
-        Show-Status (Get-IntDiv ($state.N * 100) $Count) "          writing copyright... $($state.N)/$Count"
+        Show-Status (Get-IntDiv ($state.N * 100) $Count) "          writing metadata... $($state.N)/$Count"
     }
     $ok = ($script:ExifExit -eq 0)
     Clear-Status
-    if (-not $ok) { Write-Err "FAIL  could not write copyright/photographer/color profile to $Day's DNGs (re-run to retry)" }
+    if (-not $ok) { Write-Err "FAIL  could not write copyright/photographer/color profile/caption to $Day's DNGs (re-run to retry)" }
     return $ok
 }
 
@@ -1062,8 +1071,8 @@ function Invoke-DngStep {   # rename imported DNGs to capture time, tag them, an
     Invoke-Rename $inc $dngs.Count 'dng'
     $dngs = @(Get-IncomingFiles $inc 'dng')        # sorted = capture order after renaming
 
-    # Copyright, photographer keyword and color profile go in before filing, so a failure leaves the DNGs to retry.
-    if (-not $SkipDng -and ($CopyrightOwner -or $Photographer -or $ColorProfile)) {
+    # Copyright, photographer keyword, color profile and caption go in before filing, so a failure leaves the DNGs to retry.
+    if (-not $SkipDng -and ($CopyrightOwner -or $Photographer -or $ColorProfile -or $Caption)) {
         $dates = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::Ordinal)
         $dateArgs = @('-q', '-q', '-m', '-f', '-ext', 'dng', '-d', '%Y%m%d', '-p', ('$FileName' + "`t" + '$DateTimeOriginal'), $inc)
         foreach ($line in @(Invoke-ExifTool $dateArgs)) {
@@ -1199,9 +1208,9 @@ function Invoke-DateStep {  # rename, drop duplicates, convert, write copyright,
             if ($p.Count -ge 2 -and $p[0]) { $dates[$p[0]] = $p[1] }
         }
 
-        # Copyright, photographer keyword and color profile go in before filing, so a failure leaves the raw files to retry.
+        # Copyright, photographer keyword, color profile and caption go in before filing, so a failure leaves the raw files to retry.
         $rightsOk = $true
-        if ($CopyrightOwner -or $Photographer -or $ColorProfile) {
+        if ($CopyrightOwner -or $Photographer -or $ColorProfile -or $Caption) {
             $rightsArgs = New-Object 'System.Collections.Generic.List[string]'
             $rightsCount = 0
             foreach ($f in $rawFiles) {
@@ -1388,6 +1397,7 @@ try {
         }
         if ($Photographer) { Write-Line "Keyword: photographer=$Photographer" }
         if ($ColorProfile) { Write-Line "Profile: $ColorProfile" }
+        if ($Caption) { Write-Line "Caption: $Caption" }
     }
     Write-Line ''
 

@@ -648,7 +648,7 @@ $warningResult = Test-DngOutput $env:DNG_PATH
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout), [False, False])
 
-    def run_date_step_rights(self, owner, photographer, color_profile=""):
+    def run_date_step_rights(self, owner, photographer, color_profile="", caption=""):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             incoming = root / "20261017" / "CR2" / ".incoming"
@@ -722,26 +722,27 @@ $SkipDng = $false
 $CopyrightOwner = $env:TEST_OWNER
 $Photographer = $env:TEST_PHOTOGRAPHER
 $ColorProfile = $env:TEST_COLOR_PROFILE
+$Caption = $env:TEST_CAPTION
 Invoke-DateStep '20261017' 'CR2'
 @($script:Rights, $script:Common) | ConvertTo-Json -Compress
 """,
                 {"DEST_ROOT": str(root), "RAW_PATH": str(raw),
                  "TEST_OWNER": owner, "TEST_PHOTOGRAPHER": photographer,
-                 "TEST_COLOR_PROFILE": color_profile},
+                 "TEST_COLOR_PROFILE": color_profile, "TEST_CAPTION": caption},
             )
 
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
     def test_date_step_writes_color_profile(self):
-        rights, common = self.run_date_step_rights("", "", "Adobe Vivid")
+        rights, common = self.run_date_step_rights("", "", color_profile="Adobe Vivid")
         self.assertEqual(rights, "<dng>")
         self.assertIn("-XMP-crs:CameraProfile=Adobe Vivid", common)
         self.assertNotIn("Creator", common)
         self.assertNotIn("Keywords", common)
 
     def test_date_step_writes_color_profile_with_copyright_and_photographer(self):
-        rights, common = self.run_date_step_rights("Studio", "Jane Doe", "Adobe Color")
+        rights, common = self.run_date_step_rights("Studio", "Jane Doe", color_profile="Adobe Color")
         self.assertRegex(rights, r"^-MWG:Copyright=.* 2026 Studio\|<dng>$")
         self.assertIn("-XMP-crs:CameraProfile=Adobe Color", common)
         self.assertIn("-MWG:Keywords+=photographer=Jane Doe", common)
@@ -765,6 +766,19 @@ Invoke-DateStep '20261017' 'CR2'
         self.assertIn("-MWG:Creator=Studio", common)
         self.assertNotIn("Keywords", common)
         self.assertNotIn("CameraProfile", common)
+
+    def test_date_step_writes_caption_as_description(self):
+        rights, common = self.run_date_step_rights("", "", caption="Opening ceremony")
+        self.assertEqual(rights, "<dng>")
+        self.assertIn("-MWG:Description=Opening ceremony", common)
+        self.assertNotIn("Creator", common)
+        self.assertNotIn("Keywords", common)
+
+    def test_date_step_caption_with_owner_and_photographer(self):
+        rights, common = self.run_date_step_rights("Studio", "Jane Doe", caption="Opening ceremony")
+        self.assertRegex(rights, r"^-MWG:Copyright=.* 2026 Studio\|<dng>$")
+        self.assertIn("-MWG:Description=Opening ceremony", common)
+        self.assertIn("-MWG:Creator=Studio", common)
 
     def test_date_step_writes_no_rights_without_owner_or_photographer(self):
         self.assertEqual(self.run_date_step_rights("", ""), ["", ""])
@@ -881,7 +895,7 @@ Invoke-DateStep '20261017' $env:RAW_TYPE
             with self.subTest(raw_type=raw_type):
                 self.assert_date_step_converts_to_dng(raw_type)
 
-    def run_dng_step(self, owner, photographer, skip_dng="$false", color_profile=""):
+    def run_dng_step(self, owner, photographer, skip_dng="$false", color_profile="", caption=""):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             incoming = root / "20261017" / "DNG" / ".incoming"
@@ -936,6 +950,7 @@ $SkipDng = SKIP_DNG
 $CopyrightOwner = $env:TEST_OWNER
 $Photographer = $env:TEST_PHOTOGRAPHER
 $ColorProfile = $env:TEST_COLOR_PROFILE
+$Caption = $env:TEST_CAPTION
 Invoke-DngStep '20261017'
 @($script:RenameExt, $script:Rights, $script:Common,
   [IO.File]::Exists((Join-Path $env:DEST_ROOT '20261017/DNG/2026101710184512-Canon-EOS-5D.DNG'))) |
@@ -943,7 +958,7 @@ Invoke-DngStep '20261017'
 """.replace("SKIP_DNG", skip_dng),
                 {"DEST_ROOT": str(root), "RAW_PATH": str(dng),
                  "TEST_OWNER": owner, "TEST_PHOTOGRAPHER": photographer,
-                 "TEST_COLOR_PROFILE": color_profile},
+                 "TEST_COLOR_PROFILE": color_profile, "TEST_CAPTION": caption},
             )
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
@@ -989,6 +1004,12 @@ $ColorProfiles = @('Adobe Color', 'Adobe Monochrome', 'Adobe Landscape', 'Adobe 
         self.assertEqual(result.returncode, 1)
         self.assertIn("unknown color profile 'Sepia'", result.stderr)
         self.assertIn("Adobe Vivid", result.stderr)
+
+    def test_dng_step_writes_caption_to_imported_dng(self):
+        _, rights, common, filed = self.run_dng_step("", "", caption="Opening ceremony")
+        self.assertEqual(rights, "<dng>")
+        self.assertIn("-MWG:Description=Opening ceremony", common)
+        self.assertTrue(filed)
 
     def test_dng_step_with_skip_dng_only_renames_and_files(self):
         ext, rights, common, filed = self.run_dng_step("Studio", "Jane Doe", "$true")
