@@ -41,17 +41,14 @@
 #              the date folder's DNG/, using each raw file's timestamp and camera name.
 #              JPG files are not converted. DNG files imported from the card
 #              need no conversion: they are renamed, tagged and filed in DNG/.
-#   4. COPYRIGHT, PHOTOGRAPHER, COLOR PROFILE AND CAPTION
+#   4. COPYRIGHT, PHOTOGRAPHER AND CAPTION
 #              With an owner set (-c, or PHOTO_COPYRIGHT_OWNER), each new DNG
 #              (converted or imported) gets "© <year> <owner>" as its
 #              copyright, with <year> taken from that photo's capture date.
 #              With a photographer set (-p, or PHOTO_PHOTOGRAPHER), each new
 #              DNG gets the keyword "photographer=<photographer>" (XMP
 #              subject, and IPTC keywords if present); existing keywords are
-#              kept. With a color profile set (-P, or PHOTO_COLOR_PROFILE),
-#              each new DNG is given that Adobe camera profile (XMP
-#              crs:CameraProfile), which Lightroom and Camera Raw show as its
-#              Profile. With a caption set (-C), the same caption is written to
+#              kept. With a caption set (-C), the same caption is written to
 #              every new DNG as its description (EXIF ImageDescription, XMP
 #              dc:description and IPTC Caption-Abstract). NEFs and the other
 #              camera RAWs are never modified.
@@ -87,10 +84,6 @@
 #                (default: $PHOTO_COPYRIGHT_OWNER; no copyright if neither is set)
 #   -p NAME      photographer written into each new DNG as the keyword "photographer=NAME"
 #                (default: $PHOTO_PHOTOGRAPHER; no photographer keyword if neither is set)
-#   -P PROFILE   color profile set on each new DNG: Adobe Color, Adobe Monochrome,
-#                Adobe Landscape, Adobe Neutral, Adobe Portrait, Adobe Vivid or
-#                Adobe Standard (the "Adobe " prefix is optional, case is ignored)
-#                (default: $PHOTO_COLOR_PROFILE; no profile is set if neither is set)
 #   -C CAPTION   caption (description) written into every new DNG, e.g. "Opening ceremony"
 #                (default: none; applies to all photos imported in this run)
 #   -s SOURCE    card mount point (default: the volume in /Volumes that has a
@@ -122,8 +115,6 @@
 #                  export PHOTO_COPYRIGHT_OWNER="Photographer or Studio Name"
 #   PHOTO_PHOTOGRAPHER  default for -p; set it once in ~/.zshrc, e.g.
 #                  export PHOTO_PHOTOGRAPHER="Photographer Name"
-#   PHOTO_COLOR_PROFILE  default for -P; set it once in ~/.zshrc, e.g.
-#                  export PHOTO_COLOR_PROFILE="Adobe Color"
 #   PHOTO_COMPRESS_RAW  set to 0 (or no/false/off) to stop compressing RAW
 #                  folders after import (same as -z); default is to compress.
 #   PHOTO_COMPRESS_NEF  legacy fallback when PHOTO_COMPRESS_RAW is unset or
@@ -148,7 +139,6 @@ DNG_OPTS="${DNG_OPTS:--c -p1}"
 DNG_BATCH=100                   # raw files per converter launch
 COPYRIGHT_OWNER="${PHOTO_COPYRIGHT_OWNER:-}"
 PHOTOGRAPHER="${PHOTO_PHOTOGRAPHER:-}"
-COLOR_PROFILE="${PHOTO_COLOR_PROFILE:-}"
 CAPTION=""
 COMPRESS_NEF=1
 case "$(printf '%s' "${PHOTO_COMPRESS_RAW:-${PHOTO_COMPRESS_NEF:-1}}" | tr '[:upper:]' '[:lower:]')" in
@@ -176,7 +166,7 @@ ORIG_ARGS=("$@")
 args=()
 while [ $# -gt 0 ]; do
     case "$1" in
-        -e|-c|-p|-P|-C|-s|-d|-D)
+        -e|-c|-p|-C|-s|-d|-D)
             args+=("$1"); shift
             [ $# -gt 0 ] && { args+=("$1"); shift; }
             ;;
@@ -187,12 +177,11 @@ while [ $# -gt 0 ]; do
 done
 set -- ${args[@]+"${args[@]}"}
 
-while getopts ":Se:c:p:P:C:s:d:D:VkzFmxwnvh" opt; do
+while getopts ":Se:c:p:C:s:d:D:VkzFmxwnvh" opt; do
     case "$opt" in
         e) EVENT_RAW="$OPTARG" ;;
         c) COPYRIGHT_OWNER="$OPTARG" ;;
         p) PHOTOGRAPHER="$OPTARG" ;;
-        P) COLOR_PROFILE="$OPTARG" ;;
         C) CAPTION="$OPTARG" ;;
         s) SOURCE="${OPTARG%/}" ;;
         d) DEST_ROOT="${OPTARG%/}" ;;
@@ -247,23 +236,6 @@ is_raw() { # Uppercase camera RAW extensions; DNG is deliberately excluded.
 CONVERT_TYPES="NEF CR2 CR3 CRW RAF RW2 ORF NRW SR2 SRF ARW 3FR DCR DCS DRF ERF FFF IIQ KDC MEF MOS MRW PEF RAW RWL SRW"
 is_convert_raw() { case " $CONVERT_TYPES " in *" $1 "*) return 0 ;; esac; return 1; }
 CONVERT_NAMES=$(printf '%s' "$CONVERT_TYPES" | sed 's/ /s, /g; s/$/s/')   # NEFs, CR2s, ...
-# The Adobe color profiles that can be set on a DNG. Prints the canonical name
-# for a profile typed in any case, with or without the "Adobe " prefix.
-color_profile_name() {
-    local v
-    v=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
-    v="${v#adobe }"
-    case "$v" in
-        color) echo "Adobe Color" ;;
-        monochrome) echo "Adobe Monochrome" ;;
-        landscape) echo "Adobe Landscape" ;;
-        neutral) echo "Adobe Neutral" ;;
-        portrait) echo "Adobe Portrait" ;;
-        vivid) echo "Adobe Vivid" ;;
-        standard) echo "Adobe Standard" ;;
-        *) return 1 ;;
-    esac
-}
 add_date()  { case "$dates_seen" in *"|$1|"*) ;; *) dates_seen="$dates_seen$1|" ;; esac; }
 
 # A dry run still reads every file's metadata, so warn before a big one.
@@ -317,11 +289,6 @@ EVENT=$(printf '%s' "$EVENT_RAW" | tr '[:upper:]' '[:lower:]' \
 [ -z "$FORCE_DATE" ] || is_ymd "$FORCE_DATE" || die "-D must be YYYYMMDD, got '$FORCE_DATE'."
 [ "$WAIT_CARD" -eq 0 ] || [ "$EJECT" -eq 1 ] || die "-w requires -x."
 TODAY_DATE=$(date +%Y%m%d)
-if [ -n "$COLOR_PROFILE" ]; then
-    profile_name=$(color_profile_name "$COLOR_PROFILE") || \
-        die "unknown color profile '$COLOR_PROFILE'. Use one of: Adobe Color, Adobe Monochrome, Adobe Landscape, Adobe Neutral, Adobe Portrait, Adobe Vivid, Adobe Standard."
-    COLOR_PROFILE="$profile_name"
-fi
 
 [ -n "$DEST_ROOT" ] || die "a destination root is required (-d DEST or PHOTO_IMPORT_DEST)."
 [ -d "$DEST_ROOT" ] || die "destination '$DEST_ROOT' not found."
@@ -392,9 +359,6 @@ if [ "$SKIP_DNG" -eq 0 ]; then
     fi
     if [ -n "$PHOTOGRAPHER" ]; then
         log "Keyword: photographer=$PHOTOGRAPHER"
-    fi
-    if [ -n "$COLOR_PROFILE" ]; then
-        log "Profile: $COLOR_PROFILE"
     fi
     if [ -n "$CAPTION" ]; then
         log "Caption: $CAPTION"
@@ -891,16 +855,12 @@ process_jpgs() {  # $1 = YYYYMMDD; rename new JPGs to capture time and file them
 }
 
 write_rights() {  # $1 = YYYYMMDD, $2 = file count; applies $WORK/rights.args; fails if exiftool does
-    local day="$1" total="$2" common n ok=1 what
+    local day="$1" total="$2" common n ok=1
     [ -s "$WORK/rights.args" ] || return 0
-    what="${COPYRIGHT_OWNER:-${PHOTOGRAPHER:+photographer=$PHOTOGRAPHER}}"
-    [ -z "$COLOR_PROFILE" ] || what="${what:+$what, }$COLOR_PROFILE"
-    [ -z "$CAPTION" ] || what="${what:+$what, }caption"
-    log "$day: writing copyright/photographer/color profile/caption ($what)..."
+    log "$day: writing copyright/photographer/caption..."
     common=( -q -q -m -overwrite_original )
     [ -z "$COPYRIGHT_OWNER" ] || common+=( -MWG:Creator="$COPYRIGHT_OWNER" -XMP-xmpRights:Marked=True )
     [ -z "$PHOTOGRAPHER" ] || common+=( "-MWG:Keywords-=photographer=$PHOTOGRAPHER" "-MWG:Keywords+=photographer=$PHOTOGRAPHER" )
-    [ -z "$COLOR_PROFILE" ] || common+=( "-XMP-crs:CameraProfile=$COLOR_PROFILE" )
     [ -z "$CAPTION" ] || common+=( "-MWG:Description=$CAPTION" )
     # -echo3 prints one line as each file is finished, for the status line.
     exiftool -@ "$WORK/rights.args" -common_args "${common[@]}" -echo3 . \
@@ -912,7 +872,7 @@ write_rights() {  # $1 = YYYYMMDD, $2 = file count; applies $WORK/rights.args; f
     }
     [ "${PIPESTATUS[0]}" -eq 0 ] || ok=0
     progress_end
-    [ "$ok" -eq 1 ] || echo "FAIL  could not write copyright/photographer/color profile/caption to $day's DNGs (re-run to retry)" >&2
+    [ "$ok" -eq 1 ] || echo "FAIL  could not write copyright/photographer/caption to $day's DNGs (re-run to retry)" >&2
     [ "$ok" -eq 1 ]
 }
 
@@ -931,8 +891,8 @@ process_dng() {   # $1 = YYYYMMDD; rename imported DNGs to capture time, tag the
     fi
 
     dngs=( "$inc"/*.[Dd][Nn][Gg] )          # sorted = capture order after renaming
-    # Copyright, photographer keyword, color profile and caption go in before filing, so a failure leaves the DNGs to retry.
-    if [ "$SKIP_DNG" -eq 0 ] && { [ -n "$COPYRIGHT_OWNER" ] || [ -n "$PHOTOGRAPHER" ] || [ -n "$COLOR_PROFILE" ] || [ -n "$CAPTION" ]; }; then
+    # Copyright, photographer keyword and caption go in before filing, so a failure leaves the DNGs to retry.
+    if [ "$SKIP_DNG" -eq 0 ] && { [ -n "$COPYRIGHT_OWNER" ] || [ -n "$PHOTOGRAPHER" ] || [ -n "$CAPTION" ]; }; then
         exiftool -q -q -m -f -ext dng -d '%Y%m%d' -p '$FileName	$DateTimeOriginal' "$inc" \
             > "$WORK/dates" 2>/dev/null
         : > "$WORK/rights.args"
@@ -1043,9 +1003,9 @@ process_date() {  # $1 = YYYYMMDD; $2 = raw extension (one of CONVERT_TYPES)
         exiftool -q -q -m -f -ext "$raw_ext" -d '%Y%m%d' -p '$FileName	$DateTimeOriginal' "$inc" \
             > "$WORK/dates" 2>/dev/null
 
-        # Copyright, photographer keyword, color profile and caption go in before filing, so a failure leaves the raw files to retry.
+        # Copyright, photographer keyword and caption go in before filing, so a failure leaves the raw files to retry.
         rights_ok=1
-        if [ -n "$COPYRIGHT_OWNER" ] || [ -n "$PHOTOGRAPHER" ] || [ -n "$COLOR_PROFILE" ] || [ -n "$CAPTION" ]; then
+        if [ -n "$COPYRIGHT_OWNER" ] || [ -n "$PHOTOGRAPHER" ] || [ -n "$CAPTION" ]; then
             : > "$WORK/rights.args"
             total=0
             for f in "${nefs[@]}"; do
