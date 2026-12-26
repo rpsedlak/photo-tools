@@ -26,6 +26,7 @@ Every tool also has a PowerShell version for Windows 11; see [Windows 11 (PowerS
     - [Copyright](#copyright)
     - [Photographer](#photographer)
     - [Keywords](#keywords)
+    - [Caption](#caption)
   - [Rename raw photos](#workflowphototools_rename_rawsh--rename-raw-photos-by-capture-time)
   - [Rename DNG files](#workflowphototools_rename_dngsh--rename-dng-files-by-date-event-and-serial)
   - [Report Azure storage usage](#cloudphototools_report_azuresh--report-azure-blob-storage-usage)
@@ -87,6 +88,7 @@ The entries below summarize this branch's proposed changes, other open work, and
 - Added optional timestamps to command-line tool output (`-S` or `-Timestamp`) and a GUI timestamps checkbox ([PR #104](https://github.com/rpsedlak/photo-tools/pull/104)).
 - Changed card imports to eject after successful copying, allowing a replacement card to be inserted while processing continues. Imports can check for another card automatically or wait for confirmation ([PR #106](https://github.com/rpsedlak/photo-tools/pull/106)).
 - Added GUI controls for waiting for a replacement card, checking for it or finishing the import, and selecting the macOS today-only filter ([PR #106](https://github.com/rpsedlak/photo-tools/pull/106)).
+- Added a caption option to the import scripts (`-C` or `-Caption`) and a GUI Caption field; the caption is written as the description of every new DNG ([#102](https://github.com/rpsedlak/photo-tools/issues/102)).
 
 ### [2.1](https://github.com/rpsedlak/photo-tools/releases/tag/release-2-1) — 2026-12-13 (UTC)
 
@@ -379,7 +381,7 @@ prerequisites, and Azure authentication details.
 1. **Copy** — Every file in the card's DCIM folder is copied (never moved; the card is left untouched) into folders by capture date and file type (`20261017/NEF/`, `20261017/CRW/`, `20261017/CR2/`, `20261017/CR3/`, `20261017/RAF/`, `20261017/RW2/`, `20261017/ORF/`, `20261017/NRW/`, `20261017/SR2/`, `20261017/SRF/`, `20261017/ARW/`, `20261017/JPG/`, …), and each copy is verified. Each date folder also gets an empty `prod/` folder next to the raw and DNG folders; if `prod/` already exists it is left exactly as it is.
 2. **Rename** — Newly imported raw files designated for conversion, DNGs, and JPGs are renamed to their capture time with `phototools_rename_raw.sh`, so they sort chronologically. Timestamp filenames always include subseconds: missing EXIF values become `00`, and one-digit values are right-padded to two digits. Their EXIF camera Make and Model are included by default; other types (MOV, …) keep their camera names.
 3. **Convert** — The **Yes** raw formats in [Supported Cameras](#supported-cameras) are sent to Adobe DNG Converter and written into the date folder's `DNG/`, using each raw file's date-time-camera filename stem. JPG files are not converted. DNG files imported from the card need no conversion: they are renamed like the other raws (e.g. `20261017/DNG/2026101720184537-Nikon-Z-8.DNG`), tagged, and filed in `DNG/`.
-4. **Copyright, photographer and keywords** — If a copyright owner is set (see [Copyright](#copyright)), each new DNG (converted or imported) is stamped `© <year> <owner>`, with the year taken from that photo's capture date. If a photographer is set (see [Photographer](#photographer)), each new DNG gets the keyword `photographer=<name>`. If keywords are set (see [Keywords](#keywords)), each new DNG gets every one of them. Original raw files are never modified.
+4. **Copyright, photographer, keywords and caption** — If a copyright owner is set (see [Copyright](#copyright)), each new DNG (converted or imported) is stamped `© <year> <owner>`, with the year taken from that photo's capture date. If a photographer is set (see [Photographer](#photographer)), each new DNG gets the keyword `photographer=<name>`. If keywords are set (see [Keywords](#keywords)), each new DNG gets every one of them. If a caption is given with `-C` (see [Caption](#caption)), every new DNG gets it as its description. Original raw files are never modified.
 5. **Compress** — Recognized raw folders are zipped separately by extension (for example, `NEF.zip`, `MEF.zip`, or `X3F.zip`), tested, and removed only after the archive succeeds. DNG files are not archived. Formats designated for conversion wait until conversion succeeds; partial formats are archived as copied. Turn compression off with `-z` or `PHOTO_COMPRESS_RAW=0`; it is also skipped with `-k`. Existing archives are unpacked before adding files and re-archived when compression is enabled.
 6. **Deduplicate** — A manifest prevents re-importing the same file (e.g. re-inserting a card or importing the camera's backup slot), and byte-identical files of the same type are dropped before filing, so they are not converted twice.
 
@@ -404,6 +406,8 @@ Options:
   -K KEYWORDS  keywords written into each new DNG: a comma-separated list such as
                "wedding,Detroit,2026", or -K repeated (default: $PHOTO_KEYWORDS;
                no extra keywords if neither is set)
+  -C CAPTION   caption (description) written into every new DNG, e.g. "Opening ceremony"
+               (default: none; applies to all photos imported in this run)
   -s SOURCE    card mount point (default: the volume in /Volumes that has a DCIM folder)
   -d DEST      destination root (required unless PHOTO_IMPORT_DEST is set)
   -m           explicitly include the EXIF camera Make and Model in filenames (default: on)
@@ -540,6 +544,10 @@ export PHOTO_KEYWORDS="wedding,Detroit"
 ```
 
 Each new DNG (converted or imported) gets every keyword in XMP `dc:subject` (and IPTC keywords if the file already has IPTC data), alongside any photographer keyword, which Lightroom shows in the Keywords panel. Existing keywords are kept, and a keyword is not duplicated if it is already present. The keywords can be set without a copyright owner or photographer. As with the copyright, only DNGs created by this import are tagged, nothing is written with `-k`, and the raw originals are never modified. The macOS and Windows GUI has a **Keywords** field on the Import tab.
+
+#### Caption
+
+`-C "Opening ceremony"` writes the same caption into every new DNG of that import run, so a whole card (or an event, if you pass it for each card) can be described in one step. The caption is stored as the description: EXIF `ImageDescription`, XMP `dc:description` and, if the file already has IPTC data, IPTC `Caption-Abstract`, which Lightroom shows as Caption. Like the photographer, it can be set without a copyright owner. There is no environment variable, because a caption belongs to one import. As with the copyright, only DNGs created or imported by this import are stamped (so `-k` writes no caption), and the raw originals are never modified. In the GUI, use the **Caption** field on the Import tab.
 
 **Tips:**
 - Run with `-n` first to preview.
@@ -1065,7 +1073,7 @@ phototools_gui.command               # after install/install.sh
 
 |Tab|Runs|What you fill in|
 |---|---|---|
-|**1. Import**|`phototools_import_photos.sh`|Destination folder and event name (shared at the top), optional card mount point, copyright owner, photographer, keywords and date folder, and the `-k`, `-z`, `-V`, `-F`, `-x` options. Repeat for each SD card.|
+|**1. Import**|`phototools_import_photos.sh`|Destination folder and event name (shared at the top), optional card mount point, copyright owner, photographer, keywords, caption and date folder, and the `-k`, `-z`, `-V`, `-F`, `-x` options. Repeat for each SD card.|
 |**2. Rename DNGs**|`phototools_rename_dng.sh`|Pick the date folders (every `YYYYMMDD/DNG` under the destination is listed); run once all cards are imported.|
 |**3. Process**|—|A reminder to edit in Lightroom or similar, and a button that opens the destination in Finder.|
 |**4. Upload**|`phototools_upload_azure.sh` or `phototools_upload_aws.sh`|Choose Azure or AWS S3. For Azure, enter the storage account, container, folder, and optional prefix and tier; select **Retry failed files only** for `-R`. For S3, enter the existing bucket, folder, and optional prefix.|
@@ -1294,6 +1302,7 @@ phototools_import_photos.ps1 -EventName EVENT [options]
                          (default: $env:PHOTO_PHOTOGRAPHER; no photographer keyword if neither is set)
   -Keywords KEYWORDS     keywords written into each new DNG: a comma-separated list such as "wedding,Detroit,2026"
                          (default: $env:PHOTO_KEYWORDS; no extra keywords if neither is set)
+  -Caption CAPTION       caption (description) written into every new DNG (default: none)
   -Source SOURCE         the card: a drive such as E:\ (default: the drive that has a DCIM folder)
   -Destination DEST      destination root (required unless $env:PHOTO_IMPORT_DEST is set)
   -Date YYYYMMDD         put everything in this one date folder instead of sorting by capture date
@@ -1314,7 +1323,7 @@ phototools_import_photos.ps1 -EventName EVENT [options]
 | `-K KEYWORDS`| `-Keywords`       | | `-V`         | `-VerifyBytes`    |
 | `-s SOURCE`  | `-Source`         | | `-k`         | `-SkipDng`        |
 | `-d DEST`    | `-Destination`    | | `-w`         | `-WaitForCard`    |
-| `-D YYYYMMDD`| `-Date`           | |              |                   |
+| `-D YYYYMMDD`| `-Date`           | | `-C CAPTION` | `-Caption`        |
 | `-z`         | `-NoCompress`     | |              |                   |
 
 Environment overrides are `PHOTO_IMPORT_DEST`, `PHOTO_COPYRIGHT_OWNER`, `PHOTO_PHOTOGRAPHER`, `PHOTO_KEYWORDS`, `PHOTO_COMPRESS_RAW` (`PHOTO_COMPRESS_NEF` is a legacy fallback), `DNG_CONVERTER` (default `C:\Program Files\Adobe\Adobe DNG Converter.exe`) and `DNG_OPTS` (default `-c -p1`).
