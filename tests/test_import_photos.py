@@ -772,6 +772,8 @@ class ImportCr2ConversionTest(unittest.TestCase):
         self.env.pop("PHOTO_COPYRIGHT_OWNER", None)
         self.env.pop("PHOTO_PHOTOGRAPHER", None)
         self.env.pop("PHOTO_KEYWORDS", None)
+        for name in ("PHOTO_CONTACT_EMAIL", "PHOTO_CONTACT_PHONE", "PHOTO_CONTACT_WEBSITE"):
+            self.env.pop(name, None)
         self.env.update({"EXIFTOOL_LOG": str(log), **env})
         self.run_import(*args)
         return log.read_text() if log.exists() else ""
@@ -872,6 +874,18 @@ class ImportCr2ConversionTest(unittest.TestCase):
         self.assertIn("-XMP-iptcCore:CreatorWorkURL=https://example.com", text)
         self.assertNotIn("-MWG:Creator", text)
         self.assertNotIn("Keywords", text)
+
+    def test_contact_environment_defaults_and_option_override(self):
+        text = self.stamp_log(PHOTO_CONTACT_EMAIL="env@example.com", PHOTO_CONTACT_PHONE="111",
+                              PHOTO_CONTACT_WEBSITE="https://env.example.com")
+        self.assertIn("-XMP-iptcCore:CreatorWorkEmail=env@example.com", text)
+        self.assertIn("-XMP-iptcCore:CreatorWorkTelephone=111", text)
+        self.assertIn("-XMP-iptcCore:CreatorWorkURL=https://env.example.com", text)
+        self.destination.joinpath(".photo-import-manifest.tsv").unlink()
+        shutil.rmtree(self.destination / "20261017")
+        text = self.stamp_log("-E", "opt@example.com", PHOTO_CONTACT_EMAIL="env@example.com")
+        self.assertIn("-XMP-iptcCore:CreatorWorkEmail=opt@example.com", text)
+        self.assertNotIn("env@example.com", text)
 
     def test_contact_email_alone_writes_only_the_email(self):
         text = self.stamp_log("-E", "me@example.com")

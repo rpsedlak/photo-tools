@@ -82,7 +82,7 @@ The entries below summarize published releases and the changes included in each 
 - Changed the Azure upload SAS lifetime default from 48 to 72 hours in the macOS and Windows scripts ([#99](https://github.com/rpsedlak/photo-tools/issues/99)).
 - Added `phototools_set_location.sh` and `phototools_set_location.ps1` to store or update a city, state, and country in DNG and JPEG photos; photos that already have GPS coordinates trigger a warning and are skipped unless forced. The macOS and Windows GUIs include location fields on the Import tab and in the Set location utility ([#91](https://github.com/rpsedlak/photo-tools/issues/91)).
 - Added keywords to photo import: `-K` / `-Keywords` and `PHOTO_KEYWORDS` write a keyword list into each new DNG, and the GUI Import tab has a Keywords field ([#101](https://github.com/rpsedlak/photo-tools/issues/101)).
-- Added creator contact email, phone and website fields to photo import and the GUI, using `-E` / `-T` / `-W` or `-ContactEmail` / `-ContactPhone` / `-ContactWebsite` ([PR #113](https://github.com/rpsedlak/photo-tools/pull/113)).
+- Added creator contact email, phone and website fields to photo import and the GUI, using `-E` / `-T` / `-W` or `-ContactEmail` / `-ContactPhone` / `-ContactWebsite` ([PR #113](https://github.com/rpsedlak/photo-tools/pull/113)); the `PHOTO_CONTACT_EMAIL`, `PHOTO_CONTACT_PHONE` and `PHOTO_CONTACT_WEBSITE` environment variables set their defaults ([#115](https://github.com/rpsedlak/photo-tools/issues/115)).
 
 ### [2.2](https://github.com/rpsedlak/photo-tools/releases/tag/release_2_2) — 2026-12-25 (UTC)
 
@@ -412,9 +412,9 @@ Options:
   -C CAPTION   caption (description) written into every new DNG, e.g. "Opening ceremony"
                (default: none; applies to all photos imported in this run)
   -E EMAIL     creator contact email written into each new DNG
-               (XMP Iptc4xmpCore:CreatorContactInfo; default: none)
-  -T PHONE     creator contact phone written into each new DNG (default: none)
-  -W URL       creator contact website written into each new DNG (default: none)
+               (XMP Iptc4xmpCore:CreatorContactInfo; default: $PHOTO_CONTACT_EMAIL)
+  -T PHONE     creator contact phone written into each new DNG (default: $PHOTO_CONTACT_PHONE)
+  -W URL       creator contact website written into each new DNG (default: $PHOTO_CONTACT_WEBSITE)
   -s SOURCE    card mount point (default: the volume in /Volumes that has a DCIM folder)
   -d DEST      destination root (required unless PHOTO_IMPORT_DEST is set)
   -m           explicitly include the EXIF camera Make and Model in filenames (default: on)
@@ -440,6 +440,9 @@ Environment overrides:
   PHOTO_COPYRIGHT_OWNER  default copyright owner (same as -c)
   PHOTO_PHOTOGRAPHER  default photographer (same as -p)
   PHOTO_KEYWORDS  default keywords, comma-separated (same as -K)
+  PHOTO_CONTACT_EMAIL  default creator contact email (same as -E)
+  PHOTO_CONTACT_PHONE  default creator contact phone (same as -T)
+  PHOTO_CONTACT_WEBSITE  default creator contact website (same as -W)
   PHOTO_COMPRESS_RAW  set to 0 (or no/false/off) to disable raw compression (same as -z)
   PHOTO_COMPRESS_NEF  legacy fallback if PHOTO_COMPRESS_RAW is unset or empty
   DNG_CONVERTER  path to the converter binary
@@ -558,7 +561,15 @@ Each new DNG (converted or imported) gets every keyword in XMP `dc:subject` (and
 
 #### Creator contact info
 
-`-E "me@example.com"`, `-T "+1 313 555 0100"` and `-W "https://example.com"` write the creator's contact email, phone and website into every new DNG of that import run. They are stored in the XMP `Iptc4xmpCore:CreatorContactInfo` structure (`CiEmailWork`, `CiTelWork` and `CiUrlWork`), which Lightroom shows in the Creator section of the IPTC panel. Each option is independent and only the ones you give are written; they can be used without a copyright owner. There are no environment variables. As with the caption, only DNGs created or imported by this import are stamped (so `-k` writes no contact info), and the raw originals are never modified. In the GUI, use the **Contact email**, **Contact phone** and **Contact website** fields on the Import tab; they are remembered between sessions.
+`-E "me@example.com"`, `-T "+1 313 555 0100"` and `-W "https://example.com"` write the creator's contact email, phone and website into every new DNG of that import run. They are stored in the XMP `Iptc4xmpCore:CreatorContactInfo` structure (`CiEmailWork`, `CiTelWork` and `CiUrlWork`), which Lightroom shows in the Creator section of the IPTC panel. Each option is independent and only the ones you give are written; they can be used without a copyright owner. To record the same contact info on every import, set it once in `~/.zshrc`; the options override these defaults for a single import:
+
+```bash
+export PHOTO_CONTACT_EMAIL="me@example.com"
+export PHOTO_CONTACT_PHONE="+1 313 555 0100"
+export PHOTO_CONTACT_WEBSITE="https://example.com"
+```
+
+As with the caption, only DNGs created or imported by this import are stamped (so `-k` writes no contact info), and the raw originals are never modified. In the GUI, use the **Contact email**, **Contact phone** and **Contact website** fields on the Import tab; they are remembered between sessions.
 
 **Tips:**
 - Run with `-n` first to preview.
@@ -1119,7 +1130,7 @@ phototools_gui.command               # after install/install.sh
 |**4. Upload**|`phototools_upload_azure.sh` or `phototools_upload_aws.sh`|Choose Azure or AWS S3. For Azure, enter the storage account, container, folder, and optional prefix and tier; select **Retry failed files only** for `-R`. For S3, enter the existing bucket, folder, and optional prefix.|
 |**Other**|Raw/JPG rename, set location, Azure report, prune, archive, unarchive|Select a utility and fill in its fields.|
 
-Where supported, **Preview (dry run)** uses `-n` to show what a script would do. **Stop** ends a script running in the GUI, **Exit** closes the window, and **Verbose** adds `-v`. **Timestamps** (on by default) puts the date and time before every line in the output pane. Select both **Eject** and **Wait for another card** to pause after processing; when prompted, insert the next card and choose **Check another card**, or choose **Finish importing cards**. macOS also offers the `-today` import filter. Use **Stop** before exiting if you need to end a running script. The window remembers the destination, event, copyright owner, photographer, keywords, creator contact info, import city/state/country, Azure account, container, prefix and tier, S3 bucket and prefix, and Set location fields in `~/.phototools_gui.json`. First-run defaults come from `PHOTO_IMPORT_DEST`, `PHOTO_COPYRIGHT_OWNER`, `PHOTO_PHOTOGRAPHER`, `PHOTO_KEYWORDS`, `PHOTO_AZ_ACCOUNT` and `AWS_BUCKET`.
+Where supported, **Preview (dry run)** uses `-n` to show what a script would do. **Stop** ends a script running in the GUI, **Exit** closes the window, and **Verbose** adds `-v`. **Timestamps** (on by default) puts the date and time before every line in the output pane. Select both **Eject** and **Wait for another card** to pause after processing; when prompted, insert the next card and choose **Check another card**, or choose **Finish importing cards**. macOS also offers the `-today` import filter. Use **Stop** before exiting if you need to end a running script. The window remembers the destination, event, copyright owner, photographer, keywords, creator contact info, import city/state/country, Azure account, container, prefix and tier, S3 bucket and prefix, and Set location fields in `~/.phototools_gui.json`. First-run defaults come from `PHOTO_IMPORT_DEST`, `PHOTO_COPYRIGHT_OWNER`, `PHOTO_PHOTOGRAPHER`, `PHOTO_KEYWORDS`, `PHOTO_CONTACT_EMAIL`, `PHOTO_CONTACT_PHONE`, `PHOTO_CONTACT_WEBSITE`, `PHOTO_AZ_ACCOUNT` and `AWS_BUCKET`.
 
 Notes:
 - Azure prune, archive and unarchive require confirmation in the GUI before running without the scripts' terminal prompt. Preview first to review the affected blobs; pruning can permanently delete them. A blank prune container means all containers in the account.
@@ -1322,6 +1333,9 @@ The environment variables are the same as on macOS. Instead of `~/.zshrc`, set t
 [Environment]::SetEnvironmentVariable('PHOTO_COPYRIGHT_OWNER', 'Photographer or Studio Name', 'User')
 [Environment]::SetEnvironmentVariable('PHOTO_PHOTOGRAPHER', 'Photographer Name', 'User')
 [Environment]::SetEnvironmentVariable('PHOTO_KEYWORDS', 'wedding,Detroit', 'User')
+[Environment]::SetEnvironmentVariable('PHOTO_CONTACT_EMAIL', 'you@example.com', 'User')
+[Environment]::SetEnvironmentVariable('PHOTO_CONTACT_PHONE', '+1 555 0100', 'User')
+[Environment]::SetEnvironmentVariable('PHOTO_CONTACT_WEBSITE', 'https://example.com', 'User')
 [Environment]::SetEnvironmentVariable('PHOTO_AZ_ACCOUNT', '<storage account name>', 'User')
 ```
 
@@ -1344,9 +1358,9 @@ phototools_import_photos.ps1 -EventName EVENT [options]
   -Keywords KEYWORDS     keywords written into each new DNG: a comma-separated list such as "wedding,Detroit,2026"
                          (default: $env:PHOTO_KEYWORDS; no extra keywords if neither is set)
   -Caption CAPTION       caption (description) written into every new DNG (default: none)
-  -ContactEmail EMAIL    creator contact email written into each new DNG (default: none)
-  -ContactPhone PHONE    creator contact phone written into each new DNG (default: none)
-  -ContactWebsite URL    creator contact website written into each new DNG (default: none)
+  -ContactEmail EMAIL    creator contact email written into each new DNG (default: $env:PHOTO_CONTACT_EMAIL)
+  -ContactPhone PHONE    creator contact phone written into each new DNG (default: $env:PHOTO_CONTACT_PHONE)
+  -ContactWebsite URL    creator contact website written into each new DNG (default: $env:PHOTO_CONTACT_WEBSITE)
   -Source SOURCE         the card: a drive such as E:\ (default: the drive that has a DCIM folder)
   -Destination DEST      destination root (required unless $env:PHOTO_IMPORT_DEST is set)
   -Date YYYYMMDD         put everything in this one date folder instead of sorting by capture date
@@ -1370,7 +1384,7 @@ phototools_import_photos.ps1 -EventName EVENT [options]
 | `-D YYYYMMDD`| `-Date`           | | `-C CAPTION` | `-Caption`        |
 | `-z`         | `-NoCompress`     | |              |                   |
 
-Environment overrides are `PHOTO_IMPORT_DEST`, `PHOTO_COPYRIGHT_OWNER`, `PHOTO_PHOTOGRAPHER`, `PHOTO_KEYWORDS`, `PHOTO_COMPRESS_RAW` (`PHOTO_COMPRESS_NEF` is a legacy fallback), `DNG_CONVERTER` (default `C:\Program Files\Adobe\Adobe DNG Converter.exe`) and `DNG_OPTS` (default `-c -p1`).
+Environment overrides are `PHOTO_IMPORT_DEST`, `PHOTO_COPYRIGHT_OWNER`, `PHOTO_PHOTOGRAPHER`, `PHOTO_KEYWORDS`, `PHOTO_CONTACT_EMAIL`, `PHOTO_CONTACT_PHONE`, `PHOTO_CONTACT_WEBSITE`, `PHOTO_COMPRESS_RAW` (`PHOTO_COMPRESS_NEF` is a legacy fallback), `DNG_CONVERTER` (default `C:\Program Files\Adobe\Adobe DNG Converter.exe`) and `DNG_OPTS` (default `-c -p1`).
 
 ```powershell
 # Preview what will happen

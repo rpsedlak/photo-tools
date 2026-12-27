@@ -376,6 +376,10 @@ class SettingsTest(unittest.TestCase):
             self.assertEqual(gui.load_settings(path, env)["keywords"], "")
             self.assertEqual(
                 gui.load_settings(path, {"PHOTO_KEYWORDS": "a,b"})["keywords"], "a,b")
+            self.assertEqual(gui.load_settings(path, env)["contact_email"], "")
+            self.assertEqual(
+                gui.load_settings(path, {"PHOTO_CONTACT_EMAIL": "a@b.c", "PHOTO_CONTACT_PHONE": "555",
+                                         "PHOTO_CONTACT_WEBSITE": "b.c"})["contact_website"], "b.c")
             self.assertEqual(gui.load_settings(path, env)["import_city"], "")
             self.assertEqual(gui.load_settings(path, env)["import_state"], "")
             self.assertEqual(gui.load_settings(path, env)["import_country"], "")
