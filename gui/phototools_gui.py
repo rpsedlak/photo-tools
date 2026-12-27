@@ -97,7 +97,8 @@ def _require(value, what):
     return value
 
 
-def build_import_command(dest, event, *, owner="", photographer=None, keywords=None, caption="", source="", date="",
+def build_import_command(dest, event, *, owner="", photographer=None, keywords=None, caption="", contact_email="", contact_phone="",
+                         contact_website="", source="", date="",
                          dry_run=False, eject=False, wait_for_card=False, today=False, skip_dng=False, no_zip=False, verify=False,
                          force=False, verbose=False, script=None):
     cmd = _script_command("phototools_import_photos.sh", script)
@@ -114,6 +115,12 @@ def build_import_command(dest, event, *, owner="", photographer=None, keywords=N
             cmd += ["-Keywords", keywords.strip()]
         if caption.strip():
             cmd += ["-Caption", caption.strip()]
+        if contact_email.strip():
+            cmd += ["-ContactEmail", contact_email.strip()]
+        if contact_phone.strip():
+            cmd += ["-ContactPhone", contact_phone.strip()]
+        if contact_website.strip():
+            cmd += ["-ContactWebsite", contact_website.strip()]
         if source.strip():
             cmd += ["-Source", source.strip()]
         if date.strip():
@@ -137,6 +144,12 @@ def build_import_command(dest, event, *, owner="", photographer=None, keywords=N
         cmd += ["-K", keywords.strip()]
     if caption.strip():
         cmd += ["-C", caption.strip()]
+    if contact_email.strip():
+        cmd += ["-E", contact_email.strip()]
+    if contact_phone.strip():
+        cmd += ["-T", contact_phone.strip()]
+    if contact_website.strip():
+        cmd += ["-W", contact_website.strip()]
     if source.strip():
         cmd += ["-s", source.strip()]
     if date.strip():
@@ -406,6 +419,9 @@ def default_settings(env=None):
         "owner": env.get("PHOTO_COPYRIGHT_OWNER", ""),
         "photographer": env.get("PHOTO_PHOTOGRAPHER", ""),
         "keywords": env.get("PHOTO_KEYWORDS", ""),
+        "contact_email": "",
+        "contact_phone": "",
+        "contact_website": "",
         "import_city": "",
         "import_state": "",
         "import_country": "",
@@ -558,6 +574,9 @@ class App:
         self.owner = tk.StringVar(value=s["owner"])
         self.photographer = tk.StringVar(value=s["photographer"])
         self.keywords = tk.StringVar(value=s["keywords"])
+        self.contact_email = tk.StringVar(value=s["contact_email"])
+        self.contact_phone = tk.StringVar(value=s["contact_phone"])
+        self.contact_website = tk.StringVar(value=s["contact_website"])
         self.import_city = tk.StringVar(value=s["import_city"])
         self.import_state = tk.StringVar(value=s["import_state"])
         self.import_country = tk.StringVar(value=s["import_country"])
@@ -657,16 +676,19 @@ class App:
         self._entry_row(tab, 3, "Photographer", self.photographer, hint="written into each DNG as a keyword")
         self._entry_row(tab, 4, "Keywords", self.keywords, hint="comma-separated; written into each DNG")
         self._entry_row(tab, 5, "Caption", self.caption, hint="written into every DNG as its description")
-        self._entry_row(tab, 6, "Date folder", self.date, hint="YYYYMMDD; blank: by capture date")
-        self._entry_row(tab, 7, "City", self.import_city)
-        self._entry_row(tab, 8, "State / Province", self.import_state)
-        self._entry_row(tab, 9, "Country", self.import_country)
-        self._check(tab, 10, "Skip DNG conversion (-k)", self.flags["skip_dng"])
-        self._check(tab, 11, "Do not zip the raw folders (-z)", self.flags["no_zip"])
-        self._check(tab, 12, "Verify copies byte-for-byte (-V)", self.flags["verify"])
-        self._check(tab, 13, "Import again, ignoring the manifest (-F)", self.flags["force"])
-        self._check(tab, 14, "Eject the card when finished (-x)", self.flags["eject"])
-        row = 15
+        self._entry_row(tab, 6, "Contact email", self.contact_email, hint="written into each DNG as creator contact info")
+        self._entry_row(tab, 7, "Contact phone", self.contact_phone, hint="written into each DNG as creator contact info")
+        self._entry_row(tab, 8, "Contact website", self.contact_website, hint="written into each DNG as creator contact info")
+        self._entry_row(tab, 9, "Date folder", self.date, hint="YYYYMMDD; blank: by capture date")
+        self._entry_row(tab, 10, "City", self.import_city)
+        self._entry_row(tab, 11, "State / Province", self.import_state)
+        self._entry_row(tab, 12, "Country", self.import_country)
+        self._check(tab, 13, "Skip DNG conversion (-k)", self.flags["skip_dng"])
+        self._check(tab, 14, "Do not zip the raw folders (-z)", self.flags["no_zip"])
+        self._check(tab, 15, "Verify copies byte-for-byte (-V)", self.flags["verify"])
+        self._check(tab, 16, "Import again, ignoring the manifest (-F)", self.flags["force"])
+        self._check(tab, 17, "Eject the card when finished (-x)", self.flags["eject"])
+        row = 18
         if sys.platform == "darwin":
             self._check(tab, row, "Import only photos captured today (--today)", self.flags["today"])
             row += 1
@@ -863,6 +885,9 @@ class App:
         self.settings.update(dest=self.dest.get(), event=self.event.get(),
                              owner=self.owner.get(), photographer=self.photographer.get(),
                              keywords=self.keywords.get(),
+                             contact_email=self.contact_email.get(),
+                             contact_phone=self.contact_phone.get(),
+                             contact_website=self.contact_website.get(),
                              import_city=self.import_city.get(),
                              import_state=self.import_state.get(),
                              import_country=self.import_country.get(),
@@ -895,6 +920,8 @@ class App:
             commands = [build_import_command(
                 self.dest.get(), self.event.get(), owner=self.owner.get(),
                 photographer=self.photographer.get(), keywords=self.keywords.get(), caption=self.caption.get(),
+                contact_email=self.contact_email.get(), contact_phone=self.contact_phone.get(),
+                contact_website=self.contact_website.get(),
                 source=self.source.get(), date=self.date.get(), dry_run=dry_run,
                 eject=f["eject"], wait_for_card=f["wait_for_card"], today=f["today"],
                 skip_dng=f["skip_dng"], no_zip=f["no_zip"],

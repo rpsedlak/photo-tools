@@ -59,6 +59,23 @@ class CommandBuilderTest(unittest.TestCase):
             cmd = gui.build_import_command("D:\\P", "E", caption=" Opening ceremony ", script="x.ps1")
         self.assertEqual(cmd[-2:], ["-Caption", "Opening ceremony"])
 
+    def test_import_command_contact(self):
+        self.assertEqual(
+            gui.build_import_command("/d", "E", contact_email=" me@example.com ", contact_phone=" 555 ",
+                                     contact_website=" example.com ", script=IMPORT),
+            ["bash", IMPORT, "-e", "E", "-d", "/d", "-E", "me@example.com", "-T", "555", "-W", "example.com"])
+        cmd = gui.build_import_command("/d", "E", contact_email="  ", script=IMPORT)
+        for flag in ("-E", "-T", "-W"):
+            self.assertNotIn(flag, cmd)
+
+    def test_windows_import_command_contact(self):
+        with mock.patch.object(gui.sys, "platform", "win32"), \
+             mock.patch.object(gui.shutil, "which", return_value=None):
+            cmd = gui.build_import_command("D:\\P", "E", contact_email=" me@example.com ", contact_phone="555",
+                                           contact_website="example.com", script="x.ps1")
+        self.assertEqual(cmd[-6:], ["-ContactEmail", "me@example.com", "-ContactPhone", "555",
+                                    "-ContactWebsite", "example.com"])
+
     def test_import_preview_never_ejects(self):
         cmd = gui.build_import_command("/d", "E", dry_run=True, eject=True, script=IMPORT)
         self.assertIn("-n", cmd)
@@ -611,6 +628,9 @@ class GuiStartupTest(unittest.TestCase):
         app.photographer = mock.Mock(get=lambda: "")
         app.keywords = mock.Mock(get=lambda: "")
         app.caption = mock.Mock(get=lambda: "")
+        app.contact_email = mock.Mock(get=lambda: "")
+        app.contact_phone = mock.Mock(get=lambda: "")
+        app.contact_website = mock.Mock(get=lambda: "")
         app.source = mock.Mock(get=lambda: "")
         app.date = mock.Mock(get=lambda: "20261017")
         app.import_city = mock.Mock(get=lambda: "Detroit")

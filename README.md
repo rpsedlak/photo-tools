@@ -27,6 +27,7 @@ Every tool also has a PowerShell version for Windows 11; see [Windows 11 (PowerS
     - [Photographer](#photographer)
     - [Keywords](#keywords)
     - [Caption](#caption)
+    - [Creator contact info](#creator-contact-info)
   - [Rename raw photos](#workflowphototools_rename_rawsh--rename-raw-photos-by-capture-time)
   - [Rename DNG files](#workflowphototools_rename_dngsh--rename-dng-files-by-date-event-and-serial)
   - [Store or update a location](#workflowphototools_set_locationsh--store-or-update-the-location-of-photos)
@@ -386,7 +387,7 @@ prerequisites, and Azure authentication details.
 1. **Copy** — Every file in the card's DCIM folder is copied (never moved; the card is left untouched) into folders by capture date and file type (`20261017/NEF/`, `20261017/CRW/`, `20261017/CR2/`, `20261017/CR3/`, `20261017/RAF/`, `20261017/RW2/`, `20261017/ORF/`, `20261017/NRW/`, `20261017/SR2/`, `20261017/SRF/`, `20261017/ARW/`, `20261017/JPG/`, …), and each copy is verified. Each date folder also gets an empty `prod/` folder next to the raw and DNG folders; if `prod/` already exists it is left exactly as it is.
 2. **Rename** — Newly imported raw files designated for conversion, DNGs, and JPGs are renamed to their capture time with `phototools_rename_raw.sh`, so they sort chronologically. Timestamp filenames always include subseconds: missing EXIF values become `00`, and one-digit values are right-padded to two digits. Their EXIF camera Make and Model are included by default; other types (MOV, …) keep their camera names.
 3. **Convert** — The **Yes** raw formats in [Supported Cameras](#supported-cameras) are sent to Adobe DNG Converter and written into the date folder's `DNG/`, using each raw file's date-time-camera filename stem. JPG files are not converted. DNG files imported from the card need no conversion: they are renamed like the other raws (e.g. `20261017/DNG/2026101720184537-Nikon-Z-8.DNG`), tagged, and filed in `DNG/`.
-4. **Copyright, photographer, keywords and caption** — If a copyright owner is set (see [Copyright](#copyright)), each new DNG (converted or imported) is stamped `© <year> <owner>`, with the year taken from that photo's capture date. If a photographer is set (see [Photographer](#photographer)), each new DNG gets the keyword `photographer=<name>`. If keywords are set (see [Keywords](#keywords)), each new DNG gets every one of them. If a caption is given with `-C` (see [Caption](#caption)), every new DNG gets it as its description. Original raw files are never modified.
+4. **Copyright, photographer, keywords, caption and contact info** — If a copyright owner is set (see [Copyright](#copyright)), each new DNG (converted or imported) is stamped `© <year> <owner>`, with the year taken from that photo's capture date. If a photographer is set (see [Photographer](#photographer)), each new DNG gets the keyword `photographer=<name>`. If keywords are set (see [Keywords](#keywords)), each new DNG gets every one of them. If a caption is given with `-C` (see [Caption](#caption)), every new DNG gets it as its description. If a contact email, phone or website is given with `-E`, `-T` or `-W` (see [Creator contact info](#creator-contact-info)), every new DNG gets it as creator contact info. Original raw files are never modified.
 5. **Compress** — Recognized raw folders are zipped separately by extension (for example, `NEF.zip`, `MEF.zip`, or `X3F.zip`), tested, and removed only after the archive succeeds. DNG files are not archived. Formats designated for conversion wait until conversion succeeds; partial formats are archived as copied. Turn compression off with `-z` or `PHOTO_COMPRESS_RAW=0`; it is also skipped with `-k`. Existing archives are unpacked before adding files and re-archived when compression is enabled.
 6. **Deduplicate** — A manifest prevents re-importing the same file (e.g. re-inserting a card or importing the camera's backup slot), and byte-identical files of the same type are dropped before filing, so they are not converted twice.
 
@@ -413,6 +414,10 @@ Options:
                no extra keywords if neither is set)
   -C CAPTION   caption (description) written into every new DNG, e.g. "Opening ceremony"
                (default: none; applies to all photos imported in this run)
+  -E EMAIL     creator contact email written into each new DNG
+               (XMP Iptc4xmpCore:CreatorContactInfo; default: none)
+  -T PHONE     creator contact phone written into each new DNG (default: none)
+  -W URL       creator contact website written into each new DNG (default: none)
   -s SOURCE    card mount point (default: the volume in /Volumes that has a DCIM folder)
   -d DEST      destination root (required unless PHOTO_IMPORT_DEST is set)
   -m           explicitly include the EXIF camera Make and Model in filenames (default: on)
@@ -553,6 +558,10 @@ Each new DNG (converted or imported) gets every keyword in XMP `dc:subject` (and
 #### Caption
 
 `-C "Opening ceremony"` writes the same caption into every new DNG of that import run, so a whole card (or an event, if you pass it for each card) can be described in one step. The caption is stored as the description: EXIF `ImageDescription`, XMP `dc:description` and, if the file already has IPTC data, IPTC `Caption-Abstract`, which Lightroom shows as Caption. Like the photographer, it can be set without a copyright owner. There is no environment variable, because a caption belongs to one import. As with the copyright, only DNGs created or imported by this import are stamped (so `-k` writes no caption), and the raw originals are never modified. In the GUI, use the **Caption** field on the Import tab.
+
+#### Creator contact info
+
+`-E "me@example.com"`, `-T "+1 313 555 0100"` and `-W "https://example.com"` write the creator's contact email, phone and website into every new DNG of that import run. They are stored in the XMP `Iptc4xmpCore:CreatorContactInfo` structure (`CiEmailWork`, `CiTelWork` and `CiUrlWork`), which Lightroom shows in the Creator section of the IPTC panel. Each option is independent and only the ones you give are written; they can be used without a copyright owner. There are no environment variables. As with the caption, only DNGs created or imported by this import are stamped (so `-k` writes no contact info), and the raw originals are never modified. In the GUI, use the **Contact email**, **Contact phone** and **Contact website** fields on the Import tab; they are remembered between sessions.
 
 **Tips:**
 - Run with `-n` first to preview.
@@ -1107,13 +1116,13 @@ phototools_gui.command               # after install/install.sh
 
 |Tab|Runs|What you fill in|
 |---|---|---|
-|**1. Import**|`phototools_import_photos.sh`, then `phototools_set_location.sh` when location fields are filled|Destination folder and event name (shared at the top), optional card mount point, copyright owner, photographer, keywords, caption, date folder, city, state/province and country, and the `-k`, `-z`, `-V`, `-F`, `-x` options. Repeat for each SD card.|
+|**1. Import**|`phototools_import_photos.sh`, then `phototools_set_location.sh` when location fields are filled|Destination folder and event name (shared at the top), optional card mount point, copyright owner, photographer, keywords, caption, creator contact email/phone/website, date folder, city, state/province and country, and the `-k`, `-z`, `-V`, `-F`, `-x` options. Repeat for each SD card.|
 |**2. Rename DNGs**|`phototools_rename_dng.sh`|Pick the date folders (every `YYYYMMDD/DNG` under the destination is listed); run once all cards are imported.|
 |**3. Process**|—|A reminder to edit in Lightroom or similar, and a button that opens the destination in Finder.|
 |**4. Upload**|`phototools_upload_azure.sh` or `phototools_upload_aws.sh`|Choose Azure or AWS S3. For Azure, enter the storage account, container, folder, and optional prefix and tier; select **Retry failed files only** for `-R`. For S3, enter the existing bucket, folder, and optional prefix.|
 |**Other**|Raw/JPG rename, set location, Azure report, prune, archive, unarchive|Select a utility and fill in its fields.|
 
-Where supported, **Preview (dry run)** uses `-n` to show what a script would do. **Stop** ends a script running in the GUI, **Exit** closes the window, and **Verbose** adds `-v`. **Timestamps** (on by default) puts the date and time before every line in the output pane. Select both **Eject** and **Wait for another card** to pause after processing; when prompted, insert the next card and choose **Check another card**, or choose **Finish importing cards**. macOS also offers the `-today` import filter. Use **Stop** before exiting if you need to end a running script. The window remembers the destination, event, copyright owner, photographer, keywords, import city/state/country, Azure account, container, prefix and tier, S3 bucket and prefix, and Set location fields in `~/.phototools_gui.json`. First-run defaults come from `PHOTO_IMPORT_DEST`, `PHOTO_COPYRIGHT_OWNER`, `PHOTO_PHOTOGRAPHER`, `PHOTO_KEYWORDS`, `PHOTO_AZ_ACCOUNT` and `AWS_BUCKET`.
+Where supported, **Preview (dry run)** uses `-n` to show what a script would do. **Stop** ends a script running in the GUI, **Exit** closes the window, and **Verbose** adds `-v`. **Timestamps** (on by default) puts the date and time before every line in the output pane. Select both **Eject** and **Wait for another card** to pause after processing; when prompted, insert the next card and choose **Check another card**, or choose **Finish importing cards**. macOS also offers the `-today` import filter. Use **Stop** before exiting if you need to end a running script. The window remembers the destination, event, copyright owner, photographer, keywords, creator contact info, import city/state/country, Azure account, container, prefix and tier, S3 bucket and prefix, and Set location fields in `~/.phototools_gui.json`. First-run defaults come from `PHOTO_IMPORT_DEST`, `PHOTO_COPYRIGHT_OWNER`, `PHOTO_PHOTOGRAPHER`, `PHOTO_KEYWORDS`, `PHOTO_AZ_ACCOUNT` and `AWS_BUCKET`.
 
 Notes:
 - Azure prune, archive and unarchive require confirmation in the GUI before running without the scripts' terminal prompt. Preview first to review the affected blobs; pruning can permanently delete them. A blank prune container means all containers in the account.
@@ -1338,6 +1347,9 @@ phototools_import_photos.ps1 -EventName EVENT [options]
   -Keywords KEYWORDS     keywords written into each new DNG: a comma-separated list such as "wedding,Detroit,2026"
                          (default: $env:PHOTO_KEYWORDS; no extra keywords if neither is set)
   -Caption CAPTION       caption (description) written into every new DNG (default: none)
+  -ContactEmail EMAIL    creator contact email written into each new DNG (default: none)
+  -ContactPhone PHONE    creator contact phone written into each new DNG (default: none)
+  -ContactWebsite URL    creator contact website written into each new DNG (default: none)
   -Source SOURCE         the card: a drive such as E:\ (default: the drive that has a DCIM folder)
   -Destination DEST      destination root (required unless $env:PHOTO_IMPORT_DEST is set)
   -Date YYYYMMDD         put everything in this one date folder instead of sorting by capture date
