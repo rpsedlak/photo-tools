@@ -47,6 +47,7 @@ SCRIPTS_TO_REMOVE=(
     "phototools_import_photos.sh"
     "phototools_rename_raw.sh"
     "phototools_rename_dng.sh"
+    "phototools_set_location.sh"
     "phototools_upload_azure.sh"
     "phototools_upload_aws.sh"
     "phototools_report_azure.sh"

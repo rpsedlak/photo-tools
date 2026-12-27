@@ -43,6 +43,39 @@ class CommandBuilderTest(unittest.TestCase):
             gui.build_import_command("/d", "E", owner="Me", photographer=" Jane ", script=IMPORT),
             ["bash", IMPORT, "-e", "E", "-d", "/d", "-c", "Me", "-p", "Jane"])
 
+    def test_import_command_keywords(self):
+        self.assertEqual(
+            gui.build_import_command("/d", "E", keywords=" wedding, Detroit ", script=IMPORT),
+            ["bash", IMPORT, "-e", "E", "-d", "/d", "-K", "wedding, Detroit"])
+    def test_import_command_caption(self):
+        self.assertEqual(
+            gui.build_import_command("/d", "E", caption=" Opening ceremony ", script=IMPORT),
+            ["bash", IMPORT, "-e", "E", "-d", "/d", "-C", "Opening ceremony"])
+        self.assertNotIn("-C", gui.build_import_command("/d", "E", caption="  ", script=IMPORT))
+
+    def test_windows_import_command_caption(self):
+        with mock.patch.object(gui.sys, "platform", "win32"), \
+             mock.patch.object(gui.shutil, "which", return_value=None):
+            cmd = gui.build_import_command("D:\\P", "E", caption=" Opening ceremony ", script="x.ps1")
+        self.assertEqual(cmd[-2:], ["-Caption", "Opening ceremony"])
+
+    def test_import_command_contact(self):
+        self.assertEqual(
+            gui.build_import_command("/d", "E", contact_email=" me@example.com ", contact_phone=" 555 ",
+                                     contact_website=" example.com ", script=IMPORT),
+            ["bash", IMPORT, "-e", "E", "-d", "/d", "-E", "me@example.com", "-T", "555", "-W", "example.com"])
+        cmd = gui.build_import_command("/d", "E", contact_email="  ", script=IMPORT)
+        for flag in ("-E", "-T", "-W"):
+            self.assertNotIn(flag, cmd)
+
+    def test_windows_import_command_contact(self):
+        with mock.patch.object(gui.sys, "platform", "win32"), \
+             mock.patch.object(gui.shutil, "which", return_value=None):
+            cmd = gui.build_import_command("D:\\P", "E", contact_email=" me@example.com ", contact_phone="555",
+                                           contact_website="example.com", script="x.ps1")
+        self.assertEqual(cmd[-6:], ["-ContactEmail", "me@example.com", "-ContactPhone", "555",
+                                    "-ContactWebsite", "example.com"])
+
     def test_import_preview_never_ejects(self):
         cmd = gui.build_import_command("/d", "E", dry_run=True, eject=True, script=IMPORT)
         self.assertIn("-n", cmd)
@@ -77,6 +110,24 @@ class CommandBuilderTest(unittest.TestCase):
             ["bash", RENAME, "-e", "E", "-n", "-v", "/d"])
         with self.assertRaises(ValueError):
             gui.build_rename_dng_command("", "/d", script=RENAME)
+
+    def test_set_location_command(self):
+        script = "/x/phototools_set_location.sh"
+        self.assertEqual(
+            gui.build_set_location_command(
+                "/d", city=" Detroit ", state=" Michigan ", country=" United States ",
+                recurse=True, force=True, dry_run=True, verbose=True, script=script),
+            ["bash", script, "-c", "Detroit", "-s", "Michigan", "-C", "United States",
+             "-r", "-f", "-n", "-v", "/d"])
+        self.assertEqual(
+            gui.build_other_command(
+                "Set location", directory="/d", city="Detroit", force=True,
+                dry_run=True, script=script),
+            ["bash", script, "-c", "Detroit", "-f", "-n", "/d"])
+        with self.assertRaises(ValueError):
+            gui.build_set_location_command("/d", script=script)
+        with self.assertRaises(ValueError):
+            gui.build_set_location_command("", city="Detroit", script=script)
 
     def test_upload_command(self):
         self.assertEqual(
@@ -224,6 +275,9 @@ class CommandBuilderTest(unittest.TestCase):
                  "-CopyrightOwner", "Me", "-Photographer", "Jane", "-Source", "E:\\",
                  "-Date", "20261017", "-SkipDng", "-DryRun"])
             self.assertEqual(
+                gui.build_import_command(r"D:\Photos", "Event", keywords=" wedding,Detroit ", script=None)[-2:],
+                ["-Keywords", "wedding,Detroit"])
+            self.assertEqual(
                 gui.build_rename_dng_command("Event", r"D:\Photos\DNG", dry_run=True,
                                               verbose=True, script=r"C:\tools\rename.ps1"),
                 ["powershell.exe", "-NoProfile", "-File", r"C:\tools\rename.ps1",
@@ -245,6 +299,19 @@ class CommandBuilderTest(unittest.TestCase):
                 script=r"C:\import.ps1"))
             self.assertTrue(gui.find_script("phototools_import_photos.sh").endswith(
                 "phototools_import_photos.ps1"))
+
+    def test_windows_set_location_command(self):
+        with mock.patch.object(gui.sys, "platform", "win32"), \
+             mock.patch.object(gui.shutil, "which", return_value=None):
+            self.assertEqual(
+                gui.build_set_location_command(
+                    r"D:\Photos\20261017\DNG", city="Detroit", state="Michigan",
+                    country="United States", recurse=True, force=True,
+                    dry_run=True, verbose=True, script=r"C:\set-location.ps1"),
+                ["powershell.exe", "-NoProfile", "-File", r"C:\set-location.ps1",
+                 "-City", "Detroit", "-State", "Michigan", "-Country", "United States",
+                 "-Recurse", "-Force", "-DryRun", "-VerboseLog",
+                 "-Directory", r"D:\Photos\20261017\DNG"])
 
     def test_windows_cloud_utility_parameters(self):
         with mock.patch.object(gui.sys, "platform", "win32"), \
@@ -306,6 +373,12 @@ class SettingsTest(unittest.TestCase):
             self.assertEqual(gui.load_settings(path, env)["photographer"], "")
             self.assertEqual(
                 gui.load_settings(path, {"PHOTO_PHOTOGRAPHER": "Jane"})["photographer"], "Jane")
+            self.assertEqual(gui.load_settings(path, env)["keywords"], "")
+            self.assertEqual(
+                gui.load_settings(path, {"PHOTO_KEYWORDS": "a,b"})["keywords"], "a,b")
+            self.assertEqual(gui.load_settings(path, env)["import_city"], "")
+            self.assertEqual(gui.load_settings(path, env)["import_state"], "")
+            self.assertEqual(gui.load_settings(path, env)["import_country"], "")
             path.write_text("not json")
             self.assertEqual(gui.load_settings(path, env)["account"], "acct")
             self.assertEqual(gui.load_settings(path, env)["aws_bucket"], "bucket-from-env")
@@ -544,6 +617,36 @@ class InstallGuiTest(unittest.TestCase):
 
 
 class GuiStartupTest(unittest.TestCase):
+    def test_import_location_fields_append_set_location_command(self):
+        app = gui.App.__new__(gui.App)
+        app.flags = {name: mock.Mock(**{"get.return_value": False})
+                     for name in ("skip_dng", "no_zip", "verify", "force", "eject",
+                                  "wait_for_card", "today", "overwrite", "retry")}
+        app.dest = mock.Mock(get=lambda: "/photos")
+        app.event = mock.Mock(get=lambda: "Event")
+        app.owner = mock.Mock(get=lambda: "")
+        app.photographer = mock.Mock(get=lambda: "")
+        app.keywords = mock.Mock(get=lambda: "")
+        app.caption = mock.Mock(get=lambda: "")
+        app.contact_email = mock.Mock(get=lambda: "")
+        app.contact_phone = mock.Mock(get=lambda: "")
+        app.contact_website = mock.Mock(get=lambda: "")
+        app.source = mock.Mock(get=lambda: "")
+        app.date = mock.Mock(get=lambda: "20261017")
+        app.import_city = mock.Mock(get=lambda: "Detroit")
+        app.import_state = mock.Mock(get=lambda: "Michigan")
+        app.import_country = mock.Mock(get=lambda: "United States")
+        app.verbose = mock.Mock(get=lambda: False)
+        app._start = mock.Mock()
+
+        app.import_photos(False)
+        build = app._start.call_args.args[0]
+        commands = build()
+        self.assertEqual(len(commands), 2)
+        self.assertEqual(commands[1][-7:-1],
+                         ["-c", "Detroit", "-s", "Michigan", "-C", "United States"])
+        self.assertEqual(commands[1][-1], "/photos/20261017/DNG")
+
     def test_import_enables_card_input_only_for_waiting_real_runs(self):
         app = gui.App.__new__(gui.App)
         app.flags = {name: mock.Mock(**{"get.return_value": False})
@@ -694,8 +797,8 @@ class GuiStartupTest(unittest.TestCase):
              mock.patch.object(gui.ttk, "Combobox") as combobox:
             gui.App._build_other_tab(app)
         choices = combobox.call_args_list[0].kwargs["values"]
-        self.assertEqual(choices, ("Rename RAW/JPG/CR2", "Azure report", "Prune RAWs",
-                                   "Archive container", "Unarchive container"))
+        self.assertEqual(choices, ("Rename RAW/JPG/CR2", "Set location", "Azure report",
+                                   "Prune RAWs", "Archive container", "Unarchive container"))
 
     @unittest.skipIf(gui.tk is None, "tkinter is not installed")
     def test_exit_button_closes_window(self):

@@ -44,7 +44,7 @@ phototools_import_photos.ps1 imports photos from one SD card in five steps:
              capture order. JPG files are not converted. DNG files imported
              from the card need no conversion: they are renamed, tagged and
              filed in DNG\.
-  4. COPYRIGHT AND PHOTOGRAPHER
+  4. COPYRIGHT, PHOTOGRAPHER, KEYWORDS, CAPTION AND CONTACT
              With an owner set (-CopyrightOwner, or PHOTO_COPYRIGHT_OWNER),
              each new DNG (converted or imported) gets "(c) <year> <owner>"
              (with the (c) sign) as its copyright, with <year> taken from that
@@ -52,6 +52,14 @@ phototools_import_photos.ps1 imports photos from one SD card in five steps:
              With a photographer set (-Photographer, or PHOTO_PHOTOGRAPHER),
              each new DNG gets the keyword "photographer=<photographer>" (XMP
              subject, and IPTC keywords if present); existing keywords are kept.
+             With keywords set (-Keywords, or PHOTO_KEYWORDS), each new DNG also
+             gets every one of those keywords, written the same way.
+             With a caption set (-Caption), the same caption is written to
+             every new DNG as its description (EXIF ImageDescription, XMP
+             dc:description and IPTC Caption-Abstract).
+             With a contact email (-ContactEmail), phone (-ContactPhone) or
+             website (-ContactWebsite) set, each new DNG gets it in the
+             creator contact info (XMP Iptc4xmpCore:CreatorContactInfo).
              Camera raw originals (NEF, CR2, ..., SRW) are never modified.
   5. COMPRESS
              Recognized camera raw folders except DNG are zipped separately,
@@ -101,6 +109,8 @@ Environment overrides:
                          setx PHOTO_COPYRIGHT_OWNER "Photographer or Studio Name"
   PHOTO_PHOTOGRAPHER     default for -Photographer; set it once, e.g.
                          setx PHOTO_PHOTOGRAPHER "Photographer Name"
+  PHOTO_KEYWORDS         default for -Keywords (comma-separated); set it once,
+                         e.g. setx PHOTO_KEYWORDS "wedding,Detroit"
   PHOTO_COMPRESS_RAW     set to 0 (or no/false/off/n) to stop compressing raw
                          folders after import (same as -NoCompress)
   PHOTO_COMPRESS_NEF     legacy fallback when PHOTO_COMPRESS_RAW is unset or
@@ -122,6 +132,25 @@ Copyright owner written into each new DNG, e.g. "Photographer or Studio Name"
 .PARAMETER Photographer
 Photographer written into each new DNG as the keyword "photographer=NAME"
 (default: $env:PHOTO_PHOTOGRAPHER; no photographer keyword if neither is set).
+
+.PARAMETER Keywords
+Keywords written into each new DNG: a comma-separated list such as
+"wedding,Detroit,2026", or several values (-Keywords wedding,Detroit)
+(default: $env:PHOTO_KEYWORDS; no extra keywords if neither is set).
+
+.PARAMETER Caption
+Caption (description) written into every new DNG, e.g. "Opening ceremony"
+(default: none; applies to all photos imported in this run).
+
+.PARAMETER ContactEmail
+Creator contact email written into each new DNG (XMP
+Iptc4xmpCore:CreatorContactInfo; default: none).
+
+.PARAMETER ContactPhone
+Creator contact phone written into each new DNG (default: none).
+
+.PARAMETER ContactWebsite
+Creator contact website written into each new DNG (default: none).
 
 .PARAMETER Source
 The card: a drive root such as E:\ or any folder (default: the drive that has
@@ -181,6 +210,11 @@ param(
     [string]$EventName,
     [string]$CopyrightOwner = $env:PHOTO_COPYRIGHT_OWNER,
     [string]$Photographer = $env:PHOTO_PHOTOGRAPHER,
+    [string[]]$Keywords = $env:PHOTO_KEYWORDS,
+    [string]$Caption,
+    [string]$ContactEmail,
+    [string]$ContactPhone,
+    [string]$ContactWebsite,
     [string]$Source,
     [string]$Destination = $env:PHOTO_IMPORT_DEST,
     [string]$Date,
@@ -244,6 +278,9 @@ $CompressNef = $true
 $compressSetting = if ($env:PHOTO_COMPRESS_RAW) { $env:PHOTO_COMPRESS_RAW } else { $env:PHOTO_COMPRESS_NEF }
 if (@('0', 'no', 'false', 'off', 'n') -contains ([string]$compressSetting).ToLowerInvariant()) { $CompressNef = $false }
 if ($NoCompress) { $CompressNef = $false }
+# -Keywords / PHOTO_KEYWORDS: split on commas, trim, drop blanks and repeats.
+$KeywordList = @(@($Keywords) | ForEach-Object { ([string]$_) -split ',' } |
+    ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique)
 $RawExtensions = @('3FR', 'ARW', 'BAY', 'CAP', 'CR2', 'CR3', 'CRW', 'CS1',
     'DC2', 'DCR', 'DCS', 'DRF', 'EIP', 'ERF', 'FFF', 'GPR', 'IIQ', 'J6I',
     'K25', 'KC2', 'KDC', 'MDC', 'MEF', 'MFW', 'MOS', 'MRW', 'NEF', 'NRW',
@@ -992,25 +1029,29 @@ function Invoke-JpgStep {   # rename new JPGs to capture time and file them in J
     Remove-EmptyDir $inc
 }
 
-# Write copyright/photographer to the DNGs listed in $RightsArgs (exiftool -@ argument-file lines).
+# Write copyright/photographer/keywords/caption/contact info to the DNGs listed in $RightsArgs (exiftool -@ argument-file lines).
 function Write-DngRights {   # returns $true when exiftool succeeded (or had nothing to do)
     param([string]$Day, $RightsArgs, [int]$Count)
     if ($Count -le 0) { return $true }
-    $who = if ($CopyrightOwner) { $CopyrightOwner } else { "photographer=$Photographer" }
-    Write-Line "${Day}: writing copyright/photographer ($who)..."
+    Write-Line "${Day}: writing copyright/photographer/keywords/caption/contact..."
     $common = @('-q', '-q', '-m', '-overwrite_original')
     if ($CopyrightOwner) { $common += @("-MWG:Creator=$CopyrightOwner", '-XMP-xmpRights:Marked=True') }
     if ($Photographer) { $common += "-MWG:Keywords+=photographer=$Photographer" }
+    foreach ($kw in @($KeywordList)) { if ($kw) { $common += "-MWG:Keywords+=$kw" } }
+    if ($Caption) { $common += "-MWG:Description=$Caption" }
+    if ($ContactEmail) { $common += "-XMP-iptcCore:CreatorWorkEmail=$ContactEmail" }
+    if ($ContactPhone) { $common += "-XMP-iptcCore:CreatorWorkTelephone=$ContactPhone" }
+    if ($ContactWebsite) { $common += "-XMP-iptcCore:CreatorWorkURL=$ContactWebsite" }
     # -echo3 prints one line as each file is finished, for the status line.
     $common += @('-echo3', '.')
     $state = @{ N = 0 }
     Invoke-ExifTool $RightsArgs.ToArray() $common | ForEach-Object {
         $state.N++
-        Show-Status (Get-IntDiv ($state.N * 100) $Count) "          writing copyright... $($state.N)/$Count"
+        Show-Status (Get-IntDiv ($state.N * 100) $Count) "          writing metadata... $($state.N)/$Count"
     }
     $ok = ($script:ExifExit -eq 0)
     Clear-Status
-    if (-not $ok) { Write-Err "FAIL  could not write copyright/photographer to $Day's DNGs (re-run to retry)" }
+    if (-not $ok) { Write-Err "FAIL  could not write copyright/photographer/keywords/caption/contact to $Day's DNGs (re-run to retry)" }
     return $ok
 }
 
@@ -1032,8 +1073,8 @@ function Invoke-DngStep {   # rename imported DNGs to capture time, tag them, an
     Invoke-Rename $inc $dngs.Count 'dng'
     $dngs = @(Get-IncomingFiles $inc 'dng')        # sorted = capture order after renaming
 
-    # Copyright and photographer keyword go in before filing, so a failure leaves the DNGs to retry.
-    if (-not $SkipDng -and ($CopyrightOwner -or $Photographer)) {
+    # Copyright, photographer, keywords, caption and contact info go in before filing, so a failure leaves the DNGs to retry.
+    if (-not $SkipDng -and ($CopyrightOwner -or $Photographer -or $KeywordList -or $Caption -or $ContactEmail -or $ContactPhone -or $ContactWebsite)) {
         $dates = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::Ordinal)
         $dateArgs = @('-q', '-q', '-m', '-f', '-ext', 'dng', '-d', '%Y%m%d', '-p', ('$FileName' + "`t" + '$DateTimeOriginal'), $inc)
         foreach ($line in @(Invoke-ExifTool $dateArgs)) {
@@ -1169,9 +1210,9 @@ function Invoke-DateStep {  # rename, drop duplicates, convert, write copyright,
             if ($p.Count -ge 2 -and $p[0]) { $dates[$p[0]] = $p[1] }
         }
 
-        # Copyright and photographer keyword go in before filing, so a failure leaves the raw files to retry.
+        # Copyright, photographer, keywords, caption and contact info go in before filing, so a failure leaves the raw files to retry.
         $rightsOk = $true
-        if ($CopyrightOwner -or $Photographer) {
+        if ($CopyrightOwner -or $Photographer -or $KeywordList -or $Caption -or $ContactEmail -or $ContactPhone -or $ContactWebsite) {
             $rightsArgs = New-Object 'System.Collections.Generic.List[string]'
             $rightsCount = 0
             foreach ($f in $rawFiles) {
@@ -1352,6 +1393,11 @@ try {
             Write-Line 'Rights:  none (set -CopyrightOwner or PHOTO_COPYRIGHT_OWNER to add a copyright)'
         }
         if ($Photographer) { Write-Line "Keyword: photographer=$Photographer" }
+        if ($KeywordList) { Write-Line ('Keywords: ' + ($KeywordList -join ', ')) }
+        if ($Caption) { Write-Line "Caption: $Caption" }
+        if ($ContactEmail) { Write-Line "Contact: email $ContactEmail" }
+        if ($ContactPhone) { Write-Line "Contact: phone $ContactPhone" }
+        if ($ContactWebsite) { Write-Line "Contact: website $ContactWebsite" }
     }
     Write-Line ''
 

@@ -648,7 +648,7 @@ $warningResult = Test-DngOutput $env:DNG_PATH
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout), [False, False])
 
-    def run_date_step_rights(self, owner, photographer):
+    def run_date_step_rights(self, owner, photographer, caption="", keywords="", contact=("", "", "")):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             incoming = root / "20261017" / "CR2" / ".incoming"
@@ -721,11 +721,19 @@ $script:Common = ''
 $SkipDng = $false
 $CopyrightOwner = $env:TEST_OWNER
 $Photographer = $env:TEST_PHOTOGRAPHER
+$KeywordList = @($env:TEST_KEYWORDS -split ',' | Where-Object { $_ })
+$Caption = $env:TEST_CAPTION
+$ContactEmail = $env:TEST_CONTACT_EMAIL
+$ContactPhone = $env:TEST_CONTACT_PHONE
+$ContactWebsite = $env:TEST_CONTACT_WEBSITE
 Invoke-DateStep '20261017' 'CR2'
 @($script:Rights, $script:Common) | ConvertTo-Json -Compress
 """,
                 {"DEST_ROOT": str(root), "RAW_PATH": str(raw),
-                 "TEST_OWNER": owner, "TEST_PHOTOGRAPHER": photographer},
+                 "TEST_OWNER": owner, "TEST_PHOTOGRAPHER": photographer,
+                 "TEST_KEYWORDS": keywords, "TEST_CAPTION": caption,
+                 "TEST_CONTACT_EMAIL": contact[0], "TEST_CONTACT_PHONE": contact[1],
+                 "TEST_CONTACT_WEBSITE": contact[2]},
             )
 
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -750,8 +758,49 @@ Invoke-DateStep '20261017' 'CR2'
         self.assertIn("-MWG:Creator=Studio", common)
         self.assertNotIn("Keywords", common)
 
+    def test_date_step_writes_caption_as_description(self):
+        rights, common = self.run_date_step_rights("", "", "Opening ceremony")
+        self.assertEqual(rights, "<dng>")
+        self.assertIn("-MWG:Description=Opening ceremony", common)
+        self.assertNotIn("Creator", common)
+        self.assertNotIn("Keywords", common)
+
+    def test_date_step_caption_with_owner_and_photographer(self):
+        rights, common = self.run_date_step_rights("Studio", "Jane Doe", "Opening ceremony")
+        self.assertRegex(rights, r"^-MWG:Copyright=.* 2026 Studio\|<dng>$")
+        self.assertIn("-MWG:Description=Opening ceremony", common)
+        self.assertIn("-MWG:Creator=Studio", common)
+
+    def test_date_step_writes_creator_contact_info(self):
+        rights, common = self.run_date_step_rights(
+            "", "", contact=("me@example.com", "+1 313 555 0100", "https://example.com"))
+        self.assertEqual(rights, "<dng>")
+        self.assertIn("-XMP-iptcCore:CreatorWorkEmail=me@example.com", common)
+        self.assertIn("-XMP-iptcCore:CreatorWorkTelephone=+1 313 555 0100", common)
+        self.assertIn("-XMP-iptcCore:CreatorWorkURL=https://example.com", common)
+        self.assertNotIn("Creator=", common)
+
+    def test_date_step_writes_only_the_contact_fields_given(self):
+        _, common = self.run_date_step_rights("", "", contact=("", "", "https://example.com"))
+        self.assertIn("-XMP-iptcCore:CreatorWorkURL=https://example.com", common)
+        self.assertNotIn("CreatorWorkEmail", common)
+        self.assertNotIn("CreatorWorkTelephone", common)
+
     def test_date_step_writes_no_rights_without_owner_or_photographer(self):
         self.assertEqual(self.run_date_step_rights("", ""), ["", ""])
+
+    def test_date_step_writes_keywords_without_owner_or_photographer(self):
+        rights, common = self.run_date_step_rights("", "", keywords="wedding,Detroit")
+        self.assertEqual(rights, "<dng>")
+        self.assertIn("-MWG:Keywords+=wedding", common)
+        self.assertIn("-MWG:Keywords+=Detroit", common)
+        self.assertNotIn("photographer=", common)
+        self.assertNotIn("Creator", common)
+
+    def test_date_step_writes_keywords_with_photographer(self):
+        _, common = self.run_date_step_rights("Studio", "Jane Doe", keywords="wedding")
+        self.assertIn("-MWG:Keywords+=photographer=Jane Doe", common)
+        self.assertIn("-MWG:Keywords+=wedding", common)
 
     def assert_date_step_converts_to_dng(self, raw_type):
         with tempfile.TemporaryDirectory() as tmp:
@@ -865,7 +914,7 @@ Invoke-DateStep '20261017' $env:RAW_TYPE
             with self.subTest(raw_type=raw_type):
                 self.assert_date_step_converts_to_dng(raw_type)
 
-    def run_dng_step(self, owner, photographer, skip_dng="$false"):
+    def run_dng_step(self, owner, photographer, skip_dng="$false", caption="", keywords="", contact=("", "", "")):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             incoming = root / "20261017" / "DNG" / ".incoming"
@@ -919,13 +968,21 @@ $copySign = [string][char]0xA9
 $SkipDng = SKIP_DNG
 $CopyrightOwner = $env:TEST_OWNER
 $Photographer = $env:TEST_PHOTOGRAPHER
+$KeywordList = @($env:TEST_KEYWORDS -split ',' | Where-Object { $_ })
+$Caption = $env:TEST_CAPTION
+$ContactEmail = $env:TEST_CONTACT_EMAIL
+$ContactPhone = $env:TEST_CONTACT_PHONE
+$ContactWebsite = $env:TEST_CONTACT_WEBSITE
 Invoke-DngStep '20261017'
 @($script:RenameExt, $script:Rights, $script:Common,
   [IO.File]::Exists((Join-Path $env:DEST_ROOT '20261017/DNG/2026101710184512-Canon-EOS-5D.DNG'))) |
   ConvertTo-Json -Compress
 """.replace("SKIP_DNG", skip_dng),
                 {"DEST_ROOT": str(root), "RAW_PATH": str(dng),
-                 "TEST_OWNER": owner, "TEST_PHOTOGRAPHER": photographer},
+                 "TEST_OWNER": owner, "TEST_PHOTOGRAPHER": photographer,
+                 "TEST_KEYWORDS": keywords, "TEST_CAPTION": caption,
+                 "TEST_CONTACT_EMAIL": contact[0], "TEST_CONTACT_PHONE": contact[1],
+                 "TEST_CONTACT_WEBSITE": contact[2]},
             )
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
@@ -936,6 +993,25 @@ Invoke-DngStep '20261017'
         self.assertRegex(rights, "^-MWG:Copyright=. 2026 Studio\\|<dng>$")
         self.assertIn("-MWG:Keywords+=photographer=Jane Doe", common)
         self.assertIn("-MWG:Creator=Studio", common)
+        self.assertTrue(filed)
+
+    def test_dng_step_writes_keywords_to_imported_dng(self):
+        ext, rights, common, filed = self.run_dng_step("", "", keywords="wedding,Detroit")
+        self.assertEqual((ext, rights), ("dng", "<dng>"))
+        self.assertIn("-MWG:Keywords+=wedding", common)
+        self.assertIn("-MWG:Keywords+=Detroit", common)
+        self.assertTrue(filed)
+
+    def test_dng_step_writes_caption_to_imported_dng(self):
+        _, rights, common, filed = self.run_dng_step("", "", caption="Opening ceremony")
+        self.assertEqual(rights, "<dng>")
+        self.assertIn("-MWG:Description=Opening ceremony", common)
+        self.assertTrue(filed)
+
+    def test_dng_step_writes_creator_contact_info_to_imported_dng(self):
+        _, rights, common, filed = self.run_dng_step("", "", contact=("me@example.com", "", ""))
+        self.assertEqual(rights, "<dng>")
+        self.assertIn("-XMP-iptcCore:CreatorWorkEmail=me@example.com", common)
         self.assertTrue(filed)
 
     def test_dng_step_with_skip_dng_only_renames_and_files(self):
