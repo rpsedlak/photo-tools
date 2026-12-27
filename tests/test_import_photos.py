@@ -865,6 +865,36 @@ class ImportCr2ConversionTest(unittest.TestCase):
         result = self.run_import("-n", "-C", "Opening ceremony")
         self.assertIn("Caption: Opening ceremony", result.stdout)
 
+    def test_contact_options_are_written_as_creator_contact_info(self):
+        text = self.stamp_log("-E", "me@example.com", "-T", "+1 313 555 0100", "-W", "https://example.com")
+        self.assertIn("-XMP-iptcCore:CreatorWorkEmail=me@example.com", text)
+        self.assertIn("-XMP-iptcCore:CreatorWorkTelephone=+1 313 555 0100", text)
+        self.assertIn("-XMP-iptcCore:CreatorWorkURL=https://example.com", text)
+        self.assertNotIn("-MWG:Creator", text)
+        self.assertNotIn("Keywords", text)
+
+    def test_contact_email_alone_writes_only_the_email(self):
+        text = self.stamp_log("-E", "me@example.com")
+        self.assertIn("-XMP-iptcCore:CreatorWorkEmail=me@example.com", text)
+        self.assertNotIn("CreatorWorkTelephone", text)
+        self.assertNotIn("CreatorWorkURL", text)
+
+    def test_contact_is_written_to_imported_dng(self):
+        (self.dcim / "IMG_0001.CR2").unlink()
+        (self.dcim / "image.DNG").write_bytes(b"original dng")
+        text = self.stamp_log("-W", "https://example.com")
+        self.assertIn("-XMP-iptcCore:CreatorWorkURL=https://example.com", text)
+        self.assertIn("2026101710184512-Canon-EOS-5D.DNG", text)
+
+    def test_contact_is_not_written_with_k(self):
+        self.assertEqual(self.stamp_log("-k", "-E", "me@example.com"), "")
+
+    def test_contact_is_shown_in_settings(self):
+        result = self.run_import("-n", "-E", "me@example.com", "-T", "555", "-W", "example.com")
+        self.assertIn("Contact: email me@example.com", result.stdout)
+        self.assertIn("Contact: phone 555", result.stdout)
+        self.assertIn("Contact: website example.com", result.stdout)
+
     def test_imported_dng_is_renamed_like_other_raws_and_tagged(self):
         (self.dcim / "IMG_0001.CR2").unlink()
         (self.dcim / "image.DNG").write_bytes(b"original dng")
