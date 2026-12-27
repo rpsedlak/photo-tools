@@ -80,7 +80,7 @@ The entries below summarize this branch's proposed changes, other open work, and
 ### This branch — unreleased
 
 - Changed the Azure upload SAS lifetime default from 48 to 72 hours in the macOS and Windows scripts ([#99](https://github.com/rpsedlak/photo-tools/issues/99)).
-- Added `phototools_set_location.sh` and `phototools_set_location.ps1` to store or update a city, state, and country in DNG and JPEG photos; photos that already have GPS coordinates trigger a warning and are skipped unless forced ([#91](https://github.com/rpsedlak/photo-tools/issues/91)).
+- Added `phototools_set_location.sh` and `phototools_set_location.ps1` to store or update a city, state, and country in DNG and JPEG photos; photos that already have GPS coordinates trigger a warning and are skipped unless forced. The macOS and Windows GUIs include location fields on the Import tab and in the Set location utility ([#91](https://github.com/rpsedlak/photo-tools/issues/91)).
 - Added keywords to photo import: `-K` / `-Keywords` and `PHOTO_KEYWORDS` write a keyword list into each new DNG, and the GUI Import tab has a Keywords field ([#101](https://github.com/rpsedlak/photo-tools/issues/101)).
 
 ### Other proposed work — not included in this branch
