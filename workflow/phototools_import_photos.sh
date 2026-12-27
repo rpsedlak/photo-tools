@@ -95,9 +95,9 @@
 #   -C CAPTION   caption (description) written into every new DNG, e.g. "Opening ceremony"
 #                (default: none; applies to all photos imported in this run)
 #   -E EMAIL     creator contact email written into each new DNG
-#                (XMP Iptc4xmpCore:CreatorContactInfo; default: none)
-#   -T PHONE     creator contact phone written into each new DNG (default: none)
-#   -W URL       creator contact website written into each new DNG (default: none)
+#                (XMP Iptc4xmpCore:CreatorContactInfo; default: $PHOTO_CONTACT_EMAIL)
+#   -T PHONE     creator contact phone written into each new DNG (default: $PHOTO_CONTACT_PHONE)
+#   -W URL       creator contact website written into each new DNG (default: $PHOTO_CONTACT_WEBSITE)
 #   -s SOURCE    card mount point (default: the volume in /Volumes that has a
 #                DCIM folder)
 #   -d DEST      destination root (required unless PHOTO_IMPORT_DEST is set)
@@ -129,6 +129,12 @@
 #                  export PHOTO_PHOTOGRAPHER="Photographer Name"
 #   PHOTO_KEYWORDS  default for -K (comma-separated); set it once in ~/.zshrc, e.g.
 #                  export PHOTO_KEYWORDS="wedding,Detroit"
+#   PHOTO_CONTACT_EMAIL  default for -E; set it once in ~/.zshrc, e.g.
+#                  export PHOTO_CONTACT_EMAIL="you@example.com"
+#   PHOTO_CONTACT_PHONE  default for -T; set it once in ~/.zshrc, e.g.
+#                  export PHOTO_CONTACT_PHONE="+1 555 0100"
+#   PHOTO_CONTACT_WEBSITE  default for -W; set it once in ~/.zshrc, e.g.
+#                  export PHOTO_CONTACT_WEBSITE="https://example.com"
 #   PHOTO_COMPRESS_RAW  set to 0 (or no/false/off) to stop compressing RAW
 #                  folders after import (same as -z); default is to compress.
 #   PHOTO_COMPRESS_NEF  legacy fallback when PHOTO_COMPRESS_RAW is unset or
@@ -155,7 +161,9 @@ COPYRIGHT_OWNER="${PHOTO_COPYRIGHT_OWNER:-}"
 PHOTOGRAPHER="${PHOTO_PHOTOGRAPHER:-}"
 KEYWORDS="${PHOTO_KEYWORDS:-}"
 CAPTION=""
-CONTACT_EMAIL=""; CONTACT_PHONE=""; CONTACT_URL=""
+CONTACT_EMAIL="${PHOTO_CONTACT_EMAIL:-}"
+CONTACT_PHONE="${PHOTO_CONTACT_PHONE:-}"
+CONTACT_URL="${PHOTO_CONTACT_WEBSITE:-}"
 COMPRESS_NEF=1
 case "$(printf '%s' "${PHOTO_COMPRESS_RAW:-${PHOTO_COMPRESS_NEF:-1}}" | tr '[:upper:]' '[:lower:]')" in
     0|no|false|off|n) COMPRESS_NEF=0 ;;

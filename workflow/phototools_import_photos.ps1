@@ -111,6 +111,12 @@ Environment overrides:
                          setx PHOTO_PHOTOGRAPHER "Photographer Name"
   PHOTO_KEYWORDS         default for -Keywords (comma-separated); set it once,
                          e.g. setx PHOTO_KEYWORDS "wedding,Detroit"
+  PHOTO_CONTACT_EMAIL    default for -ContactEmail; set it once, e.g.
+                         setx PHOTO_CONTACT_EMAIL "you@example.com"
+  PHOTO_CONTACT_PHONE    default for -ContactPhone; set it once, e.g.
+                         setx PHOTO_CONTACT_PHONE "+1 555 0100"
+  PHOTO_CONTACT_WEBSITE  default for -ContactWebsite; set it once, e.g.
+                         setx PHOTO_CONTACT_WEBSITE "https://example.com"
   PHOTO_COMPRESS_RAW     set to 0 (or no/false/off/n) to stop compressing raw
                          folders after import (same as -NoCompress)
   PHOTO_COMPRESS_NEF     legacy fallback when PHOTO_COMPRESS_RAW is unset or
@@ -144,13 +150,13 @@ Caption (description) written into every new DNG, e.g. "Opening ceremony"
 
 .PARAMETER ContactEmail
 Creator contact email written into each new DNG (XMP
-Iptc4xmpCore:CreatorContactInfo; default: none).
+Iptc4xmpCore:CreatorContactInfo; default: $env:PHOTO_CONTACT_EMAIL).
 
 .PARAMETER ContactPhone
-Creator contact phone written into each new DNG (default: none).
+Creator contact phone written into each new DNG (default: $env:PHOTO_CONTACT_PHONE).
 
 .PARAMETER ContactWebsite
-Creator contact website written into each new DNG (default: none).
+Creator contact website written into each new DNG (default: $env:PHOTO_CONTACT_WEBSITE).
 
 .PARAMETER Source
 The card: a drive root such as E:\ or any folder (default: the drive that has
@@ -212,9 +218,9 @@ param(
     [string]$Photographer = $env:PHOTO_PHOTOGRAPHER,
     [string[]]$Keywords = $env:PHOTO_KEYWORDS,
     [string]$Caption,
-    [string]$ContactEmail,
-    [string]$ContactPhone,
-    [string]$ContactWebsite,
+    [string]$ContactEmail = $env:PHOTO_CONTACT_EMAIL,
+    [string]$ContactPhone = $env:PHOTO_CONTACT_PHONE,
+    [string]$ContactWebsite = $env:PHOTO_CONTACT_WEBSITE,
     [string]$Source,
     [string]$Destination = $env:PHOTO_IMPORT_DEST,
     [string]$Date,
