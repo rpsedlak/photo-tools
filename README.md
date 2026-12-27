@@ -75,17 +75,14 @@ I created this repository of tools to assist in my personal photography workflow
 
 ## Change history
 
-The entries below summarize this branch's proposed changes, other open work, and published releases. For individual changes and commits, see the linked release notes.
+The entries below summarize published releases and the changes included in each release. For individual changes and commits, see the linked release notes.
 
-### This branch — unreleased
+### [3.0](https://github.com/rpsedlak/photo-tools/releases/tag/release_3_0) — 2026-12-26 (UTC)
 
 - Changed the Azure upload SAS lifetime default from 48 to 72 hours in the macOS and Windows scripts ([#99](https://github.com/rpsedlak/photo-tools/issues/99)).
 - Added `phototools_set_location.sh` and `phototools_set_location.ps1` to store or update a city, state, and country in DNG and JPEG photos; photos that already have GPS coordinates trigger a warning and are skipped unless forced. The macOS and Windows GUIs include location fields on the Import tab and in the Set location utility ([#91](https://github.com/rpsedlak/photo-tools/issues/91)).
 - Added keywords to photo import: `-K` / `-Keywords` and `PHOTO_KEYWORDS` write a keyword list into each new DNG, and the GUI Import tab has a Keywords field ([#101](https://github.com/rpsedlak/photo-tools/issues/101)).
-
-### Other proposed work — not included in this branch
-
-- [PR #87](https://github.com/rpsedlak/photo-tools/pull/87) proposes accepting a single minor ExifTool warning during Windows DNG validation. The reported ARW failure has not been reproduced with its actual validation output.
+- Added creator contact email, phone and website fields to photo import and the GUI, using `-E` / `-T` / `-W` or `-ContactEmail` / `-ContactPhone` / `-ContactWebsite` ([PR #113](https://github.com/rpsedlak/photo-tools/pull/113)).
 
 ### [2.2](https://github.com/rpsedlak/photo-tools/releases/tag/release_2_2) — 2026-12-25 (UTC)
 
